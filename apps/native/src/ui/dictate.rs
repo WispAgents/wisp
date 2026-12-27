@@ -75,13 +75,16 @@ fn clock(v: &Voice) -> String {
 }
 
 /// How loud it was, the newest at the end: a quiet room is a row of dots.
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // a bar's width
 fn wave(v: &Voice, has: f32, l: &Look) -> El {
+    bars(&v.loud, !matches!(v.phase, Phase::Ending), has, l).key("dictating-wave").grow(1.0).min_w(0.0)
+}
+
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // a bar's width
+pub fn bars(loud: &std::collections::VecDeque<f32>, on: bool, has: f32, l: &Look) -> El {
     let t = &l.t;
     let most = ((has / BAR).ceil().max(1.0) as usize).min(BARS);
-    let on = !matches!(v.phase, Phase::Ending);
-    let heard = v.loud.len().min(most);
-    let bars = std::iter::repeat_n(0.0, most - heard).chain(v.loud.iter().skip(v.loud.len() - heard).copied()).map(|x| {
+    let heard = loud.len().min(most);
+    let bars = std::iter::repeat_n(0.0, most - heard).chain(loud.iter().skip(loud.len() - heard).copied()).map(|x| {
         let ink = if x < 0.08 {
             t.mut_.alpha(0.5)
         } else if on {
@@ -91,7 +94,7 @@ fn wave(v: &Voice, has: f32, l: &Look) -> El {
         };
         el().w(BAR / 2.0).h(2.0 + 18.0 * x).radius(1.0).shrink_by(0.0).fill(ink)
     });
-    let r = row().key("dictating-wave").grow(1.0).min_w(0.0).h(20.0).gap(BAR / 2.0).center_y().justify_end();
+    let r = row().h(20.0).gap(BAR / 2.0).center_y().justify_end();
     r.clip_x().a11y_hidden().children(bars)
 }
 

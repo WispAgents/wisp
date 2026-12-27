@@ -377,8 +377,7 @@ impl App {
             }
             Some(_) => self.voice = None,
             None => {
-                static N: AtomicU8 = AtomicU8::new(0);
-                let n = u64::from(N.fetch_add(1, Relaxed)) | (u64::try_from(crate::state::now_ms()).unwrap_or(0) << 8);
+                let n = number();
                 let v = Voice::new(n, key);
                 let stop = v.stop.clone();
                 self.voice = Some(v);
@@ -517,13 +516,33 @@ impl App {
     }
 }
 
+fn number() -> u64 {
+    static N: AtomicU8 = AtomicU8::new(0);
+    u64::from(N.fetch_add(1, Relaxed)) | (u64::try_from(crate::state::now_ms()).unwrap_or(0) << 8)
+}
+
+/// The words of a sound that comes in `rx`, by the number it gives back. It's over once nobody sends more of it.
+pub(crate) fn hears(link: &Link, cwd: &str, rx: Receiver<Vec<i16>>) -> u64 {
+    let n = number();
+    let g = goes(link, n, cwd, Arc::new(AtomicU8::new(GOES)), rx);
+    #[cfg(not(target_arch = "wasm32"))]
+    crate::net::apart(move || g.on());
+    #[cfg(target_arch = "wasm32")]
+    g.on(Box::new(()));
+    n
+}
+
 /// The words as they come, and the sound as it goes: each at its own pace.
-fn listen(link: &Link, n: u64, cwd: &str, stop: Arc<AtomicU8>) {
+fn goes(link: &Link, n: u64, cwd: &str, stop: Arc<AtomicU8>, rx: Receiver<Vec<i16>>) -> Goes {
     let url = link.address(&format!("/api/voice/native-{n}"));
     let ready = Arc::new(OnceLock::new());
     words(&format!("{url}?cwd={}", crate::pics::encoded(cwd)), n, link.clone(), ready.clone(), stop.clone());
+    Goes { n, url, link: link.clone(), rx, ready, stop, wait: Vec::new(), shown: Vec::new() }
+}
+
+fn listen(link: &Link, n: u64, cwd: &str, stop: Arc<AtomicU8>) {
     let (tx, rx) = channel();
-    let g = Goes { n, url, link: link.clone(), rx, ready, stop, wait: Vec::new(), shown: Vec::new() };
+    let g = goes(link, n, cwd, stop, rx);
     // held while it goes on: dropping it lets the microphone go
     #[cfg(not(target_arch = "wasm32"))]
     crate::net::apart(move || match crate::mic::open(tx) {
@@ -535,7 +554,7 @@ fn listen(link: &Link, n: u64, cwd: &str, stop: Arc<AtomicU8>) {
     });
     #[cfg(target_arch = "wasm32")]
     crate::mic::open(tx, move |mic| match mic {
-        Ok(mic) => g.on(mic),
+        Ok(mic) => g.on(Box::new(mic)),
         Err(e) => g.deaf(e),
     });
 }
@@ -688,7 +707,7 @@ impl Goes {
     }
 
     #[cfg(target_arch = "wasm32")]
-    fn on(mut self, mic: crate::mic::Open) {
+    fn on(mut self, mic: Box<dyn std::any::Any>) {
         fn send(mut all: VecDeque<Ask>, fine: bool, then: Box<dyn FnOnce(bool)>) {
             match all.pop_front() {
                 None => then(fine),

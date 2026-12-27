@@ -5,11 +5,14 @@
 //! - **Running** (`run.rs`, `pad.run`, `pad.send`): a line is claimed before its task is made, so two presses start one.
 //!   Its pull request merged: the line is done, and stays so when the task is deleted.
 //! - **Asking** (`asks.rs`, `pad.ask`, `pad.sort`): one short read-only run (`runtime.quick`). It proposes; you decide.
+//! - **Listening** (`hear.rs`, `pad.listen`, `pad.hear`, `pad.heard`, `pad.said`): a note that was spoken, and what an
+//!   agent made of it (ADR-0299).
 //! - **Agents** (`tool.rs`, `pad.suggest`): they read the project's lines and suggest new ones, which wait for you.
 //!
 //! resources: data-only (what you wrote down is your own state; nothing in it is setup to declare in wisp.yml).
 
 mod asks;
+mod hear;
 mod run;
 mod store;
 mod tool;
@@ -17,8 +20,9 @@ mod tool;
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
+use hear::Ears;
 use wisp_kernel::{Ctx, Manifest, Plugin, Result, Setup, WireError};
-use wisp_pad_api::{self as api, Line};
+use wisp_pad_api::{self as api, Heard, Line, Said};
 use wisp_pad_core::outline;
 use wisp_runtime_api::events::SessionDeleted;
 use wisp_ship_api::PrMerged;
@@ -52,12 +56,21 @@ fn wrong(l: &Line) -> Option<String> {
     (!l.ord.is_finite()).then(|| "A line's place must be a number.".into())
 }
 
-/// The tasks of lines that were removed, the newest last: one put back runs as what it did, not again.
-type Gone = Arc<Mutex<VecDeque<(String, String)>>>;
+/// A line that was removed, as far as only the wisp knows it.
+#[derive(Clone)]
+struct Kept {
+    id: String,
+    task: Option<String>,
+    heard: Option<Heard>,
+    said: Vec<Said>,
+}
+
+/// Lines that were removed, the newest last: one put back runs as what it did, not again, and says what it heard.
+type Gone = Arc<Mutex<VecDeque<Kept>>>;
 /// How many are remembered: undo reaches 50 steps back.
 const GONE: usize = 1_000;
 
-fn lock(gone: &Gone) -> std::sync::MutexGuard<'_, VecDeque<(String, String)>> {
+fn lock(gone: &Gone) -> std::sync::MutexGuard<'_, VecDeque<Kept>> {
     gone.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -85,9 +98,16 @@ async fn put(st: &Store, a: api::PutArgs, now: i64, gone: Gone) -> Result<api::A
                     // the task was started here: a line written before the client knew doesn't lose it
                     l.task.clone_from(&old.task);
                     l.from = l.from.filter(|_| old.from.is_some());
+                    hear::written(&mut l, old.heard.as_ref());
                 } else {
-                    let task = lock(&gone).iter().rev().find(|x| x.0 == l.id).map(|x| x.1.clone());
-                    (l.at, l.task, l.from) = (now, task, None);
+                    let mut back = lock(&gone).iter().rev().find(|x| x.id == l.id).cloned();
+                    let mut own = back.as_mut().and_then(|b| b.heard.take());
+                    own.iter_mut().for_each(hear::stopped);
+                    hear::written(&mut l, own.as_ref());
+                    if let Some(b) = &back {
+                        store::said_more(w, &l.id, &b.said)?;
+                    }
+                    (l.at, l.task, l.from) = (now, back.and_then(|b| b.task), None);
                     *fresh.entry(l.project.clone()).or_default() += 1;
                 }
                 if let Some(d) = &mut l.done
@@ -106,9 +126,11 @@ async fn put(st: &Store, a: api::PutArgs, now: i64, gone: Gone) -> Result<api::A
                 store::put(w, l)?;
             }
             for id in a.remove {
-                if let Some(task) = store::get(w, &id)?.and_then(|l| l.task) {
+                if let Some(l) = store::get(w, &id)?.filter(|l| l.task.is_some() || l.heard.is_some()) {
+                    let said = if l.heard.is_some() { store::said_in(w, &id)? } else { Vec::new() };
+                    store::said_none(w, &id)?;
                     let mut gone = lock(&gone);
-                    gone.push_back((id.clone(), task));
+                    gone.push_back(Kept { id: id.clone(), task: l.task, heard: l.heard, said });
                     let over = gone.len().saturating_sub(GONE);
                     gone.drain(..over);
                 }
@@ -138,7 +160,9 @@ fn events(s: &mut Setup, slot: &Slot, gone: &Gone) {
     });
     let (sl, gone) = (slot.clone(), gone.clone());
     s.on::<SessionDeleted, _, _>(move |_ctx, e| {
-        lock(&gone).retain(|x| x.1 != e.id.0);
+        for x in lock(&gone).iter_mut().filter(|x| x.task.as_ref() == Some(&e.id.0)) {
+            x.task = None;
+        }
         let sl = sl.clone();
         async move {
             let Ok(st) = state(&sl) else { return };
@@ -146,6 +170,29 @@ fn events(s: &mut Setup, slot: &Slot, gone: &Gone) {
                 tracing::warn!(error = %err.message, task = %e.id.0, "pad: a line still names a deleted task");
             }
         }
+    });
+}
+
+fn listening(s: &mut Setup, slot: &Slot, ears: &Ears) {
+    let (sl, e) = (slot.clone(), ears.clone());
+    s.command::<api::ListenCmd, _, _>(move |ctx, _, a| {
+        let (sl, e) = (sl.clone(), e.clone());
+        async move { hear::listen(&ctx, &state(&sl)?, &e, a).await }
+    });
+    let (sl, e) = (slot.clone(), ears.clone());
+    s.command::<api::HearCmd, _, _>(move |ctx, _, a| {
+        let (sl, e) = (sl.clone(), e.clone());
+        async move { hear::hear(&ctx, &state(&sl)?, &e, a).await }
+    });
+    let (sl, e) = (slot.clone(), ears.clone());
+    s.command::<api::HeardCmd, _, _>(move |ctx, _, a| {
+        let (sl, e) = (sl.clone(), e.clone());
+        async move { hear::over(&ctx, &state(&sl)?, &e, a).await }
+    });
+    let sl = slot.clone();
+    s.command::<api::SaidCmd, _, _>(move |_, _, a| {
+        let sl = sl.clone();
+        async move { Ok(hear::note(&state(&sl)?, &a.id).await?.1) }
     });
 }
 
@@ -177,7 +224,11 @@ impl Plugin for PadPlugin {
             let sl = sl.clone();
             async move { run::send(&ctx, &call, &state(&sl)?, a).await }
         });
-        s.command::<api::AskCmd, _, _>(move |ctx, call, a| async move { asks::ask(&ctx, &call, a).await });
+        let sl = slot.clone();
+        s.command::<api::AskCmd, _, _>(move |ctx, call, a| {
+            let sl = sl.clone();
+            async move { asks::ask(&ctx, &call, &state(&sl)?, a).await }
+        });
         let sl = slot.clone();
         s.command::<api::SortCmd, _, _>(move |ctx, call, a| {
             let sl = sl.clone();
@@ -190,9 +241,12 @@ impl Plugin for PadPlugin {
         });
         tool::register(s);
         events(s, &slot, &gone);
+        let ears = Ears::default();
+        listening(s, &slot, &ears);
         s.on_start(move |ctx| async move {
             let store = ctx.service::<Store>()?.as_ref().clone();
             store::install(&store).map_err(|e| db(&e))?;
+            hear::resume(&ctx, &store, &ears).await?;
             let _ = slot.set(store);
             Ok(())
         });

@@ -2,6 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>NSMicrophoneUsageDescription</key><string>wisp hears you only while you dictate, on the computer it runs on.</string>
+  <key>NSMicrophoneUsageDescription</key><string>wisp hears you only while you dictate, are on a call with an agent, or listen for a note on the Pad.</string>
+  <key>NSAudioCaptureUsageDescription</key><string>wisp hears what this Mac plays only while it listens to a call for a note on the Pad. The sound isn't kept.</string>
 </dict>
 </plist>

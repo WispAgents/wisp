@@ -8,7 +8,7 @@ use wisp_pad_core::outline;
 use wisp_pad_core::stand::{self, Stand, Where};
 use wisp_pad_core::words::{self, Kind, kind};
 
-use super::{COLUMN, Look, button, header, ic, icon_button, icons, key_hint, pad_board, pad_tools};
+use super::{COLUMN, Look, button, header, ic, icon_button, icons, key_hint, listen, pad_board, pad_tools};
 use crate::pad::{EDIT, Prop, STEP_W, drawn};
 use crate::state::App;
 use crate::theme;
@@ -25,19 +25,30 @@ const BOARD: f32 = 1248.0;
 
 pub fn view(app: &App, l: &Look) -> El {
     let lines = Rc::new(app.pad_lines());
-    let board = app.pad.board && app.pad.sorting.is_none();
+    let read = app.pad.reading.as_ref().and_then(|id| outline::at(&lines, id)).and_then(|i| Some((i, lines[i].heard.clone()?)));
+    let board = app.pad.board && app.pad.sorting.is_none() && read.is_none();
     let pad = if l.phone { 4.0 } else { 12.0 };
     let wide = if board { BOARD } else { COLUMN + SIDE * 2.0 };
     let body = match () {
+        () if read.is_some() => read.as_ref().map_or_else(el, |(i, h)| listen::page(app, &lines, *i, h, l)),
         () if app.pad.sorting.is_some() => sorting(app, &lines, l),
         () if board => pad_board::view(app, &lines, l),
         () => list(app, &lines, l),
     };
-    let page =
-        col().w_full().max_w(wide).pt(if l.phone { 0.0 } else { 24.0 }).pb(60.0).children((!l.phone).then(|| top(app, l))).child(body);
+    let page = col()
+        .w_full()
+        .max_w(wide)
+        .pt(if l.phone { 0.0 } else { 24.0 })
+        .pb(60.0)
+        .children((!l.phone && read.is_none()).then(|| top(app, l)))
+        .children(listen::live(app, l))
+        .child(body);
     let title = l.phone.then_some("Pad");
-    let mut all =
-        col().w_full().h_full().child(header(title, None, Vec::new(), l)).children(l.phone.then(|| ways(app, l).px(16.0).pb(8.0)));
+    let mut all = col()
+        .w_full()
+        .h_full()
+        .child(header(title, None, Vec::new(), l))
+        .children((l.phone && read.is_none()).then(|| ways(app, l).px(16.0).pb(8.0)));
     if l.phone && board {
         all = all.child(pad_board::tabs(app, &lines, l));
     }
@@ -112,13 +123,19 @@ fn ways(app: &App, l: &Look) -> El {
         .shrink()
         .min_w(0.0)
         .on_press(|s: &mut App, tx: &mut rune::Tx| s.pad_projects_menu(tx));
-    if l.phone { row().w_full().gap(8.0).justify_between().child(project).child(both) } else { row().gap(8.0).child(both).child(project) }
+    if l.phone {
+        row().w_full().gap(8.0).justify_between().child(project).child(both)
+    } else {
+        row().gap(8.0).children(listen::begin(app, l)).child(both).child(project)
+    }
 }
 
 /// A drag of a line, wherever it's let go.
 pub struct Held;
 
 fn list(app: &App, lines: &Rc<Vec<Line>>, l: &Look) -> El {
+    // the note that listens is the row over them all
+    let live = app.listen_here().and_then(|x| outline::at(lines, &x.id));
     let mut c = col().key("lines").w_full().selection_group(true).on_selection_change(App::pad_picking);
     let all = if lines.len() > crate::pad::MANY {
         let (keys, all, l) = (lines.clone(), lines.clone(), *l);
@@ -126,7 +143,7 @@ fn list(app: &App, lines: &Rc<Vec<Line>>, l: &Look) -> El {
         let rows = col().w_full().growth(rune::GrowthSpec::default());
         vec![rows.virtual_rows(lines.len(), 36.0, move |_: &App, i| key(i).into(), move |s: &App, i| under(s, &all, i, &l))]
     } else {
-        (0..lines.len()).map(|i| under(app, lines, i, l)).collect()
+        (0..lines.len()).filter(|i| live != Some(*i)).map(|i| under(app, lines, i, l)).collect()
     };
     c = c.children(all);
     let writes = app.pad.edit.is_some();
@@ -135,8 +152,13 @@ fn list(app: &App, lines: &Rc<Vec<Line>>, l: &Look) -> El {
 }
 
 /// A line, and what's proposed for it.
-fn under(app: &App, lines: &Rc<Vec<Line>>, i: usize, l: &Look) -> El {
+pub fn under(app: &App, lines: &Rc<Vec<Line>>, i: usize, l: &Look) -> El {
     let r = one(app, lines, i, l);
+    let r = match lines[i].heard.as_ref().and_then(|h| listen::todo(&lines[i], h, l)) {
+        // on its own page they're in a place of their own
+        Some(t) if app.pad.reading.is_none() => col().w_full().child(r).child(t),
+        _ => r,
+    };
     match app.pad.prop.as_ref().filter(|p| p.line == lines[i].id) {
         Some(p) => col().w_full().child(r).child(proposed(p, lines[i].depth, l)),
         None => r,
@@ -178,11 +200,12 @@ fn one(app: &App, lines: &Rc<Vec<Line>>, i: usize, l: &Look) -> El {
     let deep = f32::from(x.depth) * if l.phone { 20.0 } else { STEP_W };
     let edits = app.pad.edit.as_ref().filter(|e| e.0 == id);
     let chosen = app.pad.chosen.contains(&id);
-    let words = match edits {
-        Some((_, e)) => writes(app, e, what, l),
-        None => says(x, what, at.stand == Stand::Done, l),
+    let words = match (edits, &x.heard) {
+        (_, Some(h)) => listen::note(app, x, h, l),
+        (Some((_, e)), _) => writes(app, e, what, l),
+        (None, _) => says(x, what, at.stand == Stand::Done, l),
     };
-    let sub = if l.phone { state_under(app, lines, i, &at, l) } else { None };
+    let sub = if l.phone && what != Kind::Heard { state_under(app, lines, i, &at, l) } else { None };
     let mut r = row()
         .key(format!("pad-{id}"))
         .w_full()
@@ -297,6 +320,7 @@ fn mark(app: &App, lines: &[Line], i: usize, at: &Where, chosen: bool, l: &Look)
     let cell = row().size(16.0, 24.0).center().shrink_by(0.0);
     let ring = || el().size(12.0, 12.0).radius(6.0).border(1.4, l.t.mut_);
     let sign = match at.stand {
+        _ if kind(x) == Kind::Heard => x.heard.as_ref().map(|h| ic(listen::sign(h.hears), 16.0, l.t.mut_)),
         _ if kind(x) != Kind::Do => None,
         Stand::Working => Some(super::at_work(14.0, l)),
         Stand::Needs => Some(super::asks(l)),
@@ -442,6 +466,7 @@ fn files(x: &Line, l: &Look) -> Option<El> {
 pub fn state_words(app: &App, lines: &[Line], i: usize, at: &Where) -> String {
     let x = &lines[i];
     match kind(x) {
+        Kind::Heard => x.heard.as_ref().map_or_else(String::new, |h| listen::end_words(app, lines, i, h)),
         Kind::Heading | Kind::Blank => String::new(),
         Kind::Note if x.done.is_none() => "Just a thought".to_owned(),
         _ if !at.words.is_empty() => at.words.clone(),

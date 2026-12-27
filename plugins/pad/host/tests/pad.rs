@@ -11,7 +11,7 @@ use wisp_runtime_api::commands as r;
 use wisp_runtime_api::events::SessionDeleted;
 use wisp_runtime_api::model::{Session, Summary};
 use wisp_store::{Location, Store, SystemClock};
-use wisp_testkit::TestApp;
+use wisp_testkit::{FakeClock, TestApp};
 
 /// wisp.runtime as far as the Pad asks it.
 #[derive(Clone, Default)]
@@ -85,10 +85,16 @@ impl Plugin for Says {
 }
 
 async fn start() -> (Kernel, Runtime) {
-    let rt = Runtime::default();
-    let store = Store::open(Location::Memory, Arc::new(SystemClock)).unwrap();
-    let k = TestApp::new().service(store).with(PadPlugin).with(rt.clone()).with(Says).start().await;
+    let (k, rt, _) = timed().await;
     (k, rt)
+}
+
+async fn timed() -> (Kernel, Runtime, FakeClock) {
+    let (rt, clock) = (Runtime::default(), FakeClock::at(1_000));
+    let store = Store::open(Location::Memory, Arc::new(SystemClock)).unwrap();
+    let k = TestApp::new().clock(&clock).service(store).with(PadPlugin).with(rt.clone()).with(Says).start().await;
+    k.set_setting("pad.listen", Some(json!(true))).unwrap();
+    (k, rt, clock)
 }
 
 async fn call(k: &Kernel, cmd: &str, args: Value) -> std::result::Result<Value, WireError> {
@@ -249,4 +255,117 @@ async fn a_line_without_a_place_goes_last() {
     all.sort_by(|a, b| a["ord"].as_f64().unwrap().total_cmp(&b["ord"].as_f64().unwrap()));
     assert_eq!(all.iter().map(|l| l["text"].as_str().unwrap()).collect::<Vec<_>>(), ["first", "second", "third"]);
     assert!(all.iter().all(|l| !l["id"].as_str().unwrap().is_empty()));
+}
+
+fn said(at: i64, who: &str, text: &str) -> Value {
+    json!({ "at": at * 1000, "to": at * 1000 + 900, "who": who, "text": text })
+}
+
+fn reads(rt: &Runtime, title: &str) {
+    *rt.says.lock().unwrap() =
+        json!({ "title": title, "about": "Ships Thursday.", "todo": [{ "text": "Retry the webhook", "n": 2 }] }).to_string();
+}
+
+#[tokio::test]
+async fn a_meeting_is_listened_to_read_and_its_words_go_along() {
+    let (k, rt) = start().await;
+    put(&k, vec![line("a", 1.0, "First")]).await;
+    let new = json!({ "id": "m", "project": "/code/app", "hears": "meeting" });
+    call(&k, "pad.listen", new.clone()).await.unwrap();
+    assert!(call(&k, "pad.listen", new).await.is_err(), "one note, once");
+    assert_eq!((lines(&k).await[0]["id"].as_str(), lines(&k).await[0]["heard"]["stage"].as_str()), (Some("m"), Some("listening")));
+    let hear = |said: Vec<Value>, ms: i64| json!({ "id": "m", "said": said, "ms": ms });
+    call(&k, "pad.hear", hear(vec![said(5, "them", "it fails when the webhook is late"), said(1, "you", "hello")], 5_000)).await.unwrap();
+    call(&k, "pad.hear", hear(vec![said(5, "you", "it fails when the webhook is late"), said(9, "you", "  ")], 9_000)).await.unwrap();
+    reads(&rt, "Checkout");
+    assert_eq!(call(&k, "pad.heard", json!({ "id": "m" })).await.unwrap()["ok"], true);
+    until(&k, |l| l[0]["heard"]["stage"] == "ready").await;
+    let note = lines(&k).await[0].clone();
+    assert_eq!((note["text"].as_str(), note["heard"]["ms"].as_i64()), (Some("Checkout"), Some(9_000)));
+    assert_eq!(note["heard"]["todo"][0], json!({ "text": "Retry the webhook", "who": "them", "at": 5000 }));
+    let all = call(&k, "pad.said", json!({ "id": "m" })).await.unwrap();
+    assert_eq!(all.as_array().unwrap().len(), 2, "heard through the speakers too, said once: {all}");
+    // a client takes one, renames it, and can change nothing else
+    let mut mine = note.clone();
+    (mine["text"], mine["heard"]["about"], mine["heard"]["todo"][0]["taken"]) = (json!("Ours"), json!("lies"), json!(true));
+    let mut kept = line("k", 0.0, "Retry the webhook");
+    kept["depth"] = json!(1);
+    put(&k, vec![mine, kept]).await;
+    let note = lines(&k).await[0].clone();
+    assert_eq!((note["heard"]["about"].as_str(), note["heard"]["todo"][0]["taken"].as_bool()), (Some("Ships Thursday."), Some(true)));
+    // run: its part, which knows where it was said. Whole: a task with all of it
+    let ran = call(&k, "pad.run", json!({ "ids": ["m"] })).await.unwrap();
+    assert_eq!((ran[0]["line"].as_str(), ran.as_array().unwrap().len()), (Some("k"), 1));
+    call(&k, "pad.send", json!({ "id": "m", "to": "t1" })).await.unwrap();
+    call(&k, "pad.ask", json!({ "project": "/code/app", "text": "", "what": "message", "note": "m" })).await.unwrap();
+    call(&k, "pad.run", json!({ "ids": ["m"], "whole": true, "pick": { "mode": "plan" } })).await.unwrap();
+    assert!(rt.made.lock().unwrap()[0].prompt.contains("a meeting: Ours\nShips Thursday."));
+    for text in [&rt.sent.lock().unwrap()[0].text, &rt.asked.lock().unwrap()[1].prompt, &rt.made.lock().unwrap()[1].prompt] {
+        assert!(text.contains("Ours") && text.contains("[0:05] Them: it fails when the webhook is late"), "{text}");
+    }
+    // read again: the name you gave it and what you took stay
+    call(&k, "pad.heard", json!({ "id": "m" })).await.unwrap();
+    until(&k, |l| l[0]["heard"]["stage"] == "ready").await;
+    assert_eq!(
+        (lines(&k).await[0]["text"].as_str(), lines(&k).await[0]["heard"]["todo"][0]["taken"].as_bool()),
+        (Some("Ours"), Some(true))
+    );
+    // deleted, its words are gone; put back, they're back
+    let whole = lines(&k).await[0].clone();
+    call(&k, "pad.put", json!({ "remove": ["m"] })).await.unwrap();
+    assert!(call(&k, "pad.said", json!({ "id": "m" })).await.is_err());
+    assert!(call(&k, "pad.hear", hear(vec![], 10_000)).await.is_err());
+    put(&k, vec![whole.clone()]).await;
+    assert_eq!(lines(&k).await[0]["heard"], whole["heard"]);
+    assert_eq!(call(&k, "pad.said", json!({ "id": "m" })).await.unwrap(), all);
+}
+
+#[tokio::test]
+async fn a_note_with_nothing_said_goes_and_one_that_cant_be_read_keeps_its_words() {
+    let (k, rt) = start().await;
+    for id in ["a", "b"] {
+        call(&k, "pad.listen", json!({ "id": id, "project": "/code/app", "hears": "voice" })).await.unwrap();
+    }
+    assert_eq!(call(&k, "pad.heard", json!({ "id": "a" })).await.unwrap()["ok"], false);
+    assert_eq!(lines(&k).await.len(), 1);
+    call(&k, "pad.hear", json!({ "id": "b", "said": [said(1, "you", "fix the login")], "ms": 2000 })).await.unwrap();
+    "no json".clone_into(&mut rt.says.lock().unwrap());
+    call(&k, "pad.heard", json!({ "id": "b" })).await.unwrap();
+    until(&k, |l| l[0]["heard"]["stage"] == "unread").await;
+    assert!(lines(&k).await[0]["heard"]["why"].as_str().unwrap().contains("shape"));
+    assert!(call(&k, "pad.run", json!({ "ids": ["b"] })).await.is_err(), "there's nothing to run in it");
+    reads(&rt, "Login");
+    call(&k, "pad.heard", json!({ "id": "b" })).await.unwrap();
+    until(&k, |l| l[0]["text"] == "Login").await;
+    // a line a client made up isn't a note
+    let mut fake = line("f", 9.0, "x");
+    fake["heard"] = json!({ "hears": "voice", "stage": "ready" });
+    put(&k, vec![fake]).await;
+    assert!(lines(&k).await[1].get("heard").is_none());
+    k.set_setting("pad.listen", Some(json!(false))).unwrap();
+    assert!(call(&k, "pad.listen", json!({ "id": "c", "hears": "voice" })).await.unwrap_err().message.contains("Settings"));
+}
+
+#[tokio::test]
+async fn a_note_whose_app_went_away_is_ended_and_goes_on_when_it_comes_back() {
+    let (k, rt, clock) = timed().await;
+    reads(&rt, "Login");
+    call(&k, "pad.listen", json!({ "id": "a", "project": "/code/app", "hears": "voice" })).await.unwrap();
+    call(&k, "pad.hear", json!({ "id": "a", "said": [said(1, "you", "fix the login")], "ms": 2000 })).await.unwrap();
+    for _ in 0..4 {
+        for _ in 0..500 {
+            if clock.sleepers() > 0 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+        }
+        assert_eq!(lines(&k).await[0]["heard"]["stage"], "listening");
+        clock.advance(30_000);
+    }
+    until(&k, |l| l[0]["heard"]["stage"] == "ready").await;
+    call(&k, "pad.hear", json!({ "id": "a", "said": [said(200, "you", "and the logout")], "ms": 200_000 })).await.unwrap();
+    assert_eq!(lines(&k).await[0]["heard"]["stage"], "listening");
+    call(&k, "pad.heard", json!({ "id": "a" })).await.unwrap();
+    until(&k, |l| l[0]["heard"]["stage"] == "ready").await;
+    assert_eq!(call(&k, "pad.said", json!({ "id": "a" })).await.unwrap().as_array().unwrap().len(), 2);
 }

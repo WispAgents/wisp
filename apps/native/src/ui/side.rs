@@ -37,7 +37,11 @@ fn place(key: &str, i: &'static Icon, label: &str, on: bool, tail: Option<El>, l
 }
 
 fn pad(app: &App, l: &Look) -> El {
-    let hint = (!l.finger).then(|| key_hint(&crate::keys::shown(&app.raw_key(crate::keys::Do::Pad)), l));
+    let hears = app.listen.as_ref().map(|x| if x.phase == crate::listen::Phase::Paused { "Paused" } else { "Listening" });
+    let hint = match hears {
+        Some(says) => Some(text(says).font(theme::small()).color(l.t.run).nowrap().shrink_by(0.0)),
+        None => (!l.finger).then(|| key_hint(&crate::keys::shown(&app.raw_key(crate::keys::Do::Pad)), l)),
+    };
     place("go-pad", &icons::LIST, "Pad", app.page == Page::Pad, hint, l).on_press(|s: &mut App| s.go(Page::Pad))
 }
 

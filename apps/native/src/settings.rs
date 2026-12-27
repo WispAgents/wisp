@@ -125,6 +125,18 @@ const KNOWN: &[Known] = &[
     ),
     k(crate::tiles::SHOW, Part::Tasks, "Tasks side by side", "Drag a task from the list onto the page to have both on screen"),
     k("pad.show", Part::Tasks, "Pad", "A page to write things down on, whose lines run as tasks"),
+    k(
+        "pad.listen",
+        Part::Tasks,
+        "Listen on the Pad",
+        "Voice notes from your microphone, and notes of a call in any app. An agent reads what was said. The sound isn't kept",
+    ),
+    k(
+        "pad.offer",
+        Part::Tasks,
+        "Offer to listen on a call",
+        "When another app is on one. It never starts by itself, and only this computer looks",
+    ),
     k("runtime.followUp", Part::Tasks, "A message while it works", ""),
     k("runtime.followUpJoins", Part::Tasks, "Read messages between steps", "It takes yours in and carries on, where the agent can"),
     k("runtime.rewind", Part::Tasks, "Edit from here", "Take a chat back to a message you sent, and write it again"),
@@ -246,7 +258,10 @@ const GROUPS: &[(&str, &[&str])] = &[
     ("What agents may use", &["runtime.watch", "runtime.browser", "computer.enabled", "browser.enabled", "devices.on", "acp.enabled"]),
     ("Limits", &["budget.limitHold", "runtime.limitWait", "budget.silentStop", "budget.burnWatch", "budget.liveLimits"]),
     ("Learning", &["learn.enabled"]),
-    ("Starting one", &[crate::tiles::SHOW, "pad.show", "runtime.nameTasks", "terminal.terminalSessions", "termctx.enabled"]),
+    (
+        "Starting one",
+        &[crate::tiles::SHOW, "pad.show", "pad.listen", "pad.offer", "runtime.nameTasks", "terminal.terminalSessions", "termctx.enabled"],
+    ),
     ("While one works", &["runtime.followUp", "runtime.followUpJoins", "runtime.rewind", "runtime.taskMessages", "runtime.backgroundWait"]),
     ("Afterwards", &["runtime.retentionDays", "threads.compactAudit"]),
     ("Before you merge", &["review.harness", "risk.harness"]),
@@ -274,6 +289,8 @@ pub fn needs(key: &str) -> Option<(&'static str, &'static str)> {
         "runtime.followUpJoins" => Some(("runtime.followUp", "interrupt")),
         "sandbox.defaultDestination" => Some(("sandbox.byoc", "true")),
         "channels.project" => Some(("channels.acceptChannels", "true")),
+        "pad.listen" => Some(("pad.show", "true")),
+        "pad.offer" => Some(("pad.listen", "true")),
         "call.voice" | "call.jobs" | "call.model" => Some(("call.on", "true")),
         "voice.cloud" => Some(("voice.model", "cloud")),
         "gitlab.hosts" => Some(("gitlab.enabled", "true")),
@@ -413,7 +430,10 @@ pub fn halves(title: &str) -> (String, String) {
 pub fn about(x: &Value) -> Option<(Part, String, String)> {
     let key = s(x, "key");
     // a phone and a browser have no window to put there
-    if HIDDEN.contains(&key) || (key == "call.desktop" && !cfg!(desk)) || (key == crate::anywhere::ON && !cfg!(target_os = "macos")) {
+    if HIDDEN.contains(&key)
+        || (matches!(key, "call.desktop" | "pad.offer") && !cfg!(desk))
+        || (key == crate::anywhere::ON && !cfg!(target_os = "macos"))
+    {
         return None;
     }
     if let Some(k) = KNOWN.iter().find(|k| k.key == key) {

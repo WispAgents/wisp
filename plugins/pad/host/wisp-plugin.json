@@ -18,10 +18,16 @@
       { "id": "pad.send", "title": "Send a line of the Pad to a task as a follow-up" },
       { "id": "pad.ask", "title": "Ask an agent about words on the Pad; it reads the project and changes nothing" },
       { "id": "pad.sort", "title": "Ask an agent where pasted lines would go: a new task, one you have, or a note" },
-      { "id": "pad.suggest", "title": "Suggest lines for the Pad, for the user to keep or drop" }
+      { "id": "pad.suggest", "title": "Suggest lines for the Pad, for the user to keep or drop" },
+      { "id": "pad.listen", "title": "Begin a voice or meeting note on the Pad" },
+      { "id": "pad.hear", "title": "Add what was said to a note that listens" },
+      { "id": "pad.heard", "title": "End a note: an agent reads what was said, for what it came to and what is to do" },
+      { "id": "pad.said", "title": "What was said in a note, in order", "readOnly": true }
     ],
     "settings": [
-      { "key": "pad.show", "type": "bool", "default": false, "title": "Show the Pad: a page for what you'd write in a notes app, whose lines run as tasks" }
+      { "key": "pad.show", "type": "bool", "default": false, "title": "Show the Pad: a page for what you'd write in a notes app, whose lines run as tasks" },
+      { "key": "pad.listen", "type": "bool", "default": false, "title": "Listen on the Pad: a voice note from your microphone, or a meeting note from a call in any app. An agent reads what was said, for what it came to and what is to do. The sound isn't kept" },
+      { "key": "pad.offer", "type": "bool", "default": true, "title": "Offer to listen when another app on this computer is on a call. It never starts by itself" }
     ]
   }
 }

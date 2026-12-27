@@ -84,7 +84,7 @@ pub fn hold(key: wisp_mac::hotkey::Key) -> Option<wisp_mac::hotkey::Held> {
 }
 
 /// A desktop whose windows can stay over the others. Wayland lets no app ask for that.
-fn can() -> bool {
+pub(crate) fn can() -> bool {
     cfg!(desk) && (!cfg!(target_os = "linux") || std::env::var_os("WAYLAND_DISPLAY").is_none_or(|x| x.is_empty()))
 }
 

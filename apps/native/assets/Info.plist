@@ -14,7 +14,8 @@
   <key>LSMinimumSystemVersion</key><string>13.3</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
   <key>NSHighResolutionCapable</key><true/>
-  <key>NSMicrophoneUsageDescription</key><string>wisp hears you only while you dictate, on the computer it runs on.</string>
+  <key>NSMicrophoneUsageDescription</key><string>wisp hears you only while you dictate, are on a call with an agent, or listen for a note on the Pad.</string>
+  <key>NSAudioCaptureUsageDescription</key><string>wisp hears what this Mac plays only while it listens to a call for a note on the Pad. The sound isn't kept.</string>
   <!-- a preview shows pages of this computer, and of any http address its app loads -->
   <key>NSAppTransportSecurity</key>
   <dict>

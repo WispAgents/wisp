@@ -7,6 +7,7 @@ use std::ops::Range;
 use rune::{ClipboardContent, Key, KeyEvent, PopupItem, PopupMenu, TextEdit, Tx};
 use serde_json::{Value, json};
 use wisp_pad_api::{self as api, By, Done, Goes, Line, Question, Sorted};
+use wisp_pad_core::heard;
 use wisp_pad_core::outline;
 use wisp_pad_core::stand::{self, Stand, Where};
 use wisp_pad_core::words::{self, Kind, kind};
@@ -84,6 +85,8 @@ pub struct Asked {
     pub busy: bool,
     pub answer: String,
     pub bad: String,
+    /// it's about a whole note, by its line: what was said there goes along
+    pub note: Option<String>,
 }
 
 /// Pasted lines, and where each would go.
@@ -119,6 +122,10 @@ pub struct Pad {
     pub over_card: Option<(String, bool)>,
     /// the column a phone shows
     pub col: usize,
+    /// the note whose page is open, by its line
+    pub reading: Option<String>,
+    /// what was said in a note, once it was asked for; or why it can't be read
+    pub said: Option<(String, Result<Vec<api::Said>, String>)>,
     /// the wisp said which lines there are
     pub heard: bool,
     /// a task opened from here says the way back
@@ -142,7 +149,7 @@ pub struct Pad {
     steps: u64,
 }
 
-fn fresh() -> String {
+pub(crate) fn fresh() -> String {
     // a line's id is only ever compared: the clock, and a count for two in one moment
     use std::sync::atomic::{AtomicU32, Ordering};
     static N: AtomicU32 = AtomicU32::new(0);
@@ -258,6 +265,9 @@ impl App {
 
     pub fn open_pad(&mut self) {
         self.pad.back = false;
+        if let Some(id) = self.pad.reading.clone() {
+            self.note_load(&id);
+        }
         self.follow(api::TOPIC, "pad");
         self.pad_heard();
     }
@@ -279,6 +289,8 @@ impl App {
                     if let Some(was) = all.get(id) {
                         l.task.clone_from(&was.task);
                         l.done = l.done.or_else(|| was.done.clone());
+                        // and what it made of what was said
+                        l.heard = was.heard.as_ref().map(|h| heard::merged(h, l.heard.as_ref()));
                     }
                     all.insert(id.clone(), l);
                 }
@@ -294,6 +306,9 @@ impl App {
         // written over by another window while you weren't typing, or removed there
         if self.pad.edit.as_ref().is_some_and(|e| !here(&e.0)) {
             self.pad.edit = None;
+        }
+        if self.pad.reading.as_ref().is_some_and(|id| !here(id)) {
+            self.pad.reading = None;
         }
         if self.pad.prop.as_ref().is_some_and(|p| !here(&p.line)) {
             self.pad.prop = None;
@@ -312,7 +327,7 @@ impl App {
     }
 
     /// Changes the project's lines, shows it, and sends what's different. False: nothing is.
-    fn pad_change(&mut self, does: impl FnOnce(&mut Vec<Line>) -> bool) -> bool {
+    pub(crate) fn pad_change(&mut self, does: impl FnOnce(&mut Vec<Line>) -> bool) -> bool {
         let was = self.pad_lines();
         let mut now = was.clone();
         if !does(&mut now) {
@@ -483,6 +498,9 @@ impl App {
                     back(&mut l.note, &b.note, &a.note);
                     back(&mut l.done, &b.done, &a.done);
                     back(&mut l.files, &b.files, &a.files);
+                    if let (Some(l), Some(b), Some(a)) = (&mut l.heard, &b.heard, &a.heard) {
+                        back(&mut l.todo, &b.todo, &a.todo);
+                    }
                     if l.ord.total_cmp(&a.ord).is_eq() {
                         l.ord = b.ord;
                     }
@@ -523,6 +541,7 @@ impl App {
             () if !self.pad.chosen.is_empty() => self.pad.chosen.clear(),
             () if self.pad.prop.is_some() => self.pad_discard(),
             () if self.pad.sorting.is_some() => self.pad_just_keep(),
+            () if self.pad.reading.is_some() => self.pad.reading = None,
             () => return false,
         }
         true
@@ -586,7 +605,7 @@ impl App {
         self.link.wake_ms(u64::try_from(REST.as_millis()).unwrap_or(600) + 20);
     }
 
-    fn pad_line(project: String, text: &str, depth: u8) -> Line {
+    pub(crate) fn pad_line(project: String, text: &str, depth: u8) -> Line {
         Line { id: fresh(), project, text: text.to_owned(), depth, at: crate::state::now_ms(), ..Line::default() }
     }
 
@@ -684,7 +703,8 @@ impl App {
             return true;
         };
         // words never join a line that runs as something else, and a task's own line stays
-        if !text.trim().is_empty() && (up.task.is_some() || all[i].task.is_some()) {
+        let own = |l: &Line| l.task.is_some() || l.heard.is_some();
+        if !text.trim().is_empty() && (own(&up) || own(&all[i])) {
             return true;
         }
         let end = up.text.len();
@@ -871,7 +891,7 @@ impl App {
         self.pad.back = true;
     }
 
-    fn pad_pick(&self) -> Value {
+    pub(crate) fn pad_pick(&self) -> Value {
         let p = &self.pick;
         let some = |x: &str| (!x.is_empty()).then(|| x.to_owned());
         json!({ "agent": some(&p.agent), "model": some(&p.model), "effort": some(&p.effort), "mode": some(&p.mode) })
@@ -916,6 +936,208 @@ impl App {
         });
         let args = json!({ "ids": ids, "together": together, "pick": self.pad_pick() });
         self.pad_cmd("pad.run", args, For::Then(came));
+    }
+
+    // Notes that were spoken (ADR-0299)
+
+    fn pad_note_of(&self, id: &str) -> Option<(Line, api::Heard)> {
+        let l = self.pad.lines.iter().find(|l| l.id == id)?.clone();
+        let h = l.heard.clone()?;
+        Some((l, h))
+    }
+
+    /// The note's own page: what it came to, and what was said.
+    pub fn note_open(&mut self, id: &str) {
+        self.pad_rest();
+        self.pad_drop_ask();
+        self.pad.picked = None;
+        self.pad.reading = Some(id.to_owned());
+        self.note_load(id);
+    }
+
+    fn note_load(&mut self, id: &str) {
+        if self.pad.said.as_ref().is_some_and(|x| x.0 != id) {
+            self.pad.said = None;
+        }
+        let of = id.to_owned();
+        let came = Then::new(move |a: &mut Self, r: Result<Value, String>| {
+            let said = r.and_then(|v| serde_json::from_value(v).map_err(|e| e.to_string()));
+            a.pad.said = Some((of, said));
+        });
+        self.link.cmd("pad.said", json!({ "id": id }), For::Then(came));
+    }
+
+    /// What's to do of it becomes lines of yours under it, and runs when you said so. None of `which`: all that's left.
+    pub fn note_take(&mut self, id: &str, which: Option<usize>, runs: bool, tx: &mut Tx) {
+        let Some((l, h)) = self.pad_note_of(id) else { return };
+        let todo: Vec<usize> = heard::open(&h).map(|x| x.0).filter(|i| which.is_none_or(|w| w == *i)).collect();
+        let depth = (l.depth + 1).min(api::DEPTH);
+        let new: Vec<Line> = todo.iter().map(|i| Self::pad_line(l.project.clone(), &h.todo[*i].text, depth)).collect();
+        let mut ids: Vec<String> = new.iter().map(|l| l.id.clone()).collect();
+        self.pad_rest();
+        self.pad_change(|all| {
+            let Some(i) = outline::at(all, id) else { return false };
+            let end = outline::block(all, i).end;
+            all.splice(end..end, new);
+            if let Some(h) = &mut all[i].heard {
+                todo.iter().for_each(|t| h.todo[*t].taken = true);
+            }
+            true
+        });
+        if runs {
+            // the lines it had already too: they're what's to do from it as well
+            if which.is_none() {
+                ids = vec![id.to_owned()];
+            }
+            self.pad_run(&ids, false, tx);
+        }
+    }
+
+    /// One of them isn't worth a line.
+    pub fn note_drop(&mut self, id: &str, which: usize) {
+        self.pad_change(|all| {
+            let i = outline::at(all, id);
+            i.and_then(|i| all[i].heard.as_mut()?.todo.get_mut(which)).map(|t| t.taken = true).is_some()
+        });
+    }
+
+    /// An agent reads it again: it couldn't, or not well.
+    pub fn note_reread(&mut self, id: &str) {
+        let args = json!({ "id": id, "pick": self.pad_pick() });
+        self.pad_cmd(
+            "pad.heard",
+            args,
+            For::Then(Then::new(|a: &mut Self, r| {
+                if let Err(e) = r {
+                    a.say(e);
+                }
+            })),
+        );
+    }
+
+    /// A question about all of it, or the message to who was there.
+    pub fn note_ask(&mut self, id: &str, what: Question, tx: &mut Tx) {
+        let Some((l, _)) = self.pad_note_of(id) else { return };
+        self.pad_rest();
+        self.pad_drop_ask();
+        self.pad.asked = Some(Asked {
+            line: id.to_owned(),
+            words: words::title(&l.text),
+            at: self.at.get(),
+            q: TextEdit::new(""),
+            what,
+            run: fresh(),
+            busy: false,
+            answer: String::new(),
+            bad: String::new(),
+            note: Some(id.to_owned()),
+        });
+        if what == Question::Ask { tx.focus_when_shown("pad-q", false) } else { self.pad_ask_now() }
+    }
+
+    /// One task that has all that was said, and only plans.
+    fn note_plan(&mut self, id: &str) {
+        let mut pick = self.pad_pick();
+        pick["mode"] = json!("plan");
+        let came = Then::new(move |a: &mut Self, r: Result<Value, String>| match r {
+            Ok(v) => a.pad_open(v.pointer("/0/task").and_then(Value::as_str).unwrap_or_default()),
+            Err(e) => a.say(e),
+        });
+        self.say("Starting a plan from it".to_owned());
+        self.pad_cmd("pad.run", json!({ "ids": [id], "whole": true, "pick": pick }), For::Then(came));
+    }
+
+    /// It goes along to a task you have, and stays as it is.
+    fn note_send(&mut self, id: &str, task: &str) {
+        let name = self.task(task).map_or_else(String::new, |t| s(t, "title").to_owned());
+        let came = Then::new(move |a: &mut Self, r: Result<Value, String>| a.say(r.map_or_else(|e| e, |_| format!("Sent to {name}"))));
+        self.pad_cmd("pad.send", json!({ "id": id, "to": task }), For::Then(came));
+    }
+
+    pub fn note_copy(&mut self, id: &str, tx: &mut Tx) {
+        let Some((l, h)) = self.pad_note_of(id) else { return };
+        let said = self.pad.said.as_ref().filter(|x| x.0 == id).and_then(|x| x.1.as_ref().ok());
+        let all = heard::markdown(&l.text, &h, said.map_or(&[], Vec::as_slice));
+        self.copied(all, "the note", tx);
+    }
+
+    /// Everything a note can do.
+    fn note_menu(&mut self, l: &Line, on: rune::PopupAnchor, tx: &mut Tx) {
+        let Some(h) = l.heard.clone() else { return };
+        // what was said is there by the time it's copied
+        self.note_load(&l.id);
+        let all = self.pad_lines();
+        let runs = |i: &usize| all[*i].task.is_none() && all[*i].done.is_none();
+        let had = outline::at(&all, &l.id).map_or(0, |i| outline::leaves(&all, i).iter().filter(|k| runs(k)).count());
+        let (open, whole) = (heard::open(&h).count(), !matches!(h.stage, api::Stage::Listening));
+        let mut m = PopupMenu::new();
+        if let Some(t) = l.task.as_deref().filter(|t| !t.is_empty()) {
+            m = m.item(PopupItem::new(format!("o:{t}"), "Open its task"));
+        }
+        if open + had > 0 {
+            m = m.item(PopupItem::new("run", format!("Run what's to do ({})", open + had)));
+        }
+        if open > 0 {
+            m = m.item(PopupItem::new("keep", "Keep them as lines"));
+        }
+        m = m
+            .item(PopupItem::new("plan", "Make a plan from it").enabled(whole && l.task.is_none()))
+            .item(PopupItem::new("ask", "Ask about it").enabled(whole));
+        if h.hears == api::Hears::Meeting {
+            m = m.item(PopupItem::new("message", "Write the follow-up message").enabled(whole));
+        }
+        let tasks = self.pad_tasks();
+        if whole && !tasks.is_empty() {
+            let sub = tasks.iter().fold(PopupMenu::new(), |m, (t, name)| m.item(PopupItem::new(format!("t:{t}"), name.clone())));
+            m = m.submenu("Send to a task", sub);
+        }
+        m = m.separator();
+        if self.pad.reading.as_deref() != Some(l.id.as_str()) {
+            m = m.item(PopupItem::new("read", "Read what was said"));
+        }
+        m = m
+            .item(PopupItem::new("copy", "Copy as markdown"))
+            .item(PopupItem::new("name", "Rename"))
+            .item(PopupItem::new("again", "Read it again").enabled(matches!(h.stage, api::Stage::Ready | api::Stage::Unread)))
+            .separator()
+            .item(PopupItem::new("del", "Delete").destructive(true));
+        let id = l.id.clone();
+        tx.popup_menu(m, on, move |a: &mut Self, picked, tx| match picked {
+            Some("run") => a.note_take(&id, None, true, tx),
+            Some("keep") => a.note_take(&id, None, false, tx),
+            Some("plan") => a.note_plan(&id),
+            Some("ask") => a.note_ask(&id, Question::Ask, tx),
+            Some("message") => a.note_ask(&id, Question::Message, tx),
+            Some("read") => a.note_open(&id),
+            Some("copy") => a.note_copy(&id, tx),
+            Some("name") => a.pad_edit(&id, None, tx),
+            Some("again") => a.note_reread(&id),
+            Some("del") => {
+                a.pad.reading = None;
+                a.pad_remove(std::slice::from_ref(&id));
+            }
+            Some(x) => match x.split_once(':') {
+                Some(("t", t)) => a.note_send(&id, t),
+                Some((_, t)) => a.pad_open(t),
+                None => {}
+            },
+            None => {}
+        });
+    }
+
+    /// What to listen to, where it can be more than your voice.
+    pub fn listen_menu(&mut self, on: &str, tx: &mut Tx) {
+        if !Self::listens_to_calls() {
+            return self.listen_start(api::Hears::Voice, None);
+        }
+        let m = PopupMenu::new()
+            .item(PopupItem::new("voice", "Voice note, from your microphone"))
+            .item(PopupItem::new("meeting", "Meeting note, you and the call"));
+        tx.popup_menu(m, on, |a: &mut Self, picked, _| match picked {
+            Some("voice") => a.listen_start(api::Hears::Voice, None),
+            Some("meeting") => a.listen_start(api::Hears::Meeting, None),
+            _ => {}
+        });
     }
 
     pub fn pad_send_to(&mut self, id: &str, task: &str) {
@@ -1257,6 +1479,7 @@ impl App {
             busy: false,
             answer: String::new(),
             bad: String::new(),
+            note: None,
         };
         self.pad.asked = Some(asked);
         if what == Question::Ask { tx.focus_when_shown("pad-q", false) } else { self.pad_ask_now() }
@@ -1272,7 +1495,8 @@ impl App {
         a.run = fresh();
         (a.busy, a.answer, a.bad) = (true, String::new(), String::new());
         let run = a.run.clone();
-        let args = json!({ "project": project, "text": a.words, "what": a.what, "q": a.q.text, "pick": pick, "runId": run });
+        let args =
+            json!({ "project": project, "text": a.words, "note": a.note, "what": a.what, "q": a.q.text, "pick": pick, "runId": run });
         let came = Then::new(move |app: &mut Self, r: Result<Value, String>| {
             // closed, or asked something else since
             let Some(a) = app.pad.asked.as_mut().filter(|a| a.run == run) else { return };
@@ -1553,6 +1777,7 @@ impl App {
         self.pad_drop_ask();
         self.pad.chosen.clear();
         self.pad.picked = None;
+        self.pad.reading = None;
         self.pad.project = Some(project);
         self.keep();
     }
@@ -1562,6 +1787,9 @@ impl App {
         let all = self.pad_lines();
         let Some(i) = outline::at(&all, id) else { return };
         let l = &all[i];
+        if l.heard.is_some() {
+            return self.note_menu(l, on.into(), tx);
+        }
         let todo = kind(l) == Kind::Do;
         let mut m = PopupMenu::new();
         if l.task.is_some() {

@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use wisp_kernel::{Call, Ctx, Result, Setup, WireError};
 use wisp_mcp_api::{Audience, TOOL_POINT, ToolContribution, ToolText};
 use wisp_pad_api::{self as api, Line, Source, SuggestArgs};
-use wisp_pad_core::{outline, stand, words};
+use wisp_pad_core::{heard, outline, stand, words};
 use wisp_runtime_api::commands::{Get, IdArgs, List, ListArgs};
 use wisp_store::{Query, Store};
 
@@ -97,8 +97,17 @@ fn told(lines: &[Line], rows: &[Value]) -> String {
     for l in lines.iter().filter(|l| l.from.is_none()) {
         let pad = "  ".repeat(l.depth.into());
         let text = words::bare(&l.text).replace('\n', &format!("\n{pad}  "));
+        if let Some(h) = &l.heard {
+            let _ = writeln!(out, "{pad}- {text} ({}; note \"{}\" reads what was said)", heard::says(h), l.id);
+            for more in
+                std::iter::once(&h.about).filter(|a| !a.is_empty()).cloned().chain(heard::open(h).map(|t| format!("To do: {}", t.1.text)))
+            {
+                let _ = writeln!(out, "{pad}  {}", more.replace('\n', " "));
+            }
+            continue;
+        }
         let _ = match words::kind(l) {
-            words::Kind::Blank => Ok(()),
+            words::Kind::Blank | words::Kind::Heard => Ok(()),
             words::Kind::Heading => writeln!(out, "\n## {text}"),
             words::Kind::Note => writeln!(out, "{pad}- {text}"),
             words::Kind::Do => {
@@ -116,9 +125,10 @@ fn tool() -> ToolContribution {
     ToolContribution {
         tool: json!({
             "name": TOOL,
-            "description": "The user's Pad for this project: the lines they write down, what is to do and where each stands. Call with no arguments to read it. When you notice something worth doing that is outside your task (a bug you walked past, a missing test, a follow-up), suggest it here instead of doing it or only mentioning it: the user keeps or drops each. One sentence each that stands without your conversation, naming the file or screen. Never suggest your own task's work.",
+            "description": "The user's Pad for this project: the lines they write down, what is to do, where each stands, and notes of what they said or of a call. Call with no arguments to read it. When you notice something worth doing that is outside your task (a bug you walked past, a missing test, a follow-up), suggest it here instead of doing it or only mentioning it: the user keeps or drops each. One sentence each that stands without your conversation, naming the file or screen. Never suggest your own task's work.",
             "inputSchema": { "type": "object", "properties": {
-                "suggest": { "type": "array", "items": { "type": "string" }, "maxItems": 5, "description": "Lines to suggest, one thing to do each" }
+                "suggest": { "type": "array", "items": { "type": "string" }, "maxItems": 5, "description": "Lines to suggest, one thing to do each" },
+                "note": { "type": "string", "description": "A voice or meeting note's id, as the Pad gives it: reads all that was said in it" }
             } }
         }),
         audience: Audience::Agent,
@@ -152,6 +162,13 @@ fn tool() -> ToolContribution {
                 let all = ctx.run::<api::ListCmd>(&call, api::ListArgs::default()).await?;
                 let project = project_of(&at, &all);
                 let mine: Vec<Line> = all.into_iter().filter(|l| l.project == project).collect();
+                if let Some(id) = tc.args.get("note").and_then(Value::as_str) {
+                    let Some(l) = mine.iter().find(|l| l.id == id) else {
+                        return Ok(ToolText { text: None, error: Some("There's no such note on this project's Pad.".into()) });
+                    };
+                    let said = ctx.run::<api::SaidCmd>(&call, api::SaidArgs { id: id.into() }).await?;
+                    return Ok(ToolText { text: Some(heard::along(&l.text, &l.heard.clone().unwrap_or_default(), &said)), error: None });
+                }
                 let rows = ctx.run::<List>(&call, ListArgs { archived: None, limit: None }).await.unwrap_or_default();
                 let rows: Vec<Value> = rows.iter().filter_map(|r| serde_json::to_value(r).ok()).collect();
                 let text = told(&mine, &rows);
