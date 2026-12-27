@@ -41,9 +41,12 @@ pub struct Afloat {
     window: Option<rune::WindowHandle>,
     /// where you left it, for the next time
     at: Option<WindowPlacement>,
-    /// ⌥C, while there's a window for it: none inside when another app has it
+    /// ⌥C, while there's a window for it
     #[cfg(target_os = "macos")]
-    key: Option<Option<wisp_mac::hotkey::Held>>,
+    key: Option<wisp_mac::hotkey::Held>,
+    /// another app has it
+    #[cfg(target_os = "macos")]
+    taken: bool,
     /// when you hid it, while that's still said
     hid: Option<Instant>,
     hint: Option<rune::WindowHandle>,
@@ -137,8 +140,10 @@ impl App {
     pub fn hold_call_key(&mut self) {
         if !(can() && self.call_away()) {
             self.afloat.key = None;
-        } else if self.afloat.key.is_none() {
-            self.afloat.key = Some(hold(wisp_mac::hotkey::Key::Call));
+            self.afloat.taken = false;
+        } else if self.afloat.key.is_none() && !self.afloat.taken {
+            self.afloat.key = hold(wisp_mac::hotkey::Key::Call);
+            self.afloat.taken = self.afloat.key.is_none();
         }
     }
 
@@ -159,7 +164,7 @@ impl App {
     #[must_use]
     pub fn has_call_key(&self) -> bool {
         #[cfg(target_os = "macos")]
-        return matches!(self.afloat.key, Some(Some(_)));
+        return self.afloat.key.is_some();
         #[cfg(not(target_os = "macos"))]
         false
     }
