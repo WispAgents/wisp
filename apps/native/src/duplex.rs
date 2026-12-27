@@ -16,18 +16,28 @@ const MUTE: &str = "The speaker couldn't be used. Check that one is plugged in."
 pub fn open(to: Sender<Vec<i16>>, from: Speaker) -> Result<Box<dyn Any>, String> {
     // a recording in place of the microphone, for a test of the whole way: nothing is heard then
     if std::env::var_os("WISP_NATIVE_MIC").is_some() {
-        silent(from);
-        return crate::mic::open(to);
+        let on = std::sync::Arc::new(());
+        silent(from, std::sync::Arc::downgrade(&on));
+        // dropped, both stop, as a device does
+        let (one, hears) = std::sync::mpsc::channel();
+        let left = std::sync::Arc::downgrade(&on);
+        std::thread::spawn(move || {
+            while let Ok(x) = hears.recv()
+                && left.strong_count() > 0
+                && to.send(x).is_ok()
+            {}
+        });
+        return Ok(Box::new((crate::mic::open(one)?, on)));
     }
     device(to, from)
 }
 
 /// Plays into nothing, as fast as it would be heard.
-fn silent(from: Speaker) {
+fn silent(from: Speaker, on: std::sync::Weak<()>) {
     std::thread::spawn(move || {
         let (mut b, mut at) = ([0.0; 480], std::time::Instant::now());
         // the call's end leaves this the only one that holds the speaker
-        while from.shared() {
+        while from.shared() && on.strong_count() > 0 {
             from.fill(48_000.0, &mut b);
             at += std::time::Duration::from_millis(10);
             std::thread::sleep(at.saturating_duration_since(std::time::Instant::now()));
@@ -38,8 +48,9 @@ fn silent(from: Speaker) {
 /// Plays until what it gives back is dropped, with no microphone: a voice heard before it's picked.
 pub fn play(from: Speaker) -> Result<Box<dyn Any>, String> {
     if std::env::var_os("WISP_NATIVE_MIC").is_some() {
-        silent(from);
-        return Ok(Box::new(()));
+        let on = std::sync::Arc::new(());
+        silent(from, std::sync::Arc::downgrade(&on));
+        return Ok(Box::new(on));
     }
     only(from)
 }

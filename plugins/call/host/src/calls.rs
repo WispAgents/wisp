@@ -110,6 +110,7 @@ pub enum In {
     },
     Played(u32),
     Mute(bool),
+    Hold(bool),
     /// a client opens the stream
     Attach {
         out: mpsc::Sender<Vec<u8>>,
@@ -152,6 +153,8 @@ pub struct Calls {
     helpers: Mutex<HashMap<String, HashSet<String>>>,
     /// each call's agent's task, by its line: what the one who called was given, and nobody else
     lines: Mutex<HashMap<String, String>>,
+    /// the lines on hold
+    held: Mutex<HashSet<String>>,
     /// the answer each call's agent is giving, as far as it goes
     giving: Mutex<HashMap<String, Giving>>,
     /// the tasks whose agent is reading what was said on a call about them
@@ -237,12 +240,35 @@ impl Calls {
         lock(&self.lines).get(line).cloned()
     }
 
+    /// Puts the call on `line` on hold, or takes it up; false when there is none.
+    pub fn hold(&self, line: &str, on: bool) -> bool {
+        let there = self.on_line(line, || In::Hold(on));
+        let mut held = lock(&self.held);
+        if there && on {
+            held.insert(line.to_owned());
+        } else {
+            held.remove(line);
+        }
+        there
+    }
+
+    /// Whether what `line`'s microphone hears is for its agent: sound still on its way when it's put on hold isn't.
+    pub fn hears(&self, line: &str) -> bool {
+        !lock(&self.held).contains(line)
+    }
+
     fn goes_on(&self, call: &str) -> bool {
         lock(&self.on).contains_key(call)
     }
 
     pub fn over(&self, call: &str) {
-        lock(&self.lines).retain(|_, c| c != call);
+        lock(&self.lines).retain(|line, c| {
+            let other = c != call;
+            if !other {
+                lock(&self.held).remove(line);
+            }
+            other
+        });
         lock(&self.on).remove(call);
         lock(&self.giving).remove(call);
         lock(&self.helpers).retain(|_, c| {
@@ -952,6 +978,7 @@ impl Line {
             In::Apart { id, why } => self.apart(&id, &why),
             In::Played(n) => self.played(n),
             In::Mute(on) => self.on(Event::Mute(on)),
+            In::Hold(on) => self.on(Event::Hold(on)),
             In::Attach { out, played } => {
                 self.attach(out);
                 if let Some(n) = played {

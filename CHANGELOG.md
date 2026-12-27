@@ -11,6 +11,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   stays free, or the same agent, which does it and then answers. It works in the task's folder and mode, asks you on the call's screen
   where the task would ask, and still gives long jobs to a subagent. The model you talk with is now a list to pick from, under *Model
   on a call*: it was called *Who talks* and opened a text field (ADR-0275).
+- **Go from one call to another without hanging up.** Press Call on another task while you talk: the call you were on goes on
+  hold, and its helpers go on. Your calls are tabs at the top of the call's page, with *Needs you* on one that waits for your
+  answer; press one to go back to it, and its agent goes on from where it was and tells you what came meanwhile. The small window
+  and the phone's bar say how many are on hold, and a press switches. Hang up ends only the call you're on (ADR-0276).
 - **Pick the voice you talk with on a call.** Settings has a page for Calls, and *Voice on a call* there has the twelve voices: you hear
   each as you pick it. On a call it's in the top bar, and the agent speaks with the new one from its next sentence. A crew member with no
   voice of their own has this one; their *Edit* plays them too. Until now only a crew member's voice could be changed (ADR-0271).

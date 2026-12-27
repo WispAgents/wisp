@@ -69,7 +69,7 @@ impl App {
         let Some(c) = &self.call else { return false };
         let f = &self.afloat;
         let gone = f.left.is_some_and(|t| t.elapsed().as_millis() >= u128::from(LEFT));
-        !f.refused && f.put_away != Some(c.n) && *self.conf(ON) != Value::Bool(false) && (gone || self.on_call().is_none())
+        !f.refused && f.put_away != Some(c.n) && *self.conf(ON) != Value::Bool(false) && (gone || !self.at_call())
     }
 
     /// The app's own window is the one you're in, or not any more.
@@ -152,6 +152,13 @@ impl App {
         self.sink_call();
         if let Some(w) = w {
             w.close();
+        }
+    }
+
+    /// Put away for call `n`, it stays away for the one that took its place.
+    pub(crate) fn keep_put_away(&mut self, n: u64) {
+        if self.afloat.put_away == Some(n) {
+            self.afloat.put_away = self.call.as_ref().map(|c| c.n);
         }
     }
 

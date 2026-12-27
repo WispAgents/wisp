@@ -723,7 +723,12 @@ pub fn dot(t: &Value, l: &Look) -> El {
 
 /// The same, in a list with the call you're on: its agent is done after every answer, and still on the phone with you.
 pub fn dot_of(app: &App, id: &str, t: &Value, l: &Look) -> El {
-    if app.calling(id) { el().size(16.0, 16.0).center().shrink_by(0.0).child(at_work(12.0, l)) } else { dot(t, l) }
+    let mark = match app.call_with(id) {
+        Some(c) if c.held => call::waits(c, l),
+        Some(_) => at_work(12.0, l),
+        None => return dot(t, l),
+    };
+    el().size(16.0, 16.0).center().shrink_by(0.0).child(mark)
 }
 
 fn state(t: &Value, l: &Look) -> El {

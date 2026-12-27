@@ -12,6 +12,8 @@
 //!
 //! `call.give` puts files on it (ADR-0269): they go up first, as a message's do (`POST /api/uploads`).
 //!
+//! `call.hold` is for one who talks on another call meanwhile (ADR-0276): it hears and says nothing until they're back.
+//!
 //! `call.mute` and `call.end` do what they say; `call.voice` has the call speak with another voice from its next sentence,
 //! and `call.sample` gives any voice's sound with no call on. The helpers' work goes on after the call.
 
@@ -307,6 +309,10 @@ command!(
 command!(
     /// Mutes or unmutes the user.
     Mute = "call.mute": MuteArgs => Ack
+);
+command!(
+    /// Puts the call on hold while the user talks on another, or takes it up again. Its helpers go on.
+    Hold = "call.hold": MuteArgs => Ack
 );
 command!(
     /// The call's agent speaks with this voice from its next sentence. What the next call has is the setting's.
