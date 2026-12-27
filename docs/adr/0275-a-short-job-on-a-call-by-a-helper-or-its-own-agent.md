@@ -19,7 +19,8 @@ There was no such choice: the agent on a call only talks (`StartArgs::talk`), in
    argument sets it: the slot written by hand is dropped, and it's gone once the call's task is put to work.
 3. **Long jobs still go to a helper**, and so does one that changes files while a helper is at work.
 4. **It only talks all the same** where its task is in Plan, and on a call with a crew member who works on another computer.
-5. **What it asks** (a permission in Edits) stands in the call's list as *The agent on the call*, answered there with a press.
+5. **It asks as its task would.** A call about a task is a side discussion, which is allowed everything unasked (ADR-0239); a call
+   is not, as what it heard may not be what was said. What it asks stands in the call's list as *The agent on the call*, answered there with a press.
 6. **`call.model` is a list** of the signed-in harnesses' models, named *Model on a call*. Empty is *Picked for you*.
 
 ## Consequences

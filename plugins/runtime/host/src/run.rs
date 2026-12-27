@@ -332,8 +332,9 @@ impl Runtime {
     /// task's access, the main task's mode, never below Edits (audit user-side-full-access), decided before the run is
     /// made so its MCP servers are that mode's too.
     async fn side_once(&self, s: &Session, once: Option<Mode>) -> Option<Mode> {
-        if s.talks() && !s.works() {
-            return Some(Mode::Plan);
+        if s.talks() {
+            // one that works does so in the mode it was given, never raised as a side discussion's is
+            return if s.works() { once } else { Some(Mode::Plan) };
         }
         let Some(main) = side_main(s) else { return once };
         let floor = crate::side_task::side_mode(self.repo.session(main).await.map_or(s.mode, |m| m.mode));

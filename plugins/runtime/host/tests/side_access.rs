@@ -167,3 +167,19 @@ async fn a_proposal_from_before_is_still_applied_or_discarded() {
     assert!(slot.get("proposals").is_none() && slot.get("sideApplied").is_none(), "{slot}");
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// ADR-0275: a call about a task is a side discussion that asks: what it heard may not be what was said.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_call_about_a_task_never_runs_a_command_unasked() {
+    let r = rig_on(Recorder::default(), vec![Fake::harness()]).await;
+    let a = StartArgs { prompt: "main work".into(), cwd: Some(folder("call")), mode: Some(Mode::Edits), ..StartArgs::default() };
+    let main = r.rt.create(a).await.unwrap().id;
+    done(&r, main.as_str(), 1).await;
+    let call = StartArgs { talk: true, works: true, mode: Some(Mode::Edits), ..side(&main, "a call", &json!({})) };
+    let s = r.rt.create(call).await.unwrap().id;
+    done(&r, s.as_str(), 1).await;
+    assert!(r.rt.get(s.as_str()).await.unwrap().works());
+    let bash = ApprovalArgs { id: s, tool: "Bash".into(), input: json!({ "command": "npm test" }), tool_use_id: None };
+    let out = tokio::time::timeout(std::time::Duration::from_millis(500), r.rt.approval(bash)).await;
+    assert!(!out.is_ok_and(|x| x.is_ok_and(|v| v["behavior"] == "allow")), "nobody pressed Allow");
+}
