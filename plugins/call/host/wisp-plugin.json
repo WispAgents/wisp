@@ -22,7 +22,8 @@
     "runtime:rename",
     "runtime:setExt",
     "runtime:setState",
-    "runtime:stop"
+    "runtime:stop",
+    "stuff:read"
   ],
   "activation": ["onStartup"],
   "contributes": {
@@ -31,6 +32,7 @@
       { "id": "call.mute", "title": "Mute or unmute yourself on a call", "uiOnly": "only the person on the call mutes themselves" },
       { "id": "call.voice", "title": "Change the voice of the agent on a call", "uiOnly": "only the person on the call hears it; the usual voice is the setting call.voice" },
       { "id": "call.sample", "title": "Hear a voice before you pick it", "uiOnly": "hearing it needs the user's own speaker" },
+      { "id": "call.give", "title": "Put files on a call", "uiOnly": "only the person on the call puts something on it; an agent has put_in_screen" },
       { "id": "call.end", "title": "Hang up; the helpers go on", "uiOnly": "only the person on the call hangs up" }
     ],
     "settings": [

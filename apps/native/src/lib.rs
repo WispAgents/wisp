@@ -66,6 +66,8 @@ pub mod outage;
 pub mod own;
 pub mod pairs;
 pub mod panel;
+#[cfg(target_arch = "wasm32")]
+mod pasted;
 pub mod pick;
 pub mod pics;
 pub mod piece;
@@ -414,6 +416,7 @@ fn escape(s: &mut App) -> bool {
         }
         () if !s.lens.offers.is_empty() => s.no_offers(),
         () if s.voice.is_some() => s.dictate(),
+        () if s.on_call().is_some_and(|c| c.full && c.jobs && !c.helpers.is_empty()) => s.list_jobs(),
         () if s.on_call().is_some_and(|c| c.full) => s.fold_call(),
         () if s.back.is_some() => s.back = None,
         () if s.nav.card.is_some() => (s.nav.card, s.nav.want) = (None, None),
@@ -501,6 +504,8 @@ fn spec() -> AppSpec<App> {
             s.link.waker(&waker);
             s.waker = Some(waker.clone());
             crate::native::wake_by(s.waker.clone());
+            #[cfg(target_arch = "wasm32")]
+            pasted::listen(waker.clone());
             let waker2 = waker.clone();
             #[cfg(not(phone))]
             let clicked = s.clicked.clone();

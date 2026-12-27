@@ -10,6 +10,8 @@
 //!
 //! The call is a task of its own from the moment it starts ([`Started::id`]), and stays one after it.
 //!
+//! `call.give` puts files on it (ADR-0269): they go up first, as a message's do (`POST /api/uploads`).
+//!
 //! `call.mute` and `call.end` do what they say; `call.voice` has the call speak with another voice from its next sentence,
 //! and `call.sample` gives any voice's sound with no call on. The helpers' work goes on after the call.
 
@@ -135,6 +137,25 @@ pub struct Sample {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "call/")]
+pub struct GiveArgs {
+    pub line: String,
+    /// the uploads' ids
+    pub files: Vec<String>,
+}
+
+/// A file the user put on the call.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "call/")]
+pub struct Given {
+    /// its upload
+    pub id: String,
+    /// what it goes by on this call: two of one name are told apart
+    pub name: String,
+    pub mime: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "call/")]
 pub struct Ack {}
 
 /// What the call shows in words.
@@ -160,6 +181,10 @@ pub struct Helper {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub ask: Option<Question>,
+    /// one of the user's own tasks, that was there before and got a message from this call
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    pub theirs: bool,
 }
 
 /// A helper's question, or its permission to give (its options are then Allow, Always and Deny).
@@ -245,6 +270,10 @@ pub enum Down {
         #[serde(default)]
         layout: Layout,
     },
+    /// all the user put on the call, the oldest first
+    Files {
+        files: Vec<Given>,
+    },
     Ended {
         why: String,
     },
@@ -282,6 +311,10 @@ command!(
 command!(
     /// How a voice sounds: it introduces itself.
     Hear = "call.sample": SampleArgs => Sample
+);
+command!(
+    /// Puts files on the call: its agent has them with the user's next words.
+    Give = "call.give": GiveArgs => Ack
 );
 command!(
     /// Hangs up. The helpers go on.

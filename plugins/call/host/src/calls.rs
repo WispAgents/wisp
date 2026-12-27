@@ -10,21 +10,24 @@ use base64::Engine as _;
 use serde_json::Value;
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::Instant;
-use wisp_call_api::{Down, Helper, HelperState, Layout, Question, State};
+use wisp_call_api::{Down, Given, Helper, HelperState, Layout, Question, State};
 use wisp_call_core::floor::{self, Act, Event, Floor};
 use wisp_call_core::{prompt, say::Splitter, screen};
 use wisp_crew_api::{Member, commands as crew};
 use wisp_kernel::http::sse_frame;
 use wisp_kernel::{Call, Caller, Ctx, Result, WireError};
 use wisp_runtime_api::commands as rt;
-use wisp_runtime_api::model::{SessionState, TurnStatus};
+use wisp_runtime_api::model::{Attachment, SessionState, TurnStatus};
 use wisp_runtime_api::{SessionId, TurnId};
+use wisp_stuff_api::Upload;
 use wisp_voice_api::{Heard, SPOKEN_RATE, VoiceService};
 
 /// With nobody on its stream for this long, the call is over: a closed app, a lost network that didn't come back.
 const ALONE: Duration = Duration::from_secs(20);
 /// Said when the agent's answer failed: a call that goes silent can't be told from one that hears nothing.
 const TROUBLE: &str = "Sorry, I ran into a problem. The details are on your screen.";
+/// Files put on the call with no word about them are told after this much quiet: the words mostly come as they land.
+const UNSAID: Duration = Duration::from_secs(3);
 /// The most of a helper's report the agent on the call reads: the rest is in the helper's own thread.
 const REPORT: usize = 2_000;
 /// The most of a call its task's own agent reads.
@@ -41,6 +44,8 @@ pub enum TurnEnd {
 
 /// What reaches a call from outside.
 pub enum In {
+    /// files that went with words the agent never got
+    Untold(Vec<String>),
     /// the agent's words as it writes them
     Prose {
         turn: String,
@@ -74,6 +79,8 @@ pub enum In {
     HandOff(HandOff),
     /// the voice from the next sentence on
     Voice(String),
+    /// files the user put on the call
+    Give(Vec<Upload>),
     /// blocks for the call's screen
     Screen(Vec<Value>, Layout),
     /// a helper's report, read
@@ -117,6 +124,8 @@ pub struct HandOff {
     /// one of the user's tasks, when that's who it's for
     pub task: Option<Theirs>,
     pub job: String,
+    /// what the user put on the call that goes with it, by name
+    pub files: Vec<String>,
     pub reply: oneshot::Sender<std::result::Result<String, String>>,
 }
 
@@ -289,9 +298,9 @@ enum Ask {
     /// a job: a new helper (its parent the call's task), or the call's task itself (made with the user's own hand)
     New { args: Box<rt::StartArgs>, own: bool },
     /// a job of the crew member's; `id`: what it's known by until it begins
-    Job { id: String, member: String, job: String },
+    Job { id: String, member: String, job: String, files: Vec<Attachment> },
     /// more for one that's there. `wait`: after what it's doing
-    More { id: String, name: String, text: String, wait: bool },
+    More { id: String, name: String, text: String, files: Vec<Attachment>, wait: bool },
 }
 
 struct Helping {
@@ -316,6 +325,9 @@ enum Look {
     /// it changed meanwhile
     Again,
 }
+
+/// A message for the call's own agent: its turn, the text, the files.
+type Words = (String, String, Vec<Attachment>);
 
 #[allow(clippy::struct_excessive_bools)] // separate facts about the call, never a state together
 struct Line {
@@ -349,6 +361,13 @@ struct Line {
     /// what's on the call's screen, and the answer that put it there
     screen: (String, Vec<Value>),
     layout: Layout,
+    /// what the user put on the call, and those its agent hasn't been told of
+    files: Vec<Attachment>,
+    fresh: Vec<Attachment>,
+    /// they were told and it failed: they wait for words, never told by themselves over and over
+    waits: bool,
+    /// since when nobody said anything and no file came
+    still: Instant,
     /// a call from New task is named after the first thing you say
     named: bool,
     /// the task it's a part of; none: it's a task of its own
@@ -363,9 +382,9 @@ struct Line {
     live: String,
     state: Option<State>,
     ask: mpsc::UnboundedSender<Ask>,
-    /// words for the call's own agent, by the turn they start. Never behind the helpers' jobs: one that waits for its
+    /// words for the call's own agent, by the turn they start, with the files that go with them. Never behind the helpers' jobs: one that waits for its
     /// folder would keep the agent from answering
-    talk: mpsc::UnboundedSender<(String, String)>,
+    talk: mpsc::UnboundedSender<Words>,
     /// held while words go to the agent
     going: Arc<tokio::sync::Mutex<()>>,
     me: mpsc::UnboundedSender<In>,
@@ -403,6 +422,10 @@ pub async fn run(ctx: Ctx, calls: Arc<Calls>, voice: Arc<dyn VoiceService>, set:
         helpers: Vec::new(),
         screen: (String::new(), Vec::new()),
         layout: Layout::default(),
+        files: Vec::new(),
+        fresh: Vec::new(),
+        waits: false,
+        still: began,
         of: set.main.as_ref().map(|m| m.0.clone()),
         log: Vec::new(),
         named: set.main.is_some() || set.who.is_some(),
@@ -430,23 +453,26 @@ async fn to_agent(
     calls: Arc<Calls>,
     user: Caller,
     id: String,
-    mut talks: mpsc::UnboundedReceiver<(String, String)>,
+    mut talks: mpsc::UnboundedReceiver<Words>,
     going: Arc<tokio::sync::Mutex<()>>,
     me: mpsc::UnboundedSender<In>,
 ) {
-    while let Some((turn, text)) = talks.recv().await {
+    while let Some((turn, text, attachments)) = talks.recv().await {
         let _one = going.lock().await;
         if !calls.goes_on(&id) {
             return;
         }
+        let with: Vec<String> = attachments.iter().map(|f| f.id.clone()).collect();
         let args = rt::FollowUpArgs {
             id: SessionId(id.clone()),
             text,
+            attachments,
             turn_id: Some(TurnId(turn.clone())),
             queue: Some(false),
             ..rt::FollowUpArgs::default()
         };
         if let Err(e) = ctx.run::<rt::FollowUp>(&by(&user), args).await {
+            let _ = me.send(In::Untold(with));
             let _ = me.send(In::Ended { session: id.clone(), turn, end: TurnEnd::Failed(e.message) });
         }
     }
@@ -473,8 +499,9 @@ async fn to_helpers(
                     let _ = me.send(In::NotHanded { id: new, why: e.message });
                 }
             }
-            Ask::Job { id, member, job } => {
-                let args = crew::AssignArgs { id: member, prompt: job, ..crew::AssignArgs::default() };
+            Ask::Job { id, member, job, files } => {
+                let attachments = files.iter().filter_map(|f| serde_json::to_value(f).ok()).collect();
+                let args = crew::AssignArgs { id: member, prompt: job, attachments, ..crew::AssignArgs::default() };
                 let _ = me.send(match ctx.run::<crew::Assign>(&by(&user), args).await {
                     Err(e) => In::NotHanded { id, why: e.message },
                     Ok(s) => match began(&s) {
@@ -492,7 +519,7 @@ async fn to_helpers(
                     },
                 });
             }
-            Ask::More { id, name, text, wait } => {
+            Ask::More { id, name, text, files, wait } => {
                 // said before its job had a task: the words go to that one, or their loss is told
                 let id = match became.get(&id) {
                     Some(Some(task)) => task.clone(),
@@ -507,6 +534,7 @@ async fn to_helpers(
                 let args = rt::FollowUpArgs {
                     id: SessionId(id.clone()),
                     text,
+                    attachments: files,
                     queue: Some(wait),
                     by: Some("agent".to_owned()),
                     ..rt::FollowUpArgs::default()
@@ -743,6 +771,7 @@ impl Line {
                     let acts = self.floor.tick(self.now());
                     self.act(acts);
                     self.decide();
+                    self.unsaid();
                     // said even when nothing happens: it's how a client that left is noticed
                     if self.beat.elapsed() > Duration::from_secs(5) {
                         self.beat = Instant::now();
@@ -845,6 +874,8 @@ impl Line {
                 self.waiting.push((turn, h));
                 self.decide();
             }
+            In::Give(files) => self.given(files),
+            In::Untold(ids) => self.untold(&ids),
             In::Screen(blocks, layout) => self.put(blocks, layout),
             In::NotHanded { id, why } => {
                 self.helper_state(&id, HelperState::Failed);
@@ -872,6 +903,7 @@ impl Line {
                 }
                 self.helpers_changed();
                 self.show_screen();
+                self.show_files();
             }
             In::End(_) => {}
         }
@@ -942,8 +974,13 @@ impl Line {
         let turn = wisp_kernel::ids::uuid7();
         self.asked = (turn.clone(), floor, answers_user);
         self.handed.clear();
+        // a helper's news may go unsaid, and the files with it: they wait for your words
+        let theirs = answers_user || text.contains(prompt::NO_WORDS);
+        let files = if theirs { std::mem::take(&mut self.fresh) } else { Vec::new() };
+        let on = files.iter().map(|f| (f.name.as_str(), f.mime.as_str(), f.path.as_deref().unwrap_or_default()));
+        let text = text + &prompt::files(on);
         (self.splitter, self.streamed) = (Splitter::default(), false);
-        let _ = self.talk.send((turn, text));
+        let _ = self.talk.send((turn, text, files.into_iter().map(sent).collect()));
     }
 
     fn hush(&mut self) {
@@ -1026,7 +1063,8 @@ impl Line {
             h.worked |= h.state != HelperState::Done;
         }
         let shown = self.helpers.iter().filter(|h| h.worked);
-        let helpers = shown.map(|h| Helper { id: h.id.clone(), name: h.name.clone(), state: h.state, ask: h.ask.clone() }).collect();
+        let one = |h: &Helping| Helper { id: h.id.clone(), name: h.name.clone(), state: h.state, ask: h.ask.clone(), theirs: h.theirs };
+        let helpers = shown.map(one).collect();
         self.down(&Down::Helpers { helpers });
     }
 
@@ -1054,6 +1092,47 @@ impl Line {
 
     fn show_screen(&mut self) {
         self.down(&Down::Screen { blocks: self.screen.1.clone(), layout: self.layout });
+    }
+
+    /// The agent has them with your next words: "look at this" and what it's about go together.
+    fn given(&mut self, files: Vec<Upload>) {
+        for u in files {
+            let had: Vec<&str> = self.files.iter().map(|f| f.name.as_str()).collect();
+            let name = prompt::file_name(&u.name, &had);
+            let f = Attachment { id: u.id, name, mime: u.mime, size: u.size, path: u.path };
+            self.log.push(format!("User put a file on the call: {} at {}", f.name, f.path.as_deref().unwrap_or_default()));
+            self.fresh.push(f.clone());
+            self.files.push(f);
+        }
+        self.waits = false;
+        self.still = Instant::now();
+        self.show_files();
+    }
+
+    /// The agent never got them: they go with the next words.
+    fn untold(&mut self, ids: &[String]) {
+        let back = self.files.iter().filter(|f| ids.contains(&f.id) && !self.fresh.iter().any(|x| x.id == f.id));
+        let back: Vec<_> = back.cloned().collect();
+        self.waits |= !back.is_empty();
+        self.fresh.splice(0..0, back);
+    }
+
+    /// Files nobody says anything about are told by themselves.
+    fn unsaid(&mut self) {
+        if !self.floor.free() {
+            self.still = Instant::now();
+        } else if !self.fresh.is_empty() && !self.waits && self.still.elapsed() > UNSAID {
+            self.on(Event::News(prompt::NO_WORDS.to_owned()));
+        }
+    }
+
+    fn show_files(&mut self) {
+        if self.files.is_empty() {
+            return;
+        }
+        let one = |f: &Attachment| Given { id: f.id.clone(), name: f.name.clone(), mime: f.mime.clone() };
+        let files = self.files.iter().map(one).collect();
+        self.down(&Down::Files { files });
     }
 
     /// Several calls in the list are told apart by what they were about.
@@ -1097,10 +1176,12 @@ impl Line {
             let answer = if cut {
                 Err("Not handed off: the user cut in. Their words come next; answer those first.".to_owned())
             } else {
-                if let Some(t) = h.task {
-                    self.joins(t);
-                }
-                Ok(self.hand_off(&h.to, h.job))
+                picked(&self.files, &h.files).map(|files| {
+                    if let Some(t) = h.task {
+                        self.joins(t);
+                    }
+                    self.hand_off(&h.to, h.job, files)
+                })
             };
             let _ = h.reply.send(answer);
         }
@@ -1123,7 +1204,9 @@ impl Line {
         self.helpers.push(Helping { id: t.id, name, state, ask: None, worked: false, look: Look::No, theirs: true });
     }
 
-    fn hand_off(&mut self, to: &str, job: String) -> String {
+    fn hand_off(&mut self, to: &str, job: String, files: Vec<Attachment>) -> String {
+        let called = clip_name(if to.eq_ignore_ascii_case("task") || to.eq_ignore_ascii_case(MAIN) { &job } else { to });
+        let job = job + &prompt::with_job(&files.iter().map(|f| f.name.as_str()).collect::<Vec<_>>());
         let main = to.eq_ignore_ascii_case("task") || to.eq_ignore_ascii_case(MAIN);
         let own = self.set.main.as_ref().map(|m| m.0.clone());
         let is_own = |h: &Helping| own.as_deref() == Some(h.id.as_str());
@@ -1144,14 +1227,14 @@ impl Line {
             // more of the task's own work goes after what it's doing; a word to a helper is about the job it's on
             let (id, name, busy) = (h.id.clone(), h.name.clone(), h.state == HelperState::Working);
             (h.state, h.ask) = (HelperState::Working, None);
-            let _ = self.ask.send(Ask::More { id, name: name.clone(), text: job, wait: main });
+            let _ = self.ask.send(Ask::More { id, name: name.clone(), text: job, files, wait: main });
             self.helpers_changed();
             let when = if main && busy { "It takes this up after what it's doing now." } else { "It's on it." };
             return format!("Told {name}. {when} You'll get a [helper {name}] message. Your turn is over: write nothing more.");
         }
         let id = wisp_kernel::ids::uuid7();
         if let Some(member) = self.set.who.as_ref().map(|w| w.member.id.clone()) {
-            let name = clip_name(if main { &job } else { to });
+            let name = called;
             self.handed.push(id.clone());
             self.helpers.push(Helping {
                 id: id.clone(),
@@ -1162,7 +1245,7 @@ impl Line {
                 look: Look::No,
                 theirs: false,
             });
-            let _ = self.ask.send(Ask::Job { id, member, job });
+            let _ = self.ask.send(Ask::Job { id, member, job, files });
             self.helpers_changed();
             return format!(
                 "{name} is starting, as your own job. You'll get a [helper {name}] message. Your turn is over: write nothing more."
@@ -1171,8 +1254,8 @@ impl Line {
         // the first job of a call from New task is the task; everything after is a helper of it
         let first = self.set.main.is_none();
         // by the name the agent gave it: told another, it takes the job for one it hasn't handed off yet
-        let name = if main { MAIN.to_owned() } else { clip_name(to) };
-        let mut args = rt::StartArgs { id: Some(SessionId(id.clone())), prompt: job, ..rt::StartArgs::default() };
+        let name = if main { MAIN.to_owned() } else { called };
+        let mut args = rt::StartArgs { id: Some(SessionId(id.clone())), prompt: job, attachments: files, ..rt::StartArgs::default() };
         if first {
             (args.agent, args.cwd) = (self.set.agent.clone(), self.set.cwd.clone());
             self.set.main = Some((id.clone(), true));
@@ -1216,7 +1299,7 @@ impl Line {
         if self.of.is_some() {
             keep(ctx, id.clone(), value.clone()).await;
         }
-        if let Some(task) = self.of.clone().filter(|_| self.log.iter().any(|x| x.starts_with("User: "))) {
+        if let Some(task) = self.of.clone().filter(|_| !self.files.is_empty() || self.log.iter().any(|x| x.starts_with("User: "))) {
             carry(ctx, SessionId(task), &self.log.join("\n")).await;
         }
         let _ = ctx.run::<rt::Stop>(&ctx.root_call(), rt::StopArgs { id: id.clone(), clear_queue: true }).await;
@@ -1333,6 +1416,26 @@ fn question(ask: &serde_json::Value) -> Option<Question> {
     })
 }
 
+/// A file as a message carries it: the runtime finds it by its id, on whichever computer reads it.
+fn sent(f: Attachment) -> Attachment {
+    Attachment { path: None, ..f }
+}
+
+/// The files of a job, by the names the agent said; or what's wrong with those, in words it can act on.
+fn picked(on: &[Attachment], names: &[String]) -> std::result::Result<Vec<Attachment>, String> {
+    let find = |n: &String| {
+        let n = n.trim();
+        // it has the path too, and may say that
+        let f = on.iter().find(|f| f.name.eq_ignore_ascii_case(n) || f.path.as_deref() == Some(n));
+        f.cloned().map(sent).ok_or_else(|| {
+            let all: Vec<&str> = on.iter().map(|f| f.name.as_str()).collect();
+            let there = if all.is_empty() { "nothing".to_owned() } else { all.join("; ") };
+            format!("Not handed off: \"{n}\" isn't on the call. The user put there: {there}.")
+        })
+    };
+    names.iter().map(find).collect()
+}
+
 /// How many sentences are over now that `n` is: they play in order, so word of an earlier one was lost. One a hush forgot
 /// meanwhile isn't the floor's any more.
 fn heard_to(unplayed: &mut VecDeque<(u32, String)>, n: u32) -> usize {
@@ -1381,6 +1484,18 @@ mod tests {
         // one that couldn't start waits too, and says why rather than that they have too much to do
         let no = crew::Started { why: Some("devbox is off.".into()), ..waits };
         assert!(began(&no).is_err_and(|w| w.contains("devbox is off") && !w.contains("as many jobs")));
+    }
+
+    /// A job takes the files the agent names, never one it made up.
+    #[test]
+    fn a_job_takes_the_files_it_names() {
+        let f =
+            |id: &str, name: &str| Attachment { id: id.into(), name: name.into(), path: Some(format!("/f/{id}")), ..Attachment::default() };
+        let on = [f("1", "shot.png"), f("2", "shot 2.png")];
+        let got = picked(&on, &["Shot 2.png".into(), "/f/1".into()]).unwrap_or_default();
+        assert_eq!(got.iter().map(|x| (x.id.as_str(), x.path.is_none())).collect::<Vec<_>>(), [("2", true), ("1", true)]);
+        assert!(picked(&on, &["log.txt".into()]).is_err_and(|e| e.contains("shot.png; shot 2.png")));
+        assert!(picked(&[], &[]).is_ok_and(|l| l.is_empty()));
     }
 
     /// A task that was a call may be called about: what's said then comes and goes, and it's still one that was a call.

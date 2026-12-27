@@ -59,6 +59,9 @@ impl App {
     }
 
     pub fn attach_picked(&mut self, l: Vec<FileHandle>) {
+        if self.takes_files() {
+            return self.give_picked(l);
+        }
         // a recipe or a crew member dropped or picked is read here: the wisp it goes to is another matter
         let (read, sent): (Vec<_>, Vec<_>) = if self.page == Page::Stuff {
             (Vec::new(), l)

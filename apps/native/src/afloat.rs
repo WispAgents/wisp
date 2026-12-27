@@ -275,6 +275,23 @@ mod tests {
         rt.elements().iter().find(|e| e.key.as_deref() == Some(key)).map_or_else(|| unreachable!("no {key}"), |e| e.rect)
     }
 
+    /// A file let go over it is on the call, and it says so: the app may be behind yours.
+    #[test]
+    fn a_file_let_go_over_it_is_on_the_call() {
+        let mut rt = open((Place::THIN, Place::LOW), true);
+        rt.update(|s, _| {
+            s.call.iter_mut().for_each(|c| c.full = false);
+            s.give_picked(vec![rune::FileHandle::from_bytes("crash.log", "x")]);
+        });
+        rt.frame(1.0 / 60.0);
+        assert_eq!(rt.state.call.as_ref().map(|c| c.adding.len()), Some(1));
+        assert!(
+            rt.elements()
+                .iter()
+                .any(|e| e.key.as_deref() == Some("stands") && e.text.as_deref().is_some_and(|x| x.starts_with("crash.log")))
+        );
+    }
+
     /// A question has its answers in sight at the size it opens to, with nothing else said there.
     #[test]
     fn a_question_shows_its_answers() {
