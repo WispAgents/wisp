@@ -204,7 +204,8 @@ fn what_hears_you_is_picked_in_settings() {
         let mut rt = open(size, Page::Settings(wisp_native::settings::Part::Calls), true);
         rt.update(|s, _| {
             s.settings = vec![
-                json!({ "key": "voice.model", "value": "moonshine-base", "decl": { "type": "enum", "values": ["moonshine-base", "parakeet-v3"], "title": "Speech" } }),
+                json!({ "key": "voice.model", "value": "moonshine-base", "decl": { "type": "enum", "values": ["moonshine-base", "parakeet-v3", "cloud"], "title": "Speech" } }),
+                json!({ "key": "voice.cloud", "value": "assemblyai", "decl": { "type": "enum", "values": ["assemblyai", "elevenlabs"], "title": "Service" } }),
             ];
         });
         for _ in 0..60 {
@@ -212,6 +213,21 @@ fn what_hears_you_is_picked_in_settings() {
         }
         let r = find(&rt, "set-voice.model").unwrap_or_else(|| panic!("no picker at {size:?}"));
         assert!(r[0] >= 0.0 && r[0] + r[2] <= size.0 + 0.5, "{r:?} is past the edge at {size:?}");
+        assert!(find(&rt, "set-voice.cloud").is_none() && find(&rt, "cloud-key").is_none(), "only with Cloud");
+        rt.update(|s, _| {
+            s.settings[0]["value"] = json!("cloud");
+            s.conf.insert("voice.model".to_owned(), json!({ "value": "cloud" }));
+            s.read("voice", "voice.status", json!({}));
+            s.reads.get_mut("voice").unwrap().v =
+                Some(json!({ "cloud": { "name": "AssemblyAI", "secret": "ASSEMBLYAI_API_KEY", "key": false } }));
+        });
+        for _ in 0..60 {
+            rt.frame(1.0 / 60.0);
+        }
+        for key in ["set-voice.cloud", "cloud-key"] {
+            let r = find(&rt, key).unwrap_or_else(|| panic!("no {key} at {size:?}"));
+            assert!(r[0] >= 0.0 && r[0] + r[2] <= size.0 + 0.5, "{key} {r:?} is past the edge at {size:?}");
+        }
     }
 }
 

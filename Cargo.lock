@@ -4547,7 +4547,6 @@ dependencies = [
  "async-trait",
  "base64 0.22.1",
  "rand 0.9.5",
- "reqwest",
  "schemars",
  "serde",
  "serde_json",
@@ -6821,6 +6820,7 @@ dependencies = [
 name = "wisp-voice"
 version = "1.0.0-alpha.52"
 dependencies = [
+ "base64 0.22.1",
  "futures",
  "serde_json",
  "sha2",

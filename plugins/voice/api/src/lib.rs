@@ -84,6 +84,25 @@ pub struct VoiceStatus {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub downloading: Option<f64>,
+    /// the service in the cloud that hears the user, when that's what they picked (ADR-0295)
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cloud: Option<Cloud>,
+}
+
+/// A service that hears the user with their own key.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "voice/")]
+pub struct Cloud {
+    pub name: String,
+    /// the name its key is kept under (`secrets.set`)
+    pub secret: String,
+    /// there is a key
+    pub key: bool,
+    /// why this computer heard the user instead, the last time
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trouble: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]

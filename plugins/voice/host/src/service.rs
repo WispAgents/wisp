@@ -10,7 +10,7 @@ use wisp_kernel::{BoxFuture, Result, WireError};
 use wisp_voice_api::{Heard, VoiceService};
 
 use crate::engine::Ev;
-use crate::{Slot, State, engine, install, lock, model_ready, models_dir, speak, state};
+use crate::{Slot, State, cloud, engine, install, lock, model_ready, models_dir, speak, state};
 
 /// How long the voice stays up after a sample: whoever tries one tries the next.
 const TRIES: Duration = Duration::from_secs(60);
@@ -28,6 +28,12 @@ impl Calls {
         Self { slot, behind: Arc::default() }
     }
 
+    fn cloud(&self, id: &str, m: impl FnOnce() -> cloud::In) {
+        if let Ok(st) = state(&self.slot) {
+            st.to_cloud(id, m);
+        }
+    }
+
     /// The engine, when it's up and at hand now.
     fn now<T>(&self, f: impl FnOnce(&engine::Engine) -> T) -> Option<T> {
         let st = state(&self.slot).ok()?;
@@ -43,7 +49,7 @@ pub fn heard(ev: Ev) -> Option<Heard> {
         Ev::Partial(t, _) => Heard::Words(t),
         Ev::Judged(p) => Heard::Judged(p),
         Ev::Error(e) => Heard::Gone(e),
-        Ev::Loading(_) | Ev::Ready | Ev::Final(..) | Ev::Next => return None,
+        Ev::Loading(_) | Ev::Ready | Ev::Final(..) | Ev::Next | Ev::Note(_) => return None,
     })
 }
 
@@ -170,6 +176,7 @@ impl VoiceService for Calls {
             let (quiet, _rx) = mpsc::channel(1);
             let e = st.engine(&quiet).await?;
             let (tx, mut from) = mpsc::channel(256);
+            let tx = st.with_cloud(&id, tx, true).await;
             {
                 let mut calling = lock(&st.calling);
                 e.call(&id, tx);
@@ -208,10 +215,12 @@ impl VoiceService for Calls {
     }
 
     fn audio(&self, id: &str, pcm: &[u8]) -> bool {
+        self.cloud(id, || cloud::In::Audio(pcm.to_vec()));
         self.now(|e| e.audio(id, pcm)).unwrap_or(false)
     }
 
     fn judge(&self, id: &str) {
+        self.cloud(id, || cloud::In::Judge);
         self.now(|e| e.judge(id));
     }
 

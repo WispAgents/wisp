@@ -91,6 +91,24 @@ impl std::fmt::Debug for NetStream {
     }
 }
 
+/// One message of a WebSocket.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SocketMsg {
+    Text(String),
+    Binary(Vec<u8>),
+    /// received: the connection ended, however it ended (1006 when it just went); sent: it's closed
+    Close(u16, String),
+}
+
+/// An open WebSocket ([`Net::socket`], ADR-0295). Pings are answered by it.
+pub trait Socket: Send + Sync {
+    /// the next message; `Close` exactly once, then None
+    fn recv(&self) -> BoxFuture<'_, Option<SocketMsg>>;
+    fn send(&self, m: SocketMsg) -> BoxFuture<'_, Result<()>>;
+    /// Sends a ping; false when nothing came from the server since the last one: it's gone.
+    fn ping(&self) -> BoxFuture<'_, bool>;
+}
+
 pub trait Net: Send + Sync + 'static {
     /// Transport failures are `unavailable` (retry: true); any HTTP status is an `Ok` answer.
     fn fetch(&self, req: NetRequest) -> BoxFuture<'static, Result<NetResponse>>;
@@ -105,6 +123,12 @@ pub trait Net: Send + Sync + 'static {
     fn fetch_untrusted(&self, req: NetRequest, allow_private: bool) -> BoxFuture<'static, Result<NetResponse>> {
         let _ = allow_private;
         self.fetch(req)
+    }
+    /// Opens a WebSocket (`ws://`, `wss://`) with the request's headers; `timeout_ms` bounds the handshake. A server that
+    /// refuses who asks (401, 403) is `forbidden`. No error repeats the URL or a header: they can hold a key.
+    fn socket(&self, req: NetRequest) -> BoxFuture<'static, Result<Arc<dyn Socket>>> {
+        drop(req);
+        Box::pin(async { Err(crate::WireError::unavailable("this wisp opens no WebSockets")) })
     }
     fn stream(&self, req: NetRequest) -> BoxFuture<'static, Result<NetStream>> {
         let f = self.fetch(req);

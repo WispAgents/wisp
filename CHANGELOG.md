@@ -7,6 +7,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **A service in the cloud can be what hears you, with your own key.** Settings → Calls → *What hears you* → Cloud, then AssemblyAI
+  or ElevenLabs and your key. They understand accents better than what runs on a computer. Your voice goes to the service you
+  pick, and it bills you. When it doesn't answer, this computer hears you and wisp says why. Off until you pick it (ADR-0295).
 - **Pick the speech model that hears you.** Settings → Calls → *What hears you*: Accurate (Parakeet v3) makes half the mistakes of
   Fast on English spoken with an accent, when you dictate and on calls. It's slower and downloads 490 MB the first time you talk.
   Fast stays the default (ADR-0292).

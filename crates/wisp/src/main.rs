@@ -52,6 +52,7 @@ mod services;
 mod settings_store;
 mod share_cli;
 mod show_words;
+mod socket;
 mod tasks_cli;
 mod termctx_cli;
 mod trial_cli;
@@ -61,6 +62,7 @@ mod tui;
 mod update_cli;
 mod v1_formula;
 mod words;
+mod ws;
 
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
