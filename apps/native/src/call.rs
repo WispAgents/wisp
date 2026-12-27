@@ -1295,13 +1295,15 @@ fn points(level: f32, t: f32) -> Vec<[f32; 2]> {
 #[cfg(any(test, debug_assertions))]
 impl App {
     /// Such calls, each in a task of its title, once its wisp said all this: `{ "title": …, "says": [Down, …] }`, or a list of
-    /// them with an `id` each. You're on the last.
+    /// them with an `id` each. You're on the last. `project` is its task's, and `loud` (0 to 1) moves its line as a voice would,
+    /// for a picture (`design/mockups/site-calls/take.mjs`).
     pub fn pretend_says(&mut self, what: &str) {
         let v: Value = serde_json::from_str(what).unwrap_or_default();
         let all = if let Value::Array(all) = v { all } else { vec![v] };
         let id = |v: &Value| if s(v, "id").is_empty() { "c".to_owned() } else { s(v, "id").to_owned() };
         let row = |v: &Value| {
-            let is = json!({ "id": id(v), "agent": "claude", "state": "running", "title": s(v, "title"), "createdAt": 1, "updatedAt": 2 });
+            let is = json!({ "id": id(v), "agent": "claude", "state": "running", "title": s(v, "title"), "project": s(v, "project"),
+                "createdAt": 1, "updatedAt": 2 });
             wisp_protocol::Row { e: "session".to_owned(), id: id(v), v: is }
         };
         self.hear(vec![News::Snapshot("list".to_owned(), all.iter().map(row).collect())]);
@@ -1316,6 +1318,15 @@ impl App {
                 if let Some(i) = began {
                     self.called(n, Said::Began(i));
                 }
+            }
+            if let (Some(loud), Some(c)) = (v.get("loud").and_then(|x| serde_json::from_value::<f32>(x.clone()).ok()), &self.call) {
+                let wave = c.wave.clone();
+                std::thread::spawn(move || {
+                    for i in 0..600_u16 {
+                        wave.draw(0.0, loud, f32::from(i) / 60.0);
+                        std::thread::sleep(std::time::Duration::from_millis(16));
+                    }
+                });
             }
         }
     }

@@ -102,6 +102,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   when a commit was pushed during the wait and GitHub hadn't listed its checks yet. Each new commit's checks get their time to show.
 - **Three settings that never showed in the app.** *How many stay running* (Agents), the project for tasks from a message, and
   where new sandboxes go stayed hidden even with the switch they depend on turned on.
+- **The home page of trywisp.dev shows a call.** Talk to an agent about a bug, look at a page before and after, choose between three
+  designs, or switch to another call: four real pictures of the app, on a computer and on a phone.
 - **The comparison pages on trywisp.dev say what is true today.** They missed our simulators and voice calls, and said T3
   Code can't start work by itself. Every page was checked again against the other tool's own docs.
 - **A task cut off by a crash remembers what it was doing when you follow up.** If wisp was killed during a task's first turn,

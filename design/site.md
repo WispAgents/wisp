@@ -23,6 +23,9 @@ the seven-scene walk through the field (2026-12-21), which was too much.
 - **App, Code and CLI are one window.** Same tasks, same crew, same box: switching moves nothing. They're radios and CSS, so it
   works before any script. What they show is `scripts/site-demo.json`, `native-*` pictures and all, taken from one real wisp
   (fake agents): its `.wisp/` files and the command line's own output. Retake them together, or they stop agreeing.
+- **Calls are one window too** (owner, 2026-12-27: "B but with builder examples", of `design/mockups/site-calls/`): Talk, Look, Choose
+  and Switch, each on something a builder does. The pictures are the real app on calls played to it; retake them with
+  `design/mockups/site-calls/take.mjs`.
 - **It stays true.** Each flower is a commit, coloured by its kind (the build writes `/field.json` from git, so it needs the
   full history). The speeds are ADR-0226's and ADR-0229's measured numbers; change them there first.
 - **The words come first.** The page works with no WebGL, no JavaScript, reduced motion or data saver. The field loads after
