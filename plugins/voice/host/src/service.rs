@@ -78,10 +78,11 @@ impl State {
     async fn prepare(self: &Arc<Self>, progress: mpsc::Sender<f64>) -> Result<()> {
         self.current_engine().await?;
         let models = models_dir(&self.home);
-        if !model_ready(&self.home) || !models.join(engine::TURN).is_file() {
+        let model = self.model();
+        if !model_ready(&self.home, model) || !models.join(engine::TURN).is_file() {
             let bin = self.ensure_bin(None).await?;
             let _one = self.fetching.lock().await;
-            engine::fetch(&self.proc, &self.ctx, &bin, "fetch-call", &models, |p| {
+            engine::fetch(&self.proc, &self.ctx, &bin, "fetch-call", &models, model, |p| {
                 let _ = progress.try_send(p * 0.6);
             })
             .await?;
