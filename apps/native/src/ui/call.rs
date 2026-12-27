@@ -17,10 +17,16 @@ pub fn press(app: &App, l: &Look) -> Option<El> {
     on.then(|| icon_button("call", &icons::CALL, "Call", l).on_press(App::ring))
 }
 
-/// End, red: the one thing here that can't be taken back.
+/// Too narrow for all of a call's line as it is (a small phone, or large text): it stands closer.
+fn tight(l: &Look) -> bool {
+    l.width - l.side < 400.0
+}
+
+/// Hang up, red: the one thing here that can't be taken back.
 fn end_it(key: &str, h: f32, l: &Look) -> El {
-    let r = row().key(key.to_owned()).role("button").label("End the call").focusable(true).h(h).px(h * 0.45).center_y().justify_center();
-    r.radius(h / 2.0).shrink_by(0.0).fill(l.t.bad).child(text("End").font(theme::row_b()).color(l.t.bg).nowrap()).on_press(App::hang_up)
+    let r = row().key(key.to_owned()).role("button").label("Hang up").focusable(true).h(h).center_y().justify_center();
+    let r = r.px(h * if tight(l) { 0.25 } else { 0.45 });
+    r.radius(h / 2.0).shrink_by(0.0).fill(l.t.bad).child(text("Hang up").font(theme::row_b()).color(l.t.bg).nowrap()).on_press(App::hang_up)
 }
 
 fn mute(c: &Call, size: f32, l: &Look) -> El {
@@ -433,10 +439,11 @@ fn foot(c: &Call, short: bool, l: &Look) -> El {
         .shrink_by(0.0)
         .justify_center()
         .center_y()
-        .gap(16.0)
+        .gap(if tight(l) { 8.0 } else { 16.0 })
+        .px(8.0)
         .pt(8.0)
         .pb(if short { 12.0 } else { 32.0 } + if l.phone { l.bottom } else { 0.0 })
-        .child(stands(c, l))
+        .child(stands(c, l).truncate().shrink().min_w(0.0))
         .child(time(c, l))
         .child(if stand(c, l) == Stand::Sheet && !c.muted { mute(c, 48.0, l).fill(l.t.bg) } else { mute(c, 48.0, l) })
         .child(end_it("end-call", 48.0, l))
@@ -452,7 +459,9 @@ pub fn line(app: &App, l: &Look) -> Vec<El> {
     if let Some(a) = c.needs().and_then(|h| asks(h, l)) {
         v.push(a.px(8.0).pb(8.0));
     }
-    let words = row().center_y().shrink_by(0.0).child(stands(c, l)).children(
+    let near = tight(l);
+    let state = if near { stands(c, l).truncate().shrink().min_w(0.0) } else { stands(c, l) };
+    let words = row().center_y().shrink_by(if near { 1.0 } else { 0.0 }).min_w(0.0).child(state).children(
         (!help.is_empty() && !c.muted && !c.lost && c.coming.is_none() && c.needs().is_none())
             .then(|| text(help).font(theme::row()).color(l.t.ink).nowrap()),
     );
@@ -464,12 +473,12 @@ pub fn line(app: &App, l: &Look) -> Vec<El> {
             .w_full()
             .h(l.tall(40.0))
             .px(4.0)
-            .gap(8.0)
+            .gap(if near { 4.0 } else { 8.0 })
             .center_y()
             .child(icon_button("unfold-call", &icons::GROW, "Expand the call", l).on_press(App::unfold_call))
             .child(words)
-            .child(wave(c, 28.0, l).grow(1.0).min_w(24.0))
-            .child(time(c, l))
+            .child(if near { el().grow(1.0) } else { wave(c, 28.0, l).grow(1.0).min_w(24.0) })
+            .children((room >= 300.0).then(|| time(c, l)))
             .child(mute(c, l.tall(32.0), l).fill(if c.muted { l.t.ink } else { rune::Color::TRANSPARENT }))
             .child(end_it("end-line", 32.0, l)),
     );
@@ -603,7 +612,9 @@ pub fn bar(app: &App, l: &Look) -> Option<El> {
         .child(text(name(app, c)).font(theme::row_b()).color(l.t.ink).truncate())
         .child(row().gap(8.0).center_y().child(news(c, l).shrink().min_w(0.0)).child(time(c, l)))
         .on_press(App::back_to_call);
-    let line = row().w_full().gap(12.0).center_y().child(ic(&icons::CALL, 18.0, l.t.run)).child(words);
+    let near = tight(l);
+    let line = row().w_full().gap(if near { 8.0 } else { 12.0 }).center_y();
+    let line = line.children((!near).then(|| ic(&icons::CALL, 18.0, l.t.run))).child(words);
     let line = line.child(mute(c, 40.0, l).fill(if c.muted { l.t.ink } else { l.t.bg })).child(end_it("end-window", 40.0, l));
     let b = col().key("call-window").role("group").label("Call").w_full().px(16.0).py(8.0).gap(8.0).fill(l.t.up);
     Some(b.child(line).children(c.needs().and_then(|h| asks(h, l))))
@@ -616,9 +627,9 @@ pub fn which(app: &App, card: El, l: &Look) -> El {
     let all = [
         button("ask-no", "Cancel", false, l).on_press(|s: &mut App| s.ask = None),
         button("ask-back", "Back to that call", false, l).on_press(App::back_to_call),
-        super::pressable("ask-yes", "End it and call here", true, l)
+        super::pressable("ask-yes", "Hang up and call here", true, l)
             .fill(l.t.bad)
-            .child(text("End it and call here").font(theme::row_b()).color(l.t.bg).nowrap())
+            .child(text("Hang up and call here").font(theme::row_b()).color(l.t.bg).nowrap())
             .on_press(App::asked_yes),
     ];
     // under a thumb they stand one over the other, what you came for first
@@ -630,7 +641,7 @@ pub fn which(app: &App, card: El, l: &Look) -> El {
     card.child(super::words("why", why, theme::row(), l.t.mut_)).child(acts)
 }
 
-/// On its task's row in the list: how long it's been, and End.
+/// On its task's row in the list: how long it's been, and Hang up.
 pub fn on_row(app: &App, id: &str, l: &Look) -> Option<El> {
     let c = app.call.as_ref().filter(|c| c.key == id)?;
     Some(
@@ -639,7 +650,7 @@ pub fn on_row(app: &App, id: &str, l: &Look) -> Option<El> {
             .center_y()
             .shrink_by(0.0)
             .child(time(c, l).color(l.t.run))
-            .child(icon_button("end-row", &icons::X, "End the call", l).size(l.tall(24.0), l.tall(24.0)).on_press(App::hang_up)),
+            .child(icon_button("end-row", &icons::X, "Hang up", l).size(l.tall(24.0), l.tall(24.0)).on_press(App::hang_up)),
     )
 }
 

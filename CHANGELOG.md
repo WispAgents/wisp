@@ -26,6 +26,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **A call's red button says *Hang up*.** It said *End*. It's the same on the call's page, its line over the prompt box, its small
+  window, the phone's bar and its row in the list, and the bars now fit a 320 pt phone and large text.
 - **A call you hung up is a task like any other.** One you started from New task, or to a crew member, had no prompt box once it
   was over: you could only read it. Now you write to it as to any task. Its agent can work from then on, with New task's model or
   the crew member's, and it's told what was said on the call. Calls you made before get the box too (ADR-0267).
