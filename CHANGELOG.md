@@ -10,12 +10,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **The box over your other apps answers you.** Esc closes it and keeps your words. Once you send a task, a line at the bottom of the
   screen says it's starting, that it started, or why it didn't. In the menu bar wisp is its mark instead of its name, and its window
   lists your newest finished tasks under what's working, each with its agent and how long ago. Esc closes that one too.
+- **A call hears you from the moment you press it.** What you said before the agent's hello was lost, or lost its beginning: the app
+  threw your voice away until the voice had loaded. It's kept now (the last 10 seconds) and heard as soon as the call is picked up.
+  A short sentence is no longer taken for a cough when the computer is busy, either.
 - **`wisp` works in a task's own shell.** Every command there answered *HTTP 403*. An agent can now run what it's allowed to, and a
   command it may not run, like changing your settings, says why.
 - **A new task no longer reads as finished while its worktree is made.** For those few seconds it sat in *Needs you* on every
   screen and phones got a "finished" notification just as it started. It's in *Working* from the start now.
+- **A new task opens right after you press Send.** With a worktree of its own it took 2 to 5 seconds, the time to make it. Its page is
+  there at once now, with your prompt in it and *Getting ready* until the agent starts. On desktop, phones and web.
 - **Start a task from any app no longer closes the app.** On a Mac, switching it on crashed wisp while its place in the menu bar
   was made.
+- **Backspace deletes an empty first line of the Pad.** It did nothing there, so the only line couldn't be deleted with it.
 
 ## [1.0.0-alpha.52] - 2026-12-27
 

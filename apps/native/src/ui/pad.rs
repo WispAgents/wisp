@@ -852,6 +852,27 @@ mod tests {
     }
 
     #[test]
+    fn backspace_deletes_an_empty_first_line() {
+        let mut rt = open(&[("x", 0, None), ("two", 0, None)], (1280.0, 800.0));
+        press(&mut rt, "pt-a/0");
+        rt.state.pad_edited().unwrap().set_caret(1);
+        key(&mut rt, Key::Backspace, NONE);
+        assert_eq!(shape(&rt), [(String::new(), 0), ("two".to_owned(), 0)]);
+        key(&mut rt, Key::Backspace, NONE);
+        assert_eq!(shape(&rt), [("two".to_owned(), 0)]);
+        assert_eq!(rt.state.pad.edit.as_ref().map(|e| e.0.as_str()), Some("b"), "the next line has the caret");
+        key(&mut rt, Key::Backspace, NONE);
+        assert_eq!(shape(&rt), [("two".to_owned(), 0)], "a first line with words stays");
+        rt.state.pad_edited().unwrap().set_caret(3);
+        for _ in 0..4 {
+            key(&mut rt, Key::Backspace, NONE);
+        }
+        assert!(shape(&rt).is_empty(), "the only line goes too");
+        assert!(rt.state.pad.edit.is_none());
+        assert!(rt.find("pad-add").is_some());
+    }
+
+    #[test]
     fn a_line_opens_its_task_and_the_way_back_is_there() {
         let mut rt = open(&[("Fix the build", 0, Some("t1"))], (1280.0, 800.0));
         press(&mut rt, "open-a");

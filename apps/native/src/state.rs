@@ -1429,6 +1429,7 @@ impl App {
             self.first_project();
             self.tell_app();
             self.open_forks();
+            self.open_begun();
             if self.loaded {
                 self.back_on();
             }
@@ -2217,7 +2218,7 @@ fn reread(o: &Transcript, turns: &mut Vec<Turn>, dirty: &mut Dirty) {
     }
 }
 
-fn read_turn(session: &Value, t: &Value) -> Turn {
+pub fn read_turn(session: &Value, t: &Value) -> Turn {
     let pick = |k: &str| if s(t, k).is_empty() { s(session, k).to_owned() } else { s(t, k).to_owned() };
     let started = t.get("started_at").and_then(Value::as_i64).unwrap_or(0);
     let call = crate::sender::on_call(session, t);

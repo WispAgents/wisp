@@ -15,6 +15,9 @@ pub const LEANS_MS: u64 = 900;
 pub const LONGEST_MS: u64 = 2_500;
 /// A sound over the voice that turned out to be no words: the voice goes on after this much quiet.
 pub const GO_ON_MS: u64 = 500;
+/// While the judge still reads it, that isn't known yet: it's waited for this long (a busy computer, or all that was
+/// said before the call was picked up, coming at once).
+pub const READ_MS: u64 = 10_000;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Event {
@@ -92,6 +95,8 @@ pub struct Floor {
     /// quiet since, once they've spoken
     quiet: Option<u64>,
     judged: bool,
+    /// how many times the judge was asked and hasn't answered
+    reading: u32,
     /// the judge leans to the turn being over
     leans: bool,
     words: String,
@@ -177,6 +182,7 @@ impl Floor {
                 self.over(&mut out);
             }
             Event::Judged(sure) => {
+                self.reading = self.reading.saturating_sub(1);
                 self.leans = sure >= LEANS;
                 if sure >= SURE && self.quiet.is_some() {
                     self.done(&mut out);
@@ -210,6 +216,7 @@ impl Floor {
             Event::Pressed(words) => {
                 // what was half said as they pressed is part of nothing
                 (self.talking, self.quiet, self.judged, self.leans) = (false, None, false, false);
+                self.reading = 0;
                 self.words.clear();
                 self.take(&mut out);
                 self.turn += 1;
@@ -251,10 +258,11 @@ impl Floor {
             if quiet >= JUDGE_MS && !self.judged {
                 // asked even with no words yet: the judge brings the last of them
                 self.judged = true;
+                self.reading += 1;
                 out.push(Act::Judge);
             } else if nothing {
-                if quiet >= GO_ON_MS {
-                    self.quiet = None;
+                if quiet >= if self.reading > 0 { READ_MS } else { GO_ON_MS } {
+                    (self.quiet, self.reading) = (None, 0);
                     self.words.clear();
                     out.push(Act::Forget);
                     self.go_on(&mut out);
@@ -304,6 +312,7 @@ impl Floor {
         self.take(out);
         let words = std::mem::take(&mut self.words).trim().to_owned();
         (self.quiet, self.judged, self.leans) = (None, false, false);
+        self.reading = 0;
         self.turn += 1;
         self.busy = true;
         self.heard.clear();
@@ -313,6 +322,7 @@ impl Floor {
     /// What was half said when they muted or left isn't sent.
     fn unsay(&mut self, out: &mut Vec<Act>) {
         (self.talking, self.quiet, self.judged) = (false, None, false);
+        self.reading = 0;
         self.words.clear();
         out.push(Act::Forget);
     }

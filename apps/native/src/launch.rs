@@ -94,6 +94,8 @@ pub struct Past {
     pub warm: crate::reach::Warm,
     /// the forks being made, and the page each was asked for on
     pub forks: Vec<(String, crate::state::Page)>,
+    /// the tasks being made
+    pub begun: Vec<crate::begun::Begun>,
     /// how a long list on a page is shown, by the page
     pub views: BTreeMap<&'static str, String>,
 }
@@ -312,7 +314,7 @@ impl App {
         let mut lead = a.clone();
         lead["ext"] = json!({ "wisp.runtime": { "group": group } });
         self.off("", s(a, "prompt"));
-        self.there().cmd("runtime.create", lead.clone(), self.created());
+        self.begin_task(lead.clone());
         for (agent, model) in &self.extra.also {
             let mut b = lead.clone();
             b["agent"] = json!(agent);

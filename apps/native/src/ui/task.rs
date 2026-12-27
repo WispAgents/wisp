@@ -358,7 +358,11 @@ fn acts(app: &App, id: &str, t: &Value, gone: bool, l: &Look) -> Vec<El> {
 fn tail(app: &App, id: &str, l: &Look) -> El {
     let mut c = col().w_full();
     let runs = app.task(id).map_or_default(|t| super::runs::view(app, id, t, l));
-    if app.turns_of(id).is_empty() && runs.is_empty() {
+    let first = app.first_words(id).filter(|_| runs.is_empty() && app.away(id).is_none());
+    if let Some(turn) = &first {
+        // where its turn draws them, so nothing moves when it's there
+        c = c.child(col().w_full().mt(12.0).child(super::sender::view(app, id, turn, l).unwrap_or_else(|| asked(app, id, turn, l))));
+    } else if app.turns_of(id).is_empty() && runs.is_empty() {
         c = c.child(match app.away(id) {
             Some((name, true)) => {
                 let say = text(format!("Waking {name}")).font(theme::body()).color(l.t.mut_);
@@ -373,7 +377,10 @@ fn tail(app: &App, id: &str, l: &Look) -> El {
     c = c.children(super::rewind::gone(app, id, l));
     // a task beside this one has its own last turn, and says so over its own box
     if matches!(&app.page, Page::Task(p) if p == id) && !steps_say(app) {
-        c = c.children(app.task(id).and_then(|t| work::now(t, doing(app), l)));
+        c = c.children(app.task(id).and_then(|t| {
+            let ready = first.is_some().then(|| ("Getting ready".to_owned(), String::new()));
+            work::now(t, ready.or_else(|| doing(app)), l)
+        }));
     }
     c = c.children(super::saved::offer(app, id, l)).children(runs).children(proposals(app, id, l));
     c = c.children(app.open_of(id).into_iter().flat_map(wisp_view::model::Transcript::btw).map(|x| aside(id, &x, l)));

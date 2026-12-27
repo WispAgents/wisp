@@ -147,7 +147,7 @@ wisp aims to be the fastest dev tool there is. Speed is checked like correctness
   cargo-nextest, never retried, then sdk/python) and `node` per Node version (typecheck, then `node
   tools/ci-verify.ts --part=node`: one vitest run, monoflow for the rest; ADR-0072); `native` when the app changes. The
   `ci` check is the verdict. macOS, Windows, the server `budgets`, the spikes and the phone, web and installer builds
-  run on main (ADR-0281); label a PR `ci:full` for the systems and budgets before the merge. monoflow
+  run on a release, not on a merge (ADR-0291); label a PR `ci:full` for the systems and budgets before the merge. monoflow
   reports the affected set; it does not skip anything until gate G14 passes (ADR-0001).
 - User-facing changes get a `CHANGELOG.md` entry under *Unreleased*.
 - Releasing is merging the version bump (`Cargo.toml` workspace version and `npm/wisp-agents/package.json`; see the `release` skill).
