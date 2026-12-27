@@ -451,6 +451,10 @@
         "readOnly": true
       },
       {
+        "id": "runtime.adoptSession",
+        "title": "Bring in a session another agent ran, as a task"
+      },
+      {
         "id": "runtime.discover",
         "title": "Git repos on this computer that aren't projects yet",
         "readOnly": true

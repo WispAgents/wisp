@@ -82,7 +82,12 @@ async fn queued_behind_a_card(keep: bool) {
     use wisp_proc::ProcService as _;
     let clock = wisp_testkit::FakeClock::at(1_700_000_000_000);
     let (fake, runs) = Recording::of(Fake::harness());
-    let settings = [("runtime.backgroundWait".to_owned(), json!(1)), ("runtime.keepRunning".to_owned(), json!(keep))].into();
+    let settings = [
+        ("runtime.backgroundWait".to_owned(), json!(1)),
+        ("runtime.keepRunning".to_owned(), json!(keep)),
+        ("runtime.keepRunningFor".to_owned(), json!(0)),
+    ]
+    .into();
     let r = common::rig_timed(Recorder { settings, harnesses: vec![fake], ..Recorder::default() }, clock.service()).await;
     let id =
         r.rt.create(StartArgs { prompt: "devserver start it".into(), cwd: Some(common::tmp()), ..StartArgs::default() }).await.unwrap().id;
