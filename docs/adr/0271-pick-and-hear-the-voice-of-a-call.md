@@ -16,10 +16,11 @@
    the next call too: as the member's own when a member was called, else as the setting, on the wisp the call is on.
 4. **On a call the sample plays through the call's own speaker**, so the microphone knows it for the app's own sound.
 5. **The voice stays loaded for a minute after a sample**, since whoever tries one tries the next. It then goes, as after a call.
+6. **Calls is a page of Settings**, not the last group of General, where it was below the fold.
 
 ## Where it reaches
 
-The desktop app, the browser, iPhone and Android: Settings, General, Calls; a crew member's *Edit*; the call screen. `wisp.yml`
+The desktop app, the browser, iPhone and Android: Settings, Calls; a crew member's *Edit*; the call screen. `wisp.yml`
 and the settings tools have `call.voice`. The terminal has no calls. The two new commands are `uiOnly`: both need the user's speaker.
 
 ## Consequences

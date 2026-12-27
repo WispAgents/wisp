@@ -7,8 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
-- **Pick the voice you talk with on a call.** Settings, General, Calls, *Voice on a call* has the twelve voices, and you hear each as
-  you pick it. On a call it's in the top bar, and the agent speaks with the new one from its next sentence. A crew member with no
+- **Pick the voice you talk with on a call.** Settings has a page for Calls, and *Voice on a call* there has the twelve voices: you hear
+  each as you pick it. On a call it's in the top bar, and the agent speaks with the new one from its next sentence. A crew member with no
   voice of their own has this one; their *Edit* plays them too. Until now only a crew member's voice could be changed (ADR-0271).
 - **A call stays with you in your other apps.** Its small window now leaves wisp and sits on your desktop, over your editor or
   browser, with Mute, End and the way back. ✕ hides it and the call goes on; it's then inside wisp, with a button to put it back.

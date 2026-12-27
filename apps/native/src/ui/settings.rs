@@ -156,6 +156,7 @@ fn mark(p: Part) -> &'static rune::Icon {
         Part::General => &icons::GEAR,
         Part::Look => &icons::PAINT,
         Part::Answers => &icons::ANSWER,
+        Part::Calls => &icons::CALL,
         Part::Notifications => &icons::BELL,
         Part::Privacy => &icons::LOCK,
         Part::Agents => &icons::SPARK,

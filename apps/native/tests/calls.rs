@@ -73,7 +73,7 @@ fn a_call_that_is_over_has_a_box() {
 #[test]
 fn the_voice_of_a_call_is_in_settings_and_on_the_call() {
     for size in [(1280.0, 800.0), (390.0, 844.0), (320.0, 640.0)] {
-        let mut rt = open(size, Page::Settings(wisp_native::settings::Part::General), true);
+        let mut rt = open(size, Page::Settings(wisp_native::settings::Part::Calls), true);
         rt.update(|s, _| {
             s.settings = vec![
                 json!({ "key": "call.voice", "value": "eve", "decl": { "type": "enum", "values": ["marius", "eve"], "title": "Voice" } }),
