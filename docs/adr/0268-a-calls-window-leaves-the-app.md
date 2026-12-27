@@ -50,5 +50,5 @@ between two places each time you switch.
 
 ## Tests
 
-`apps/native/src/afloat.rs` (when it comes, that closing it keeps the call, and that only you put it away) and
-`apps/native/tests/afloat.rs` (its buttons at every size). Pictures: `design/mockups/call-desktop-{light,dark}.png`.
+`apps/native/src/afloat.rs`: when it comes, that closing it keeps the call, that only you put it away, and its buttons at every size.
+The app's own check drives the real window, unseen (`WISP_NATIVE_QA_HIDDEN`), with the words `call …`, `leave`, `return`, `sink` and `lift`. Pictures: `design/mockups/call-desktop-{light,dark}.png`.
