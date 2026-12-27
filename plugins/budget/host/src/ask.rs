@@ -249,6 +249,7 @@ mod tests {
             first,
             inner: false,
             harness_version: None,
+            untold: false,
         }
     }
 

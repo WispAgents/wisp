@@ -3,7 +3,7 @@ import type { SessionId } from "../SessionId";
 import type { Mode } from "./Mode";
 
 /**
- * `runtime.putToWork`: a task whose agent only talked (`StartArgs::talk`) is one like any other from now on. Its next turn
+ * `runtime.putToWork`: a task whose agent only talked (a call's) is one like any other from now on. Its next turn
  * is a new conversation, told what was said. What isn't named is what New task would give it. One that works already
  * stays as it is. Additive (2026-12-27, ADR-0267).
  */

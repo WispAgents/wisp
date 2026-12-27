@@ -165,6 +165,7 @@ mod tests {
             first: true,
             inner: false,
             harness_version: None,
+            untold: false,
         };
         assert_eq!(turn_outcome(&e, None, 0), None, "a task nobody routed teaches nothing");
         let route = StoredRoute { key: "claude:opus".into(), ..StoredRoute::default() };
