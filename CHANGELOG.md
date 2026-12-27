@@ -8,7 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Added
 
 - **A call stays with you in your other apps.** Its small window now leaves wisp and sits on your desktop, over your editor or
-  browser, with Mute, End and the way back. ✕ hides it and the call goes on; it's then inside wisp, with a button to put it back.
+  browser, with Mute, Hang up and the way back. ✕ hides it and the call goes on; it's then inside wisp, with a button to put it back.
   Drag it anywhere, or pull it taller to read what's said. On macOS, Windows and Linux with X11; on Wayland it stays inside the app.
   Settings, Calls, *Keep a call over your other apps* turns it off (ADR-0268).
 - **Swipes in the phone app.** Drag right anywhere on a page for your tasks, and left on a task for its changes, shell or notes; drag
@@ -35,6 +35,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   hang up, the task stays in Working until they're done, its agent gets what they did and writes to you, and you're notified once,
   on the desktop and the phone. One that failed or never started is in that answer. A helper that asks you something now says so
   on the desktop too. Your phone no longer gets "It's done" for each helper, or for each answer on a call (ADR-0270).
+- **A call's red button says *Hang up*.** It said *End*. It's the same on the call's page, its line over the prompt box, its small
+  window, the phone's bar and its row in the list, and the bars now fit a 320 pt phone and large text.
 - **A call you hung up is a task like any other.** One you started from New task, or to a crew member, had no prompt box once it
   was over: you could only read it. Now you write to it as to any task. Its agent can work from then on, with New task's model or
   the crew member's, and it's told what was said on the call. Calls you made before get the box too (ADR-0267).
