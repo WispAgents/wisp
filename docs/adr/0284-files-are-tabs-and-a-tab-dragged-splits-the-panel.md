@@ -26,7 +26,7 @@ worktree (their own docs, 2026-12-27).
 3. **The + is a finder.** It has the files the task changed, then what else can stand there (Files, Shell, Preview, Side
    discussion, Notes, Resources); typing finds any file by its name or its words. Notes and Resources left the bar: they're
    there once opened, and go by their ×. On a phone the + stays the system's menu, and Notes and Resources stay in the bar.
-4. **A tab dragged to an edge of the panel gets a half of its own**, below, above, or to a side where both halves have 320 px. Each half
+4. **A tab dragged to an edge of the panel (its outer 30%) gets a half of its own**, below, above, or to a side where both halves have 320 px. Each half
    has its own tabs and its own +. A tab goes to the other half by dragging it there, and among the tabs by dragging it
    along them; a half whose last tab goes, goes too. The middle of an undivided panel does nothing, so a drag can be given up. A
    right click on a tab offers the same without dragging.

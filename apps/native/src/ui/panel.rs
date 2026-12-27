@@ -42,7 +42,7 @@ pub fn width(app: &App, room: f32) -> f32 {
     // Activity stands in the conversation's part: the panel leaves room for both
     let most = (room - 360.0 - if app.panel.activity { super::activity::LEAST } else { 0.0 }).max(LEAST);
     // one width for every tab: going from one to another moves nothing
-    let least = if app.split().is_some_and(|x| x.across) { SIDE_BY_SIDE.min(most) } else { LEAST };
+    let least = if app.panel.both { SIDE_BY_SIDE.min(most) } else { LEAST };
     app.panel.w.unwrap_or((room * 0.48).min(760.0)).clamp(least, most)
 }
 
@@ -215,7 +215,7 @@ fn held(t: El, p: &Place, marked: bool, l: &Look) -> El {
 
 /// Where the tab in hand would go, in the room before this one.
 fn mark(l: &Look) -> El {
-    el().key("tab-lands").absolute(-9.0, 8.0).w(2.0).h(20.0).radius(1.0).fill(l.t.run)
+    el().key("tab-lands").absolute(-9.0, 8.0).w(2.0).h(20.0).radius(1.0).fill(l.t.ink)
 }
 
 /// A tab in hand, whichever it is.
@@ -423,8 +423,19 @@ fn half(app: &App, id: &str, h: Half, room: f32, l: &Look) -> El {
     if l.phone {
         return c.grow(1.0).h_full().child(bar).child(body);
     }
+    // what's there makes room for a tab about to land
+    let (tall, mut pad) = ((l.height - 52.0 - top) / 2.0, [0.0; 4]);
+    if app.panel.held.is_some()
+        && let Some(Land::Edge { second, across }) = app.panel.over
+    {
+        pad[usize::from(across) * 2 + usize::from(second)] = if across { w / 2.0 } else { tall };
+    }
     let page = col()
         .key("half-page")
+        .pt(pad[0])
+        .pb(pad[1])
+        .pl(pad[2])
+        .pr(pad[3])
         .grow(1.0)
         .min_h(0.0)
         .w_full()
@@ -450,11 +461,8 @@ fn target(app: &App, held: &Spot, second: bool, room: f32, l: &Look) -> El {
     let own = split.is_some_and(|x| x.keys.contains(&held.key()) == second);
     let divided = split.is_some();
     let part = |on: bool| {
-        el().grow(1.0).w_full().h_full().mx(6.0).my(6.0).radius(theme::round(8.0)).fill(if on {
-            l.t.ink.alpha(0.07)
-        } else {
-            rune::Color::TRANSPARENT
-        })
+        let fill = if on { l.t.hov } else { rune::Color::TRANSPARENT };
+        el().grow(1.0).w_full().h_full().padding(6.0).child(el().w_full().h_full().radius(theme::round(12.0)).fill(fill))
     };
     let shade = match &app.panel.over {
         Some(Land::Into(s)) if *s == second => Some(row().child(part(true))),
@@ -510,6 +518,9 @@ pub fn view(app: &App, id: &str, room: f32, l: &Look) -> El {
                         d.data = share;
                     }
                     s.share_halves(d.data + d.dx / w);
+                    if d.phase == rune::Phase::Up && d.clicks == 2 {
+                        s.share_halves(0.5);
+                    }
                 },
             );
             row()
@@ -525,6 +536,9 @@ pub fn view(app: &App, id: &str, room: f32, l: &Look) -> El {
                         d.data = share;
                     }
                     s.share_halves(d.data + d.dy / tall.max(1.0));
+                    if d.phase == rune::Phase::Up && d.clicks == 2 {
+                        s.share_halves(0.5);
+                    }
                 },
             );
             col()
@@ -544,6 +558,7 @@ pub fn view(app: &App, id: &str, room: f32, l: &Look) -> El {
             if d.phase == rune::Phase::Down {
                 d.data = w;
             }
+            s.panel.both = false;
             s.panel.w = Some(d.data - d.dx);
         },
     );

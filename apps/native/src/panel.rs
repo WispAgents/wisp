@@ -133,6 +133,8 @@ pub struct Panel {
     pub w: Option<f32>,
     /// it takes the page
     pub wide: bool,
+    /// it has the room for halves side by side, whichever task is there: going to another one moves nothing
+    pub both: bool,
     pub look: Columns,
     pub files: Option<Vec<File>>,
     /// why there are none: the folder is gone, or the wisp said no
@@ -283,6 +285,7 @@ impl Panel {
             list: self.list,
             w: self.w,
             wide: self.wide,
+            both: self.both,
             look: self.look,
             ..Self::default()
         }

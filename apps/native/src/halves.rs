@@ -107,10 +107,10 @@ pub enum Land {
 #[must_use]
 pub fn edge(x: f32, y: f32, across: bool) -> Option<Land> {
     match () {
-        () if across && x < 0.25 => Some(Land::Edge { second: false, across: true }),
-        () if across && x > 0.75 => Some(Land::Edge { second: true, across: true }),
+        () if across && x < 0.3 => Some(Land::Edge { second: false, across: true }),
+        () if across && x > 0.7 => Some(Land::Edge { second: true, across: true }),
         () if y < 0.3 => Some(Land::Edge { second: false, across: false }),
-        () if y > 0.6 => Some(Land::Edge { second: true, across: false }),
+        () if y > 0.7 => Some(Land::Edge { second: true, across: false }),
         () => None,
     }
 }
@@ -306,6 +306,7 @@ impl App {
                 if let Some(x) = self.layout_mut() {
                     x.split = Some(Split { other, second: *second, keys, across: *across, share: 0.5 });
                 }
+                self.panel.both |= *across;
                 self.put(held.clone());
             }
             Land::Into(second) => {
@@ -362,6 +363,7 @@ impl App {
     pub fn turn_across(&mut self) {
         if let Some(x) = self.split_mut() {
             x.across = !x.across;
+            self.panel.both |= self.split().is_some_and(|x| x.across);
         }
         self.keep();
     }
@@ -439,6 +441,7 @@ impl App {
             Layout { order: words(v.get("order")), at, split }
         };
         self.layouts = v.as_object().into_iter().flatten().map(|(id, v)| (id.clone(), one(v))).collect();
+        self.panel.both = self.layouts.values().any(|x| x.split.as_ref().is_some_and(|s| s.across));
     }
 }
 
@@ -472,6 +475,7 @@ mod tests {
         let (layouts, more) = (rt.state.layouts.clone(), rt.state.more.clone());
         to.update(|s, _| {
             (s.layouts, s.more) = (layouts, more);
+            s.panel.both = true;
             s.tidy_panel();
         });
         rest(&mut to);
@@ -543,6 +547,11 @@ mod tests {
         assert!(rt.state.split().is_some_and(|x| x.across));
         let (one, two) = (at(&rt, "half"), at(&rt, "half-2"));
         assert!(one[2] >= LEAST && two[2] >= LEAST - 1.0 && two[0] >= one[0] + one[2] - 1.0, "{one:?} {two:?}");
+        // the panel is as wide for the next task
+        let w = at(&rt, "panel")[2];
+        rt.update(|s, _| s.go(Page::Task("u".to_owned())));
+        rest(&mut rt);
+        assert!((at(&rt, "panel")[2] - w).abs() < 1.0);
         // a narrow window has no room for that: they stand one over the other
         let rt = again(&rt, 1100.0);
         assert!((at(&rt, "half-2")[0] - at(&rt, "half")[0]).abs() < 1.0);
