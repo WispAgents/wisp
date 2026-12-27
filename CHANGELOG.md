@@ -7,6 +7,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A call hears you from the moment you press it.** What you said before the agent's hello was lost, or lost its beginning: the app
+  threw your voice away until the voice had loaded. It's kept now (the last 10 seconds) and heard as soon as the call is picked up.
+  A short sentence is no longer taken for a cough when the computer is busy, either.
 - **`wisp` works in a task's own shell.** Every command there answered *HTTP 403*. An agent can now run what it's allowed to, and a
   command it may not run, like changing your settings, says why.
 - **A new task no longer reads as finished while its worktree is made.** For those few seconds it sat in *Needs you* on every
