@@ -296,7 +296,9 @@ fn followed(list: &[Value], key: &str, now: &[Value], shown: Option<&Value>) -> 
         return None;
     }
     let has = |l: &[Value], k: &str, c: &Value| l.iter().any(|x| s(x, k) == s(c, k));
-    let page = shown.filter(|w| had.contains(w)).map_or(Goes::Stays, |w| {
+    // a phone with no computer yet goes straight to its first, as after a sign-in
+    let first = now.first().filter(|_| list.is_empty()).map_or(Goes::Stays, |n| Goes::To(s(n, "id").to_owned()));
+    let page = shown.filter(|w| had.contains(w)).map_or(first, |w| {
         // added to the grid anew, a computer has another id: it goes by its name
         let same = now.iter().find(|n| s(n, "id") == s(w, "id"));
         match same.or_else(|| now.iter().find(|n| s(n, "name") == s(w, "name") && !has(&had, "id", n))) {
@@ -530,6 +532,8 @@ impl App {
                 s(&c, "id").clone_into(&mut self.pocket.on);
                 self.tunnel_open(&c, "");
             }
+            // none was open, since the one before left the list
+            Some(c) if self.here.url.is_empty() => self.pocket_open(s(&c, "id")),
             _ => {
                 self.look_here();
                 self.pocket_look();
@@ -790,6 +794,13 @@ mod tests {
         assert_eq!((more.page, more.list.len(), more.left.len()), (Goes::Stays, 5, 0));
         let gone = |on: &str| follow(&mine(), &json!([]), on).unwrap().page;
         assert_eq!([gone(":m1"), gone(":box"), gone("ssh:1")], [Goes::Left, Goes::Stays, Goes::Stays]);
+    }
+
+    #[test]
+    fn the_first_computer_of_a_phone_with_none_is_opened() {
+        let listed = json!([{ "id": "m2", "name": "Studio", "url": "https://studio--ada.g.x", "online": true }]);
+        let f = follow(&[], &listed, ":m1").unwrap();
+        assert_eq!((f.page, f.list.len()), (Goes::To(format!("cloud:{ADA}:m2")), 1));
     }
 
     #[test]
