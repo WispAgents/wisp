@@ -1,6 +1,7 @@
 //! A call's window on the desktop (ADR-0268): once the call isn't in front of you, it's a small window of the system's own,
 //! over whatever app you're in and on every desktop. It shares this app's state, so it's the same call. Closed, the call
-//! goes on, and its window is back inside the app. On a Mac ⌥C hides it and brings it back from any app (ADR-0275).
+//! goes on, and its window is back inside the app. On a Mac ⌥C hides it and brings it back from any app (ADR-0275), and with
+//! no call it can start one (ADR-0297).
 
 use std::sync::OnceLock;
 
@@ -135,10 +136,10 @@ impl App {
         true
     }
 
-    /// ⌥C is this app's only while there's a window to hide or bring back: elsewhere it types a letter.
+    /// ⌥C is this app's only while there's a window to hide or bring back, or a call to start: elsewhere it types a letter.
     #[cfg(target_os = "macos")]
     pub fn hold_call_key(&mut self) {
-        if !(can() && self.call_away()) {
+        if !(can() && (self.call_away() || self.may_ring())) {
             self.afloat.key = None;
             self.afloat.taken = false;
         } else if self.afloat.key.is_none() && !self.afloat.taken {
@@ -150,8 +151,11 @@ impl App {
     #[cfg(not(target_os = "macos"))]
     pub fn hold_call_key(&mut self) {}
 
-    /// The key: hides the call's window, or brings it back.
+    /// The key: hides the call's window, or brings it back. With no call it starts one.
     pub fn call_key(&mut self, tx: &mut Tx) -> bool {
+        if self.call.is_none() {
+            return self.may_ring() && self.anywhere_call(tx);
+        }
         if self.can_lift() {
             self.lift_call();
         } else {
@@ -167,6 +171,21 @@ impl App {
         return self.afloat.key.is_some();
         #[cfg(not(target_os = "macos"))]
         false
+    }
+
+    /// A call began behind another app: its window comes, or the app does when calls stay in it.
+    pub(crate) fn show_new_call(&mut self) {
+        if self.afloat.refused || !can() || *self.conf(ON) == Value::Bool(false) {
+            return self.surface_call();
+        }
+        // the app may draw nothing meanwhile, and it may have been left only just now
+        for ms in [0, LEFT + 20] {
+            net::later(ms, || {
+                if let Some(app) = HANDLE.get() {
+                    app.update_if(App::float_call);
+                }
+            });
+        }
     }
 
     /// Says for a moment where the window you hid went.
@@ -340,6 +359,22 @@ mod tests {
         a
     }
 
+    /// ⌥C starts a call with *Start a task from any app* on and no call yet; in front of the call the letter is yours again.
+    #[test]
+    fn the_key_is_wanted_for_a_new_call_too() {
+        let mut a = App::with(Link::offline());
+        a.conf.insert("call.on".to_owned(), json!({ "value": true }));
+        assert!(!a.may_ring(), "off, as it comes");
+        a.conf.insert(crate::anywhere::ON.to_owned(), json!({ "value": true }));
+        assert!(a.may_ring() && !a.call_away());
+        a.go(Page::New);
+        a.pretend_call(1, "");
+        assert!(!a.may_ring() && !a.call_away(), "you're looking at it");
+        a.call = None;
+        a.conf.insert("call.on".to_owned(), json!({ "value": false }));
+        assert!(!a.may_ring(), "no calls at all");
+    }
+
     fn long_ago() -> Option<Instant> {
         Instant::now().checked_sub(std::time::Duration::from_secs(1))
     }
@@ -393,6 +428,17 @@ mod tests {
         assert!(a.may_float() && a.afloat.hid.is_none());
         a.conf.insert(ON.to_owned(), json!({ "value": false }));
         assert!(!a.call_away(), "calls stay in the app");
+    }
+
+    /// It never came on, and wisp is behind your app: why is said there.
+    #[test]
+    fn a_call_that_fails_behind_another_app_says_so() {
+        let mut a = on_a_call();
+        a.go(Page::Crew);
+        a.called(1, crate::call::Said::Bad("No microphone".to_owned()));
+        assert!(a.call.is_none());
+        let n = a.anywhere.note().map(|n| (n.says, n.under.as_str(), n.how));
+        assert_eq!(n, Some(("The call didn't start", "No microphone", crate::anywhere::How::Failed)));
     }
 
     /// All of the hint is in its window, in both of its wordings.

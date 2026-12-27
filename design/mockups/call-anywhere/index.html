@@ -1,0 +1,29 @@
+<!doctype html><meta charset="utf-8"><title>A call from the menu bar and from the shortcut</title>
+<style>
+:root{--bg:#111;--up:#1b1b1b;--hov:#1e1e1e;--line:#262626;--ink:#ededed;--mut:#a0a0a0;--run:#7d9bff;--fin:#5fc99a;--main:#ededed;--on:#111;--desk:#4b5058}
+.light{--bg:#fff;--up:#f3f3f2;--hov:#ececea;--line:#e6e6e4;--ink:#1b1b1b;--mut:#666;--run:#2f5bea;--fin:#147a4e;--main:#1b1b1b;--on:#fff;--desk:#c9cdd2}
+*{box-sizing:border-box}body{margin:0;font:15px/20px -apple-system,Inter,sans-serif;color:var(--ink);background:var(--desk)}
+main{padding:24px;display:flex;gap:28px;width:max-content;align-items:flex-start}
+h4{margin:0 0 10px;font:600 13px/18px -apple-system;color:var(--ink)}
+.w{background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.tray{width:400px}.box{width:620px;height:176px}.row{display:flex;align-items:center;gap:12px;height:40px;padding:0 8px;white-space:nowrap}
+.g{flex:1}.m{color:var(--mut)}.s{font-size:13px}svg{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.new{height:44px;border-radius:12px;background:var(--up);display:flex;align-items:center;padding:0 12px;flex:1;white-space:nowrap}
+.call{gap:8px;flex:none}.foot{display:flex;gap:8px}.chip{background:var(--up);border-radius:8px;height:32px;display:flex;align-items:center;gap:8px;padding:0 8px 0 12px}
+.b{width:32px;height:32px;border-radius:16px;display:grid;place-items:center;background:var(--main);color:var(--on)}.under{display:flex;align-items:center;gap:12px;height:32px;padding-left:8px}
+.k{display:flex;align-items:center;gap:8px;height:32px;padding:0 8px;white-space:nowrap;font-weight:500;font-size:13px}
+.fl{width:360px;border-radius:12px;padding:12px 16px;gap:8px}.end{background:#c4453a;color:#fff}
+</style><main></main><script>
+const q=new URLSearchParams(location.search),v=q.get('v');document.documentElement.className=q.get('theme');
+const i=(d,n=16)=>`<svg width="${n}" height="${n}" viewBox="0 0 24 24"><path d="${d}"/></svg>`,
+CALL='M6.2 4.5h3l1.5 4-2 1.500a11 11 0 0 0 5.300 5.300l1.500-2 4 1.500v3a1.700 1.700 0 0 1-1.900 1.700A15 15 0 0 1 4.500 6.400a1.700 1.700 0 0 1 1.700-1.900z',UP='M12 19V5M6 11l6-6 6 6',X='M6 6l12 12M18 6L6 18',P='M12 5v14M5 12h14',F='M4 6h6l2 2h8v10H4z',OK='M5 12.500l4.500 4.500L19 7.500',MIC='M12 4a2.500 2.500 0 0 1 2.500 2.500v5a2.500 2.500 0 0 1-5 0v-5A2.500 2.500 0 0 1 12 4zM6.500 11.500a5.500 5.500 0 0 0 11 0M12 17v3';
+const k=v==='key',hint=t=>k?`<span class="m s">${t}</span>`:'';
+const line=(c,d,t,a)=>`<div class="row"><span style="color:var(--${c})">${d}</span><span class="g">${t}</span><span class="m s">${a}</span></div>`;
+const half='<svg width="12" height="12" viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.500"/><path d="M6 1.500a4.500 4.500 0 0 0 0 9z" fill="currentColor"/></svg>';
+document.querySelector('main').innerHTML=`
+<div><h4>Menu bar</h4><div class="w tray"><span class="m">Nothing needs you</span>${line('run',half,'Rewrite the install guide','5m')}${line('fin',i(OK,14),'Add rate limiting to /login','1h')}
+<div class="foot"><div class="new"><span class="g m">What should get done?</span><span class="m s">⌥W</span></div><div class="new call">${i(CALL)}<span>Call</span>${hint('⌥C')}</div></div></div></div>
+<div><h4>⌥W, over any app</h4><div class="w box"><div style="display:flex;gap:16px;align-items:center;height:32px"><div class="chip">This window <span class="m">${i(X,14)}</span></div><span class="m">${i(P)}</span></div>
+<div class="g">This can charge someone twice</div><div class="under"><span class="m">${i(F,14)}</span><span class="m s">shop</span><span class="m s">This computer</span><span class="m s">claude</span><span class="g"></span><span class="k">${i(CALL)}Call${hint('⌥C')}</span><span class="b">${i(UP)}</span></div></div></div>
+<div><h4>${k?'⌥C, from any app':'After you press Call'}</h4><div class="w fl"><div style="display:flex;align-items:center;gap:12px"><div class="g"><div style="font-weight:600">shop</div><div class="m s">0:04 · Listening</div></div><span class="b" style="background:var(--up);color:var(--ink)">${i(MIC)}</span><span class="b end">${i(X)}</span></div></div></div>`;
+</script>

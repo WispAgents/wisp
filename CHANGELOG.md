@@ -7,6 +7,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Call an agent from any app.** With *Start a task from any app* on, ⌥C on a Mac starts a call over the app you're in, and ⌥W's box
+  and wisp's menu bar window have a Call button. From the box, the picture of your window goes on the call. During a call ⌥C hides its
+  window and brings it back, as before.
 - **A team's hub works on GitLab repos**, on gitlab.com and your own server. Give it an access token
   (`wisp team secret <team> GITLAB_TOKEN`) and it clones, fetches and pushes with it, as its agents and sandboxes do; a clone
   that fails says which token is missing. Webhook triggers take GitLab's `X-Gitlab-Token` (`header: X-Gitlab-Token`). The
