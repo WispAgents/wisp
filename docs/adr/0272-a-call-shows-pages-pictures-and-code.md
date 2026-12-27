@@ -62,6 +62,7 @@ Of twelve ideas (the mocks' README) these four came first: each is asked for on 
 | The screen changes before a walk's turn to be spoken | it isn't spoken |
 | Two presses, or a press on what's no longer there | the first counts; the second does nothing |
 | Muted | a press still answers |
+| The call is put on hold (ADR-0276) | its page is shut and nothing is spoken; both are there again when you're back |
 | A picture that's gone or isn't one | its frame says so, the rest stays |
 | A page that won't be framed or isn't up | the same words as in an answer, with Open in the browser |
 | A window under 520 px tall | the same arrangement with less room round it |

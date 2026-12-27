@@ -11,6 +11,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   press, **before and after** (drag across two pictures of a page), **a walk through code** whose lines light up as they're
   explained, and **a choice with pictures** you make by saying it or pressing it. All four work in ordinary answers too, on
   desktop, web and phone, and as text in the TUI and CLI (ADR-0272).
+- **Go from one call to another without hanging up.** Press Call on another task while you talk: the call you were on goes on
+  hold, and its helpers go on. Your calls are tabs at the top of the call's page, with *Needs you* on one that waits for your
+  answer; press one to go back to it, and its agent goes on from where it was and tells you what came meanwhile. The small window
+  and the phone's bar say how many are on hold, and a press switches. Hang up ends only the call you're on (ADR-0276).
 - **Pick the voice you talk with on a call.** Settings has a page for Calls, and *Voice on a call* there has the twelve voices: you hear
   each as you pick it. On a call it's in the top bar, and the agent speaks with the new one from its next sentence. A crew member with no
   voice of their own has this one; their *Edit* plays them too. Until now only a crew member's voice could be changed (ADR-0271).

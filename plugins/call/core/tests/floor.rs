@@ -197,6 +197,7 @@ fn any_call_keeps_its_manners() {
         let mut r = StdRng::seed_from_u64(seed);
         let (mut f, mut now, mut turn, mut held, mut talking) = (Floor::default(), 0, 0, false, false);
         let (mut queued, mut news, mut told) = (0_i32, 0, 0);
+        let mut away = false;
         let mut check = |acts: Vec<Act>, talking: bool, held: &mut bool, turn: &mut u64, queued: &mut i32| {
             for a in acts {
                 match a {
@@ -218,8 +219,17 @@ fn any_call_keeps_its_manners() {
         };
         for _ in 0..60 {
             now += r.random_range(1..400);
-            let e = match r.random_range(0..9) {
-                0 | 1 => {
+            let e = match r.random_range(0..10) {
+                9 => {
+                    // what they were saying as they left is let go of
+                    (away, talking) = (!away, false);
+                    let acts = f.on(now, E::Hold(away));
+                    let quiet = acts.iter().all(|a| matches!(a, Act::Forget | Act::Pause));
+                    assert!(!away || quiet, "seed {seed}: {acts:?} as they left");
+                    check(acts, false, &mut held, &mut turn, &mut queued);
+                    continue;
+                }
+                0 | 1 if !away => {
                     talking = !talking;
                     E::Voice(talking)
                 }
@@ -241,8 +251,11 @@ fn any_call_keeps_its_manners() {
                     continue;
                 }
             };
-            check(f.on(now, e), talking, &mut held, &mut turn, &mut queued);
+            let acts = f.on(now, e);
+            assert!(!away || acts.is_empty(), "seed {seed}: {acts:?} while they're on another call");
+            check(acts, talking, &mut held, &mut turn, &mut queued);
         }
+        check(f.on(now, E::Hold(false)), talking, &mut held, &mut turn, &mut queued);
         check(f.on(now, E::Voice(false)), false, &mut held, &mut turn, &mut queued);
         for _ in 0..40 {
             now += 500;
@@ -305,4 +318,35 @@ fn it_is_free_only_between_answers() {
     assert!(f.free());
     f.on(1000, E::Voice(true));
     assert!(!f.free(), "they are");
+}
+
+/// On hold the voice stays where it is, an answer on its way and a helper's news wait, and all of it is heard on coming back.
+#[test]
+fn a_call_on_hold_keeps_what_it_has_to_say() {
+    let mut f = Floor::default();
+    asked(&mut f, "Go");
+    f.on(500, say(1, "The first half."));
+    assert_eq!(f.on(600, E::Hold(true)), [Act::Forget, Act::Pause]);
+    assert_eq!(f.on(610, E::Hold(true)), [], "told twice, done once");
+    assert_eq!(f.on(700, E::Voice(true)), [], "nobody is there");
+    assert_eq!(f.on(710, words("Hello")), []);
+    assert_eq!(f.on(800, say(1, "The second half.")), []);
+    f.on(900, E::Answered { turn: 1 });
+    assert_eq!(f.on(1000, E::News("It's done.".into())), []);
+    assert_eq!(f.tick(60_000), []);
+    assert!(!f.free(), "files put on it wait too");
+    assert_eq!(f.on(61_000, E::Hold(false)), [Act::Resume, Act::Speak("The second half.".into())]);
+    f.on(62_000, E::Played);
+    assert_eq!(f.on(63_000, E::Played), [Act::Tell { turn: 2, news: "It's done.".into() }]);
+}
+
+/// Muting is a thing of its own: undone or not while away, it doesn't start the voice.
+#[test]
+fn muted_on_hold_is_still_on_hold() {
+    let mut f = Floor::default();
+    asked(&mut f, "Go");
+    f.on(500, say(1, "One."));
+    f.on(600, E::Hold(true));
+    assert_eq!(f.on(700, E::Mute(true)), [Act::Forget]);
+    assert_eq!(f.on(800, E::Hold(false)), [Act::Resume]);
 }

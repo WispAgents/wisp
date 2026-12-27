@@ -33,6 +33,7 @@
       { "id": "call.start", "title": "Call an agent from the app", "uiOnly": "a call needs the user's own microphone and speaker, which only an app has" },
       { "id": "call.mute", "title": "Mute or unmute yourself on a call", "uiOnly": "only the person on the call mutes themselves" },
       { "id": "call.pick", "title": "Pick one of the choices on a call's screen", "uiOnly": "only the person on the call answers what its agent asks them" },
+      { "id": "call.hold", "title": "Put a call on hold, or take it up again", "uiOnly": "only the person on the call goes from one call to another" },
       { "id": "call.voice", "title": "Change the voice of the agent on a call", "uiOnly": "only the person on the call hears it; the usual voice is the setting call.voice" },
       { "id": "call.sample", "title": "Hear a voice before you pick it", "uiOnly": "hearing it needs the user's own speaker" },
       { "id": "call.give", "title": "Put files on a call", "uiOnly": "only the person on the call puts something on it; an agent has put_in_screen" },

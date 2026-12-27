@@ -1,0 +1,31 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Calls on hold (mocks)</title>
+<style>
+/* ?v=a|b &theme=dark ; values from ../call-helpers */
+:root{--bg:#fff;--side:#f7f7f6;--up:#f3f3f2;--hov:#e7e7e5;--line:#dededb;--ink:#1b1b1b;--mut:#666;--ask:#8f5400;--run:#2f5bea;--bad:#bd3a2c;--on:#fff;--shade:rgba(0,0,0,.16)}
+[data-theme=dark]{--bg:#111;--side:#0c0c0c;--up:#1b1b1b;--hov:#2a2a2a;--line:#333;--ink:#ededed;--mut:#a0a0a0;--ask:#f0b35a;--run:#7d9bff;--bad:#f08a7e;--on:#111;--shade:rgba(0,0,0,.6)}
+*{box-sizing:border-box}html,body{height:100%}body{margin:0;background:var(--bg);color:var(--ink);font:400 14px/20px Inter,-apple-system,BlinkMacSystemFont,sans-serif;display:flex;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
+svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+b{font-weight:600}.m{color:var(--mut)}.ask{color:var(--ask)}.one{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+nav{width:272px;background:var(--side);padding:54px 8px;flex:none}nav div{height:34px;display:flex;gap:12px;align-items:center;padding:0 14px;border-radius:8px}nav .on{background:var(--hov)}nav svg{color:var(--mut)}nav .t{margin-left:auto;font-size:13px}
+main{flex:1;min-width:0;display:flex;flex-direction:column;position:relative}
+.top{height:54px;display:flex;align-items:center;gap:8px;padding:0 24px;flex:none}.top>.sp{flex:1}.top button{height:34px;display:flex;align-items:center;gap:8px;padding:0 10px;border-radius:8px;white-space:nowrap;flex:none}
+.tabs{display:flex;gap:4px;min-width:0;overflow:hidden}.top .tabs button{flex:0 1 auto;min-width:0;max-width:260px}.tabs .on{background:var(--up)}
+.said{flex:1;display:flex;flex-direction:column;justify-content:center;padding:0 24px;max-width:760px;width:100%;margin:0 auto}.said p{color:var(--mut);margin:0 0 10px}h1{font-size:26px;line-height:34px;font-weight:600;margin:0 0 24px;letter-spacing:-.02em}.wave{width:100%;height:28px;color:var(--run)}
+.held{width:100%;max-width:560px;margin:0 auto 20px;padding:0 24px}.held .r{display:flex;align-items:center;gap:12px;height:44px;width:100%;border-top:1px solid var(--line)}.held .r:last-child{border-bottom:1px solid var(--line)}.held .g{margin-left:auto;display:flex;gap:12px;align-items:center;flex:none}
+.foot{display:flex;justify-content:center;align-items:center;gap:14px;padding:0 24px 28px;flex:none}.foot .c{width:44px;height:44px;border-radius:22px;background:var(--up);display:grid;place-items:center}.end{background:var(--bad);color:var(--on);font-weight:600;border-radius:22px;height:44px;padding:0 20px;white-space:nowrap}
+.ph .top{padding:0 12px}.ph .said{padding:0 16px}.ph h1{font-size:22px;line-height:29px}.ph .held{padding:0 16px}.ph .foot{padding:0 16px 24px}
+</style></head><body><script>
+const q=new URLSearchParams(location.search),v=q.get('v')||'a',ph=innerWidth<720;if(q.get('theme')=='dark')document.documentElement.dataset.theme='dark';
+const P={call:'M6 3l3 5-2 2c1 3 4 6 7 7l2-2 5 3c0 2-2 3-4 3C9 20 3 13 3 7c0-2 1-4 3-4',hold:'M9 6v12M15 6v12',min:'M20 4l-6 6M14 5v5h5M4 20l6-6M5 14h5v5',mic:'M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3M6 11a6 6 0 0 0 12 0M12 17v4',pen:'M4 20l1-4L16 5l3 3L8 19z',find:'M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14M16 16l4 4'};
+const ic=(n,c='')=>`<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></svg>`;
+let d='M0 14';for(let x=0;x<=400;x+=4)d+=` L${x} ${14+Math.sin(x*.052)*Math.sin(x*.021+.6)*8*Math.sin(Math.PI*x/400)}`;
+const held=[['Payments refactor','Asks: keep the old table?',1],['Gym logos','On hold',0]];
+const tab=(n,t,on,a)=>`<button class="${on?'on':''}">${ic(on?'call':'hold',a?'ask':'m')}<span class="one">${on?`<b>${n}</b>`:n}</span><span class="${a?'ask':'m'}">${t}</span></button>`;
+const tabs=`<div class="tabs">${tab('Belay bookings','4:12',1)}${ph?tab('','2 held',0,1):tab('Payments refactor','Needs you',0,1)+tab('Gym logos','On hold',0)}</div>`;
+const rows=`<div class="held">${held.map(r=>`<div class="r">${ic('hold',r[2]?'ask':'m')}<b class="one">${r[0]}</b><span class="one ${r[2]?'ask':'m'}">${r[1]}</span><span class="g"><button><b>Switch</b></button></span></div>`).join('')}</div>`;
+document.body.insertAdjacentHTML('beforeend',`${ph?'':`<nav><div>${ic('pen')}New task</div><div>${ic('find')}Search</div><div class="on" style="margin-top:20px">${ic('call')}<span class="one">Belay bookings</span><span class="t m">4:12</span></div><div>${ic('hold','ask')}<span class="one">Payments refactor</span><span class="t ask">Needs you</span></div><div>${ic('hold')}<span class="one">Gym logos</span><span class="t m">On hold</span></div></nav>`}
+<main class="${ph?'ph':''}"><div class="top">${v=='a'?tabs:'<b class="one">Belay bookings</b>'}<span class="sp"></span><button aria-label="Minimize">${ic('min')}${ph?'':'Minimize'}</button></div>
+<div class="said"><p>Can I see the sign-up page?</p><h1>Here it is, running on your Mac. The form’s tests are still going.</h1><svg class="wave" viewBox="0 0 400 28" preserveAspectRatio="none"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.8" vector-effect="non-scaling-stroke"/></svg></div>
+${v=='b'?rows:''}<div class="foot"><span>Speaking</span><span class="m">4:12</span><button class="c" aria-label="Mute">${ic('mic')}</button><button class="end">Hang up</button></div></main>`);
+</script></body></html>
