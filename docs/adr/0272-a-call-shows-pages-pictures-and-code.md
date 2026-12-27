@@ -49,7 +49,7 @@ Of twelve ideas (the mocks' README) these four came first: each is asked for on 
 | Where | What's there |
 | --- | --- |
 | Desktop, web, iPhone, Android (one app) | all of it, on calls and in answers |
-| TUI, `wisp` CLI | no calls. An answer's walk as code with its line numbers and what's said of it; pictures by their path; options numbered with their notes |
+| TUI, `wisp` CLI | no calls. An answer's walk as its stops: the file and line, and what's said of it; pictures by their path; options numbered with their notes |
 | A shared page (grid) | the walk as steps, both pictures side by side, the options as a list |
 | An agent | `put_in_screen` on a call; the same blocks in any answer, described by `wisp_blocks` |
 
