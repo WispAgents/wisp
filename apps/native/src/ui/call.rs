@@ -142,6 +142,14 @@ fn mute(c: &Call, size: f32, l: &Look) -> El {
     b.shrink_by(0.0).center_y().justify_center().fill(fill).child(ic(i, 18.0, ink)).on_press(App::mute_call)
 }
 
+/// Puts it on hold, and no other call in its place. Nothing where there's no room beside Mute: its page has it.
+fn pause(c: &Call, size: f32, fits: bool, l: &Look) -> Option<El> {
+    let says = "Put the call on hold";
+    let b = row().key("hold").role("button").label(says).help(says).focusable(true).size(size, size).radius(size / 2.0);
+    let b = b.shrink_by(0.0).center().fill(l.t.up).child(ic(&icons::PAUSE, 18.0, l.t.mut_)).on_press(App::hold_call);
+    (fits && !c.held).then_some(b)
+}
+
 /// What its agent speaks with, and the others: one picked is heard, and speaks from the next sentence on.
 fn voice(c: &Call, l: &Look) -> El {
     let now = wisp_call_api::voice_of(&c.voice);
@@ -731,7 +739,7 @@ fn low(c: &Call, l: &Look) -> f32 {
 }
 
 fn two_lines(l: &Look) -> bool {
-    l.width - l.side < 300.0
+    l.width - l.side < 480.0
 }
 
 /// How tall the foot is.
@@ -748,8 +756,9 @@ fn foot(c: &Call, l: &Look) -> El {
     };
     let line = || row().w_full().shrink_by(0.0).justify_center().center_y().gap(gap).px(8.0);
     let says = [stands(c, l).truncate().shrink().min_w(0.0), time(c, l)];
-    let press = [add(48.0, l), mute(c, 48.0, l), end_it(c, "end-call", 48.0, l)];
-    // large text on a phone leaves no room for both in one line
+    let press = [Some(add(48.0, l)), Some(mute(c, 48.0, l)), pause(c, 48.0, true, l), Some(end_it(c, "end-call", 48.0, l))];
+    let press = press.into_iter().flatten();
+    // a phone has no room for both in one line
     let bar = if two_lines(l) {
         col().w_full().shrink_by(0.0).gap(8.0).child(line().children(says)).child(line().children(press))
     } else {
@@ -800,6 +809,7 @@ pub fn line(app: &App, l: &Look) -> Vec<El> {
             .child(if near { el().grow(1.0) } else { wave(c, 28.0, l).grow(1.0).min_w(24.0) })
             .children(on.or_else(|| (room >= 300.0).then(|| time(c, l))))
             .child(mute(c, l.tall(32.0), l).fill(if c.muted { l.t.ink } else { rune::Color::TRANSPARENT }))
+            .children(pause(c, l.tall(32.0), room >= 360.0, l).map(|b| b.fill(rune::Color::TRANSPARENT)))
             .child(end_it(c, "end-line", 32.0, l)),
     ));
     v
@@ -839,7 +849,8 @@ fn more(app: &App, c: &Call, l: &Look) -> El {
         .children((!big.is_empty()).then(|| super::words("saying", big, font, ink)))
         .children(c.needs().and_then(|h| asks(h, l)))
         .children(yours(app, c, l))
-        .children(c.screen.iter().enumerate().map(|x| put(app, c, x, true, l)))
+        // a press on it would reach nobody on hold
+        .children(c.screen.iter().enumerate().filter(|_| !c.held).map(|x| put(app, c, x, true, l)))
         .children(jobs(app, c, l))
 }
 
@@ -855,7 +866,7 @@ fn head(app: &App, c: &Call, l: &Look) -> El {
         .children(hop(app, 32.0, l).or_else(|| Some(time(c, l))))
 }
 
-/// Where it stands, with Mute and Hang up.
+/// Where it stands, with Mute, Hold and Hang up.
 fn strip(c: &Call, l: &Look) -> El {
     row()
         .w_full()
@@ -864,6 +875,7 @@ fn strip(c: &Call, l: &Look) -> El {
         .child(news(c, l).shrink().min_w(0.0))
         .child(if c.held { el().grow(1.0) } else { wave(c, 28.0, l).grow(1.0).min_w(24.0) })
         .child(mute_or_resume(c, 32.0, l))
+        .children(pause(c, 32.0, true, l))
         .child(end_it(c, "end-window", 32.0, l))
 }
 
@@ -1040,7 +1052,9 @@ pub fn bar(app: &App, l: &Look) -> Option<El> {
     let line = line.children((l.width - l.side >= 300.0).then(|| hop(app, 40.0, l)).flatten());
     let press = mute_or_resume(c, 40.0, l);
     let press = if c.muted || c.held { press } else { press.fill(l.t.bg) };
-    let line = line.child(press).child(end_it(c, "end-window", 40.0, l));
+    // its name needs the room more, with others to switch to
+    let fits = l.width - l.side >= if app.on_hold.is_empty() { 340.0 } else { 390.0 };
+    let line = line.child(press).children(pause(c, 40.0, fits, l).map(|b| b.fill(l.t.bg))).child(end_it(c, "end-window", 40.0, l));
     let b = col().key("call-window").role("group").label("Call").w_full().px(16.0).py(8.0).gap(8.0).fill(l.t.up);
     Some(b.child(line).children(c.needs().and_then(|h| asks(h, l))))
 }
