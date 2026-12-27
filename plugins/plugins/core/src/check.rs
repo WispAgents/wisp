@@ -70,7 +70,7 @@ pub struct Entry {
     /// code that runs by itself (ADR-0283): what people can start in it, and what it hears of
     pub actions: Vec<Value>,
     pub hears: Vec<String>,
-    /// where it puts a few words of its own, and what of an agent's answer it draws (ADR-0285)
+    /// where it puts a few words of its own, and what of an agent's answer it draws (ADR-0286)
     pub shows: Vec<String>,
     pub draws: Vec<String>,
     pub steps: Vec<String>,

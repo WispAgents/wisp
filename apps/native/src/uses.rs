@@ -243,7 +243,7 @@ impl App {
 
     /// Reads it when it's time to: at once for a task just opened. True: something to draw.
     pub fn uses_due(&mut self) -> bool {
-        if self.panel.tab != Some(Tab::Uses) && !self.panel.activity {
+        if !self.in_sight(Tab::Uses) && !self.panel.activity {
             return false;
         }
         let Some(id) = self.open.as_ref().map(|o| o.task.clone()) else { return false };

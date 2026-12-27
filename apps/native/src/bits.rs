@@ -1,4 +1,4 @@
-//! What a plugin's own code puts in the app by itself (ADR-0285): a few words on a task's row, a line under its last
+//! What a plugin's own code puts in the app by itself (ADR-0286): a few words on a task's row, a line under its last
 //! answer, a line under the prompt box, and its own drawing of a code block or of a step. All of it comes from the one
 //! page its code runs in, as words and names of controls, never one page a row. Its tab beside a task is a page.
 
@@ -238,12 +238,12 @@ impl App {
 
     /// The tab a plugin has beside the open task runs while it's in sight, and starts again on another task.
     pub fn beside_piece(&mut self) {
-        let of = match (&self.page, self.panel.tab) {
-            (Page::Task(t), Some(Tab::Piece)) => Some(t.clone()),
+        let of = match &self.page {
+            Page::Task(t) if self.in_sight(Tab::Piece) => Some(t.clone()),
             _ => None,
         };
-        let u = of.as_ref().and_then(|_| self.pieces_in(BESIDE).find(|u| s(u, "id") == self.panel.app)).cloned();
-        let trying = self.tried_piece(&self.panel.app).is_some();
+        let u = of.as_ref().and_then(|_| self.pieces_in(BESIDE).find(|u| s(u, "id") == self.panel.piece)).cloned();
+        let trying = self.tried_piece(&self.panel.piece).is_some();
         let is = |p: &Piece| u.as_ref().is_some_and(|u| p.same(u, trying)) && of.as_deref() == Some(p.beside());
         self.ran.retain(|p| p.place != BESIDE || is(p));
         match (of, u) {
@@ -255,7 +255,7 @@ impl App {
                 }
             }
             // it was turned off
-            (Some(_), None) if self.loaded && crate::web::APPS => self.panel.tab = Some(Tab::Review),
+            (Some(_), None) if self.loaded && crate::web::APPS => self.tidy_panel(),
             _ => {}
         }
     }

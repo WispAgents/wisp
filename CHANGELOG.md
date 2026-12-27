@@ -7,6 +7,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Files are tabs in the side panel, and a tab can split it.** Each file opens in a tab of its own, from a path in an answer, the new
+  *Files* tab, or the +, which now finds any file by its name or its words. Drag a tab to the panel's bottom, top or side to see two
+  things at once: a file over its shell, two files, two shells. Drag it back, or along the tabs to put them in your order. A right
+  click on a tab does the same. Each task keeps its files and its layout, and an open file is read again when the agent changes it.
+  Notes and Resources moved into the +. Phones have the file tabs, one page at a time (ADR-0284).
 - **Plugins can have actions and keys, and act when a task changes.** A plugin's action is a line in Search (⌘K), in a task's menu
   if it's about a task, and on a key of its own, which Settings → Keys lets you change like any other. It can ask you something in
   a form, put words in the prompt box, copy, open a task or a page, and move the app about. A plugin can also be told when a task
@@ -15,7 +20,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Plugins can show things beside your tasks and draw in answers.** A tab next to Review and Preview, a few words on a task's row
   in the list, a line under its answer and one under the prompt box, and their own drawing of a code block (a query plan as rows,
   a CSV as a table) or of what a step ran. Ask *Change wisp* for "show my open pull requests under the prompt box". On desktop,
-  web and iPhone (ADR-0285).
+  web and iPhone (ADR-0286).
 - **trywisp.dev shows the terminal app.** The window on the home page has *TUI* after App, Code and CLI: the same tasks in `wisp tui`.
 - **trywisp.dev shows where agents run.** The home page ends with your computers, the cloud, and a sandbox for each agent: in Wisp
   Agents Cloud, or on your own AWS, Google Cloud, Azure, Cloudflare, Vercel or Docker, with the guide for AWS.

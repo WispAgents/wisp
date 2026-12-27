@@ -474,7 +474,7 @@ impl App {
     /// The keyboard goes back to what you were writing when a form closes: the open file, else the message.
     fn back_to_words(&mut self) {
         if self.panel.file.is_some() {
-            self.focus = Some("editor");
+            self.focus = Some(self.editor_now());
         } else if cfg!(not(phone)) {
             // a phone's keyboard comes up when the box is touched
             self.popped = true;

@@ -294,7 +294,7 @@ fn turn(t: &Value) -> (usize, std::cmp::Reverse<i64>) {
 /// Whoever helps and needs you stands over the prompt box by itself; the rest are in the list.
 pub fn helpers(app: &App, id: &str, l: &Look) -> Option<El> {
     // a side discussion that asks is said here too: nothing else is on screen when the panel is closed
-    let looking = app.panel.tab == Some(crate::panel::Tab::Side);
+    let looking = app.in_sight(crate::panel::Tab::Side);
     let sides = app.sides_of(id).into_iter().filter(|_| !looking);
     let list: Vec<El> =
         kids(app, id).into_iter().chain(sides).filter(|(_, t)| stands(t) == ASKS).map(|(k, t)| helper_line(k, t, l)).collect();
@@ -496,7 +496,7 @@ impl Room {
             Self { goal: aim(t).map_or(0.0, |_| one("Goal")), helpers: if kids == 0 { 0.0 } else { one("12 helpers") }, ..Self::default() };
         let items = ship_items(t);
         let first = items.first().filter(|i| i.number > 0 || crate::panel::live(i));
-        let Some(first) = first.filter(|_| l.phone || app.panel.tab != Some(Tab::Review)) else { return r };
+        let Some(first) = first.filter(|_| l.phone || !app.in_sight(Tab::Review)) else { return r };
         r.ship = one(&if first.number > 0 { format!("#{}", first.number) } else { first.words.clone() });
         let act = match first.stand {
             Stand::Ready if s(t, "state") != "running" => Some("Merge"),
@@ -536,7 +536,7 @@ impl Room {
 /// The pull request most worth knowing about, in one word beside the computer, and what moves it on.
 pub fn ship_chip(app: &App, id: &str, t: &Value, left: f32, act: bool, l: &Look) -> Vec<El> {
     // Review says it whole, right beside
-    if told(app, l) || !l.phone && app.panel.tab == Some(crate::panel::Tab::Review) {
+    if told(app, l) || !l.phone && app.in_sight(crate::panel::Tab::Review) {
         return Vec::new();
     }
     let items = ship_items(t);

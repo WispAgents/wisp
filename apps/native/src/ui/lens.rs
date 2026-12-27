@@ -15,6 +15,10 @@ const ROW_H: f32 = 28.0;
 /// The code with a line under what's wrong.
 pub fn marked(mut e: CodeEditor, app: &App, f: &Opened, l: &Look) -> CodeEditor {
     let t = &f.text.text;
+    // they're about the file you're in: another one beside it has none yet
+    if app.panel.file.as_ref().is_none_or(|x| x.path != f.path) {
+        return e;
+    }
     for p in &app.lens.problems {
         // typed since: a place that's gone is left out until it's looked through again
         if p.at.is_empty() || !t.is_char_boundary(p.at.start) || !t.is_char_boundary(p.at.end) {
@@ -28,7 +32,7 @@ pub fn marked(mut e: CodeEditor, app: &App, f: &Opened, l: &Look) -> CodeEditor 
 /// What's wrong on the caret's line, else how much there is in the file; pressed, it goes to the next.
 pub fn wrong(app: &App, f: &Opened, l: &Look) -> Option<El> {
     let all = &app.lens.problems;
-    if all.is_empty() || f.busy {
+    if all.is_empty() || f.busy || app.panel.file.as_ref().is_none_or(|x| x.path != f.path) {
         return None;
     }
     let line = f.lines().0;

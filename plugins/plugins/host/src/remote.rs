@@ -51,7 +51,7 @@ pub struct RemoteUi {
     /// what of your tasks it's told, when it may read them
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hears: Vec<String>,
-    /// where it puts a few words of its own (ADR-0285): `mark`, `under`, `foot`
+    /// where it puts a few words of its own (ADR-0286): `mark`, `under`, `foot`
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub shows: Vec<String>,
     /// the code blocks and the kinds of step it draws, when it may read what agents wrote

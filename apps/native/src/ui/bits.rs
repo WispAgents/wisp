@@ -1,4 +1,4 @@
-//! What plugins put in the app by themselves (ADR-0285), drawn: words on a row, a line, a drawing, a tab.
+//! What plugins put in the app by themselves (ADR-0286), drawn: words on a row, a line, a drawing, a tab.
 
 use rune::{El, col, el, row, text};
 use serde_json::{Value, json};
@@ -116,7 +116,7 @@ pub fn prose(app: &App, id: &str, said: &str, l: &Look, prose: impl Fn(usize, &s
 
 /// A plugin's tab beside the task.
 pub fn tab(app: &App, l: &Look) -> El {
-    debug_assert_eq!(app.panel.tab, Some(Tab::Piece));
+    debug_assert!(app.in_sight(Tab::Piece));
     let Some(p) = app.ran.iter().find(|p| p.place == crate::bits::BESIDE) else { return el() };
     if p.html.is_some() {
         return super::piece::own(p, None, l);

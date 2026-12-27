@@ -1,0 +1,64 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>The side panel: files, tabs and splits</title>
+<!-- ?v=tabs|split|bench  &t=dark|light  &add=1 (the + open) -->
+<style>
+:root{--bg:#111;--side:#0c0c0c;--up:#1b1b1b;--hov:#1e1e1e;--line:#262626;--ink:#ededed;--mut:#a0a0a0;--run:#7d9bff;--fin:#5fc99a;--bad:#f08a80;--ask:#f0b35a;--k:#c79bf0;--s:#8fca8f;--f:#8ab4f8;--menu:#222}
+.light{--bg:#fff;--side:#f7f7f6;--up:#f3f3f2;--hov:#ececea;--line:#e6e6e4;--ink:#1b1b1b;--mut:#666;--run:#2f5bea;--fin:#147a4e;--bad:#bd3a2c;--ask:#8f5400;--k:#7a3fb0;--s:#2c7a3a;--f:#1f5fbf;--menu:#fff}
+*{box-sizing:border-box;margin:0}
+body{width:1440px;height:900px;overflow:hidden;display:flex;background:var(--bg);color:var(--ink);font:400 14px/20px Inter,-apple-system,sans-serif}
+.row{display:flex;align-items:center}.col{display:flex;flex-direction:column;min-width:0;min-height:0}.g{flex:1}.mut{color:var(--mut)}b{font-weight:560}.sm{font-size:13px;line-height:18px}
+svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.nav{width:272px;background:var(--side);padding:52px 8px 12px}.nav .row{height:34px;padding:0 12px;gap:8px;border-radius:8px;white-space:nowrap}.nav .on{background:var(--hov)}
+.chat{flex:1;border-right:1px solid var(--line)}.bar{height:52px;padding:0 12px 0 20px;gap:16px;flex:none;white-space:nowrap}
+.talk{padding:12px 24px;gap:14px;font-size:15px;line-height:23px;flex:1}.me{align-self:flex-end;background:var(--up);border-radius:16px;padding:8px 16px}
+.ref{font:13px/20px ui-monospace,Menlo,monospace;border-bottom:1px solid var(--mut)}
+.box{margin:0 16px 16px;background:var(--up);border:1px solid var(--line);border-radius:16px;height:80px;padding:12px 16px;flex:none}
+.tab{gap:6px;color:var(--mut)}.tab.on{color:var(--ink);font-weight:560}.tab svg{width:13px;height:13px;color:var(--mut)}
+.dot{width:7px;height:7px;border-radius:4px;background:var(--mut)}.dot.run{background:var(--run)}
+.sub{height:36px;padding:0 20px;gap:12px;flex:none;white-space:nowrap}
+.code{font:13px/20px ui-monospace,Menlo,monospace;overflow:hidden;flex:1;padding-top:4px;white-space:pre}
+.code div{display:flex}.code i{font-style:normal;width:52px;padding-right:16px;text-align:right;color:var(--mut);opacity:.65;flex:none}.code .new{background:color-mix(in srgb,var(--fin) 11%,transparent)}
+.k{color:var(--k)}.s{color:var(--s)}.f{color:var(--f)}.c{color:var(--mut)}
+.term{font:13px/20px ui-monospace,Menlo,monospace;padding:4px 20px;flex:1;white-space:pre;overflow:hidden}
+.tree{padding:0 8px;flex:1;overflow:hidden}.tree .row{height:28px;border-radius:8px;gap:6px;padding-right:10px;white-space:nowrap}.tree .on{background:var(--hov)}
+.find{height:34px;margin:0 12px 8px;padding:0 12px;border-radius:8px;background:var(--up);gap:8px;flex:none}
+.h{height:1px;background:var(--line);flex:none}.v{width:1px;background:var(--line);flex:none}
+.page{margin:4px 20px 20px;flex:1;background:#fff;color:#1b1b1b;border-radius:8px;border:1px solid var(--line);padding:18px;overflow:hidden}
+.page p{height:30px;border-bottom:1px solid #eee;display:flex;align-items:center;justify-content:space-between;font-size:13px}
+.menu{position:absolute;width:320px;background:var(--menu);border:1px solid var(--line);border-radius:12px;padding:6px;box-shadow:0 8px 28px #0005}.menu .row{height:32px;padding:0 10px;gap:10px;border-radius:8px;white-space:nowrap}.menu .on{background:var(--hov)}
+</style>
+<body><script>
+const q=new URLSearchParams(location.search),v=q.get('v')||'tabs';if(q.get('t')==='light')document.body.className='light'
+const I={x:'M4 4l8 8M12 4l-8 8',plus:'M8 3v10M3 8h10',find:'M7 12A5 5 0 107 2a5 5 0 000 10zM11 11l3 3',grow:'M9 3h4v4M7 13H3V9M13 3L9 7M3 13l4-4',dn:'M4 6l4 4 4-4',rt:'M6 4l4 4-4 4',pen:'M3 13l1-3 7-7 2 2-7 7z',term:'M3 4l4 4-4 4M9 12h4',eye:'M2 8s2-4 6-4 6 4 6 4-2 4-6 4-6-4-6-4zM8 9a1 1 0 100-2 1 1 0 000 2z',talk:'M3 3h10v8H7l-3 2v-2H3z',tree:'M2 4h4l2 2h6v7H2z',note:'M4 2h8v12H4zM6 6h4M6 9h4',ok:'M3 8l4 4 6-8',panel:'M2 3h12v10H2zM10 3v10',split:'M2 3h12v10H2zM2 8h12',gauge:'M3 12a6 6 0 1110 0M8 9l3-3',file:'M4 2h5l3 3v9H4z'}
+const ic=n=>`<svg viewBox="0 0 16 16"><path d="${I[n]}"/></svg>`
+const tab=(n,on,x)=>`<span class="row tab ${on?'on':''}">${n}${x==='dot'?'<span class="dot"></span>':x==='run'?'<span class="dot run"></span>':x?ic('x'):''}</span>`
+const bar=(tabs,tools)=>`<div class="row bar">${tabs}<span class="mut row" id="plus">${ic('plus')}</span><span class="g"></span><span class="row mut" style="gap:16px">${tools}</span></div>`
+const src=[['c','/// The rows on screen, and a few either side.'],['','<span class="k">pub fn</span> <span class="f">window</span>(&self, top: f32, tall: f32) -> Range&lt;usize> {'],['n','    <span class="k">let</span> from = (top / ROW).floor() <span class="k">as</span> usize;'],['n','    <span class="k">let</span> n = (tall / ROW).ceil() <span class="k">as</span> usize;'],['n','    <span class="k">let</span> to = (from + n + OVER).min(self.len());'],['n','    from.saturating_sub(OVER)..to'],['','}'],['',''],['','<span class="k">pub fn</span> <span class="f">view</span>(&self, l: &Look) -> El {'],['n','    <span class="k">let</span> on = self.window(self.top, l.height);'],['n','    <span class="k">let</span> gap = on.start <span class="k">as</span> f32 * ROW;'],['','    col()'],['n','        .child(space(gap))'],['n','        .children(self.rows[on].iter().map(row))'],['','        .scroll(<span class="s">"list"</span>)'],['','}'],['',''],['','<span class="k">impl</span> List {'],['','    <span class="k">pub fn</span> <span class="f">len</span>(&self) -> usize {'],['','        self.rows.len()'],['','    }'],['','}'],['',''],['','#[cfg(test)]'],['','<span class="k">mod</span> tests {'],['','    <span class="k">use super</span>::*;'],['',''],['','    #[test]'],['','    <span class="k">fn</span> <span class="f">the_end_is_whole</span>() {'],['','        <span class="k">let</span> l = List::of(5_000);'],['','        <span class="k">let</span> on = l.window(1e6, 900.0);'],['','        assert_eq!(on.end, 5_000);'],['','    }'],['','}']]
+const code=()=>`<div class="code">${src.map(([c,t],i)=>`<div class="${c==='n'?'new':''}"><i>${i+38}</i><span class="${c==='c'?'c':''}">${t||' '}</span></div>`).join('')}</div>`
+const sub=(p,r)=>`<div class="row sub sm mut"><span>${p}</span><span class="g"></span>${r}</div>`
+const file=()=>sub('src/view/list.rs','<span>Ask about it</span><span>Saved</span>')+code()
+const term=`<div class="term"><span class="mut">~/atlas</span> cargo test -p view window
+   Compiling view v0.4.0
+    Finished test in 3.41s
+
+running 3 tests
+test the_end_is_whole ... <span style="color:var(--fin)">ok</span>
+test a_short_list_draws_all ... <span style="color:var(--fin)">ok</span>
+test the_top_has_no_gap ... <span style="color:var(--fin)">ok</span>
+
+<span class="mut">~/atlas</span> ▍</div>`
+const T=[[0,'src','d'],[1,'view','d'],[2,'list.rs','f','+38 −12','run',1],[2,'row.rs','f','+4 −9'],[2,'space.rs','f'],[1,'store','r'],[1,'main.rs','f'],[0,'tests','d'],[1,'scroll.rs','f','new'],[0,'web','r'],[0,'Cargo.toml','f'],[0,'README.md','f']]
+const tree=`<div class="row find mut">${ic('find')}<span>Name, or words in it</span></div><div class="tree">${T.map(([d,n,k,c,r,on])=>`<div class="row ${on?'on':''}" style="padding-left:${10+d*16}px"><span class="mut row">${ic(k==='d'?'dn':k==='r'?'rt':'file')}</span><span>${n}</span>${r?'<span class="dot run"></span>':''}<span class="g"></span><span class="sm mut">${c||''}</span></div>`).join('')}</div>`
+const page=`<div class="page"><b style="font-size:16px">Orders</b>${['Ada Moreau|€ 128.00','Ben Okafor|€ 42.50','Chloe Martin|€ 310.00','Dev Patel|€ 19.90','Eva Lindt|€ 86.00','Farid Haddad|€ 57.20','Greta Holm|€ 204.00','Hugo Blanc|€ 12.00','Ines Costa|€ 75.40'].map(x=>`<p><span>${x.split('|')[0]}</span><span>${x.split('|')[1]}</span></p>`).join('')}</div>`
+const nav=`<div class="col nav">${[['pen','New task'],['find','Search'],['talk','Crew'],['tree','My Stuff']].map(([i,n])=>`<div class="row"><span class="mut row">${ic(i)}</span>${n}</div>`).join('')}<div class="row mut sm" style="margin-top:12px">atlas</div><div class="row on"><span class="dot run" style="margin:0 5px 0 4px"></span>Draw only the rows on scr…</div><div class="row"><span class="row" style="color:var(--fin)">${ic('ok')}</span>Round the totals once</div></div>`
+const chat=w=>`<div class="col chat" style="${w?`flex:none;width:${w}px`:''}"><div class="row bar"><b style="overflow:hidden;text-overflow:ellipsis">Draw only the rows on screen</b><span class="g"></span><span class="row mut">${ic('panel')}</span></div><div class="col talk"><div class="me">The list is slow with 5,000 rows</div><div class="mut sm">Worked for 2m, 14 steps</div><div>It drew every row on each scroll. <span class="ref">list.rs:39</span> now works out which rows are on screen, and <span class="ref">row.rs</span> draws only those.</div><div>I'm adding a test for the end of the list in <span class="ref">tests/scroll.rs</span>.</div><div class="row mut sm" style="gap:8px"><span class="dot run"></span>Editing list.rs</div></div><div class="box mut" style="font-size:15px">Follow up</div></div>`
+const x=ic('x'),grow=ic('grow'),W=600
+let h
+if(v==='tabs')h=nav+chat()+`<div class="col" style="width:${W}px">${bar(tab('Review')+tab('Preview')+tab('Shell')+tab('list.rs',1,1)+tab('row.rs',0,'dot')+tab('Files'),grow+x)}${file()}</div>`
+if(v==='split')h=nav+chat()+`<div class="col" style="width:${W}px"><div class="col" style="height:560px">${bar(tab('Review')+tab('list.rs',1,1)+tab('row.rs',0,'dot')+tab('Files'),ic('split')+grow+x)}${file()}</div><div class="h"></div><div class="col g">${bar(tab('Shell',1)+tab('Preview'),x)}${term}</div></div>`
+if(v==='bench')h=chat(360)+`<div class="col" style="width:232px"><div class="row bar" style="padding-left:20px"><b>Files</b><span class="g"></span><span class="mut row">${x}</span></div>${tree}</div><div class="v"></div><div class="col g">${bar(tab('Review')+tab('list.rs',1,1)+tab('row.rs',0,'dot'),ic('split'))}${file()}</div><div class="v"></div><div class="col" style="width:372px"><div class="col" style="height:470px">${bar(tab('Preview',1),ic('split')+x)}${page}</div><div class="h"></div><div class="col g">${bar(tab('Shell',1)+tab('Side'),x)}${term}</div></div>`
+document.body.innerHTML=h
+if(q.get('add')){const r=document.getElementById('plus').getBoundingClientRect(),m=document.createElement('div');m.className='menu';m.style.cssText=`top:${r.bottom+10}px;left:${Math.min(r.left-20,1100)}px`
+m.innerHTML=`<div class="row mut" style="margin-bottom:4px;background:var(--up)">${ic('find')}A file, or something to open</div>`+[['file','list.rs','changed',1],['file','row.rs','changed'],['file','scroll.rs','new'],['tree','Files',''],['term','Shell',''],['eye','Preview',''],['talk','Side discussion',''],['note','Notes',''],['gauge','Resources','']].map(([i,n,s,on])=>`<div class="row ${on?'on':''}"><span class="mut row">${ic(i)}</span>${n}<span class="g"></span><span class="sm mut">${s}</span></div>`).join('');document.body.append(m)}
+</script>

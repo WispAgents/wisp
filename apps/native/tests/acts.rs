@@ -192,7 +192,7 @@ fn its_tab_runs_while_its_in_sight_and_goes_when_its_off() {
     let mut rt = open(vec![tab], Page::Task("t".to_owned()));
     assert!(rt.state.ran.is_empty(), "nothing runs before it's in sight");
     rt.update(|s, _| {
-        s.panel.app = "user.a.tab".to_owned();
+        s.panel.piece = "user.a.tab".to_owned();
         s.show(Some(wisp_native::panel::Tab::Piece));
     });
     rt.frame(1.0 / 60.0);
@@ -204,6 +204,34 @@ fn its_tab_runs_while_its_in_sight_and_goes_when_its_off() {
     });
     assert!(rt.state.ran.is_empty());
     assert_eq!(rt.state.panel.tab, Some(wisp_native::panel::Tab::Review), "off, the panel shows Review");
+}
+
+/// In a half of its own it runs beside Review, whichever half you're in, and its half goes with it.
+#[test]
+fn its_tab_has_a_half_of_its_own() {
+    use wisp_native::halves::{Land, Spot};
+    use wisp_native::panel::Tab;
+    if !APPS {
+        return;
+    }
+    let tab = json!({ "plugin": "user.a", "id": "user.a.tab", "place": "shell.beside", "title": "Facts", "module": "1" });
+    let mut rt = open(vec![tab], Page::Task("t".to_owned()));
+    rt.update(|s, _| {
+        s.show(Some(Tab::Review));
+        s.land_tab(&Spot { tab: Tab::Piece, nth: 0, app: "user.a.tab".to_owned() }, &Land::Edge { second: true, across: false });
+    });
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.in_sight(Tab::Piece) && rt.state.in_sight(Tab::Review));
+    assert_eq!(rt.state.ran.len(), 1);
+    rt.update(|s, _| s.face(false));
+    assert_eq!(rt.state.panel.tab, Some(Tab::Review));
+    assert_eq!(rt.state.ran.len(), 1, "it runs on while you're in the other half");
+    rt.update(|s, _| {
+        s.change.drawn.clear();
+        s.run_acts();
+        s.read_panel();
+    });
+    assert!(rt.state.ran.is_empty() && rt.state.split().is_none(), "off, the panel is one again");
 }
 
 /// A letter is also how a message begins: the action waits for a slow writer's second one, since it can't be taken back.

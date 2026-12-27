@@ -12,7 +12,7 @@ pub const RUN: &str = "shell.run";
 pub const HEARS: [&str; 4] = ["task.started", "task.asks", "task.done", "task.failed"];
 /// The permission hearing of tasks takes.
 pub const HEARS_NEED: &str = "runtime:list";
-/// Where it may put a few words of its own: on a task's row, under a task's last answer, under the prompt box (ADR-0285).
+/// Where it may put a few words of its own: on a task's row, under a task's last answer, under the prompt box (ADR-0286).
 pub const SHOWS: [&str; 3] = ["mark", "under", "foot"];
 /// The steps of an agent it may draw, by what they do.
 pub const STEPS: [&str; 6] = ["read", "edit", "run", "search", "web", "tool"];

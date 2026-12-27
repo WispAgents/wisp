@@ -1,4 +1,4 @@
-# ADR-0285: a plugin has a tab beside a task, words on its row, under its answer and under the prompt box, and draws code blocks
+# ADR-0286: a plugin has a tab beside a task, words on its row, under its answer and under the prompt box, and draws code blocks
 
 - Status: accepted (owner, 2026-12-27, of the mock in `design/mockups/plugin-places`: "all of it and more, i should be able
   to do whatever i want to wisp with plugins")

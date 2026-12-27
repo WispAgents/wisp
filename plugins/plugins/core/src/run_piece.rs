@@ -72,7 +72,7 @@ pub(crate) fn code(path: &str, text: &str, e: &Entry, m: &Manifest, r: &mut Repo
     if !e.hears.is_empty() && !may_hear(m) {
         r.problems.push(format!("{} hears of the user's tasks, which needs \"{HEARS_NEED}\": add it to permissions", e.id));
     }
-    if !(e.draws.is_empty() && e.steps.is_empty()) && !may_draw(m) {
+    if (!e.draws.is_empty() || !e.steps.is_empty()) && !may_draw(m) {
         r.problems.push(format!("{} draws what agents wrote or did, which needs \"{DRAWS_NEED}\": add it to permissions", e.id));
     }
     for (k, has) in [("mark", &e.shows), ("under", &e.shows), ("foot", &e.shows)] {

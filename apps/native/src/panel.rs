@@ -30,6 +30,10 @@ pub enum Tab {
     App,
     /// a plugin's, which `app` names
     Piece,
+    /// a file of the task's folder
+    File,
+    /// that folder, to walk through
+    Files,
 }
 
 /// Rows the first read brings: past them a file comes without its rows, read when it's opened.
@@ -127,10 +131,14 @@ pub struct Panel {
     pub list: Option<f32>,
     /// the pinned app its tab shows
     pub app: String,
+    /// the plugin whose tab it shows
+    pub piece: String,
     /// its width once dragged
     pub w: Option<f32>,
     /// it takes the page
     pub wide: bool,
+    /// it has the room for halves side by side, whichever task is there: going to another one moves nothing
+    pub both: bool,
     pub look: Columns,
     pub files: Option<Vec<File>>,
     /// why there are none: the folder is gone, or the wisp said no
@@ -158,8 +166,18 @@ pub struct Panel {
     seen_prs: Value,
     noted: Value,
     busy: bool,
-    /// a file being read or changed, over the changes
+    seen_page: Value,
+    /// the file you're in
     pub file: Option<crate::files::Opened>,
+    /// the others that are open
+    pub by: Vec<crate::files::Opened>,
+    seen_open: Value,
+    pub tree: crate::tree::Tree,
+    /// the finder came from the +
+    pub adding: bool,
+    /// the tab in hand, and where it would go
+    pub held: Option<crate::halves::Spot>,
+    pub over: Option<crate::halves::Land>,
     /// the pull request whose files are on the page, when they aren't the folder's
     pub of: String,
     /// the file an answer pointed at: it opens, first in the list, once the files are read
@@ -261,16 +279,28 @@ fn line_of(r: &Row) -> Option<(bool, i64)> {
 }
 
 impl Panel {
+    /// Which app, or which plugin, a tab of this kind shows.
+    #[must_use]
+    pub fn whose(&self, tab: Tab) -> String {
+        match tab {
+            Tab::App => self.app.clone(),
+            Tab::Piece => self.piece.clone(),
+            _ => String::new(),
+        }
+    }
+
     /// The same tab at the same width, with nothing read yet.
     #[must_use]
     pub fn next(&self) -> Self {
         Self {
             app: self.app.clone(),
+            piece: self.piece.clone(),
             tab: self.tab,
             activity: self.activity,
             list: self.list,
             w: self.w,
             wide: self.wide,
+            both: self.both,
             look: self.look,
             ..Self::default()
         }
@@ -483,7 +513,20 @@ impl App {
         if matches!(self.panel.tab, Some(Tab::Review | Tab::Shell | Tab::Notes)) {
             self.slide.tab = self.panel.tab;
         }
+        match tab {
+            Some(tab) => {
+                let app = self.panel.whose(tab);
+                self.turn_halves(&crate::halves::Spot { tab, nth, app });
+                self.ask_for(tab);
+            }
+            None => self.note_layout(),
+        }
+        let moved = (self.panel.tab, self.panel.nth) != (tab, nth);
         (self.panel.tab, self.panel.nth) = (tab, nth);
+        if moved {
+            self.keep();
+        }
+        self.settle_panel();
         if tab == Some(Tab::Preview) && nth == 0 {
             let id = self.draft_key().to_owned();
             self.page_answered(&id);
@@ -495,26 +538,52 @@ impl App {
         }
         // what you type next is for the terminal you opened
         if tab == Some(Tab::Shell) {
-            self.focus = Some("screen");
+            self.focus = Some(self.screen_key());
         }
         if tab.is_none() {
             self.panel.wide = false;
         }
         self.panel.seen = Value::Null;
+        self.panel.seen_page = Value::Null;
         self.panel.seen_prs = Value::Null;
         self.read_panel();
     }
 
     /// The button in the header, and `]`: open where there's something to see, or put it away.
     pub fn toggle_panel(&mut self) {
-        self.show(if self.panel.tab.is_some() { None } else { Some(Tab::Review) });
+        match self.last_spot().filter(|_| self.panel.tab.is_none()) {
+            Some(at) => {
+                self.show_nth(at.tab, at.nth);
+                self.take_layout();
+            }
+            None => self.show(if self.panel.tab.is_some() { None } else { Some(Tab::Review) }),
+        }
     }
 
     /// Asks again when what it shows has moved since; called after every batch of news.
     pub fn read_panel(&mut self) {
         self.shell_here();
+        if self.split().is_some() {
+            self.tidy_panel();
+        }
         self.beside_piece();
-        let Some(tab) = self.panel.tab else { return };
+        for x in self.shown_spots().collect::<Vec<_>>() {
+            self.read_tab(x.tab);
+        }
+    }
+
+    /// What the task changed in its folder.
+    pub(crate) fn read_changes(&mut self) {
+        let id = self.draft_key().to_owned();
+        let Some(t) = self.task(&id) else { return };
+        let get = |k: &str| t.get(k).cloned().unwrap_or(Value::Null);
+        let files = json!(["c", get("changed"), get("state"), get("turnCount"), get("toShip"), self.panel.pr]);
+        if self.panel.seen != files && !self.panel.busy {
+            self.read_files(&id, files);
+        }
+    }
+
+    fn read_tab(&mut self, tab: Tab) {
         let id = self.draft_key().to_owned();
         let Some(t) = self.task(&id) else { return };
         let get = |k: &str| t.get(k).cloned().unwrap_or(Value::Null);
@@ -522,15 +591,28 @@ impl App {
             // its page and its app are asked about each time the row says something new, never waited for
             Tab::Preview => {
                 let now = json!(["v", crate::preview::row_of(t)]);
-                if self.panel.seen != now {
-                    self.panel.seen = now;
+                if self.panel.seen_page != now {
+                    self.panel.seen_page = now;
                     self.read_preview(&id);
                 }
             }
             Tab::Shell | Tab::Side | Tab::Notes | Tab::Uses | Tab::Watch | Tab::App | Tab::Piece => {}
+            Tab::File => {
+                let now = json!([id, get("changed"), get("state"), get("turnCount")]);
+                if self.panel.seen_open != now {
+                    let first = self.panel.seen_open.is_null();
+                    self.panel.seen_open = now;
+                    if !first {
+                        self.files_moved();
+                    }
+                }
+            }
+            Tab::Files => {
+                let now = json!([id, get("changed"), get("state"), get("turnCount")]);
+                self.read_tree(&id, &now);
+                self.read_changes();
+            }
             Tab::Review => {
-                let ship = t.get("toShip").cloned().unwrap_or(Value::Null);
-                let files = json!(["c", get("changed"), get("state"), get("turnCount"), ship, self.panel.pr]);
                 let prs = json!(["p", get("pr"), get("prs")]);
                 let noted = json!([get("review"), get("risk")]);
                 let any = ship_items(t).iter().any(|i| i.number > 0);
@@ -540,9 +622,7 @@ impl App {
                         self.on(&id).cmd("ship.details", json!({ "session": id }), For::Prs(id.clone()));
                     }
                 }
-                if self.panel.seen != files && !self.panel.busy {
-                    self.read_files(&id, files);
-                }
+                self.read_changes();
                 if self.panel.noted != noted {
                     self.panel.noted = noted;
                     self.relay();
@@ -612,6 +692,7 @@ impl App {
 
     /// What was said on its lines, worked out again, and the page's rows with it.
     pub fn relay(&mut self) {
+        self.lay_tree();
         let by = self.reviewer();
         let f = self.facts(&by);
         let own = self.panel.of.is_empty();
@@ -930,7 +1011,6 @@ impl App {
         if self.panel.tab != Some(Tab::Review) {
             self.show(Some(Tab::Review));
         }
-        self.panel.file = None;
         self.panel.open.insert(c.on.clone());
         self.write_on(&c.on, line, &c.quote, tx);
     }
