@@ -277,6 +277,8 @@ pub struct Setup {
     pub agent: Option<String>,
     pub cwd: Option<String>,
     pub start: rt::StartArgs,
+    /// what its own task's agent has once the call is over: the crew member's picks, else New task's
+    pub after: rt::PutToWorkArgs,
     /// the user who called: what starts a task of theirs speaks for them. The request that started the call is long over
     /// by then (and what ran under it cancelled), so each thing done for them is a call of its own ([`by`])
     pub user: Caller,
@@ -1292,12 +1294,11 @@ impl Line {
         // words on their way to it land first, or they'd start it again after it's let go
         let _ = tokio::time::timeout(Duration::from_secs(5), self.going.lock()).await;
         let (ctx, id) = (&self.ctx, SessionId(self.set.id.clone()));
-        // first, so the task shows the call as you hang up. `task`: what it was about, or began
+        // `task`: what it was about, or began
         let value = serde_json::json!({ "seconds": lasted.as_secs(), "task": self.set.main.as_ref().map(|m| &m.0) });
-        // set-ext: whole this is the slot's only write
-        let kept = rt::SetExtArgs { id: id.clone(), plugin: wisp_call_api::PLUGIN_ID.to_owned(), value, expect: None };
-        if let Err(e) = ctx.run::<rt::SetExt>(&ctx.root_call(), kept).await {
-            tracing::warn!(call = %id.0, "call: its length wasn't kept: {}", e.message);
+        // first, so the conversation it's in shows it as you hang up. A task of its own says it once it can be written to
+        if self.of.is_some() {
+            keep(ctx, id.clone(), value.clone()).await;
         }
         if let Some(task) = self.of.clone().filter(|_| !self.files.is_empty() || self.log.iter().any(|x| x.starts_with("User: "))) {
             carry(ctx, SessionId(task), &self.log.join("\n")).await;
@@ -1311,6 +1312,9 @@ impl Line {
             match ctx.run::<rt::SetState>(&ctx.root_call(), over).await {
                 Ok(_) => {
                     // a task of its own is finished like any: in the list until the user settles it. One nobody picked up isn't
+                    if self.of.is_none() {
+                        works(ctx, rt::PutToWorkArgs { id: id.clone(), ..self.set.after.clone() }, value).await;
+                    }
                     if self.on && self.of.is_none() {
                         let kept = rt::SetStateArgs { id, state: SessionState::Review };
                         if let Err(e) = ctx.run::<rt::SetState>(&ctx.root_call(), kept).await {
@@ -1327,27 +1331,64 @@ impl Line {
     }
 }
 
+/// A call's own task is one like any other once it's over (ADR-0267): `value` says it was a call, and that it can be
+/// written to.
+async fn works(ctx: &Ctx, a: rt::PutToWorkArgs, value: Value) {
+    let id = a.id.clone();
+    match ctx.run::<rt::PutToWork>(&ctx.root_call(), a).await {
+        Ok(_) => keep(ctx, id, value).await,
+        Err(e) => tracing::warn!(call = %id.0, "call: its agent still only talks: {}", e.message),
+    }
+}
+
+/// The calls that wisp stopped in the middle of, or that ended before their tasks could be written to.
+pub async fn left_over(ctx: Ctx, calls: Arc<Calls>) {
+    let all = ctx.run::<rt::List>(&ctx.root_call(), rt::ListArgs { archived: Some(false), limit: None }).await.unwrap_or_default();
+    for s in all {
+        let Some(call) = s.fields.get("call").filter(|_| s.parent_id.is_none() && !calls.goes_on(&s.id.0)) else { continue };
+        let mut value = call.clone();
+        if value["seconds"].is_null() {
+            value["seconds"] = ((s.updated_at - s.created_at).max(0) / 1000).into();
+        }
+        works(&ctx, rt::PutToWorkArgs { id: s.id.clone(), ..rt::PutToWorkArgs::default() }, value).await;
+    }
+}
+
 /// Keeps what was said with the task the call was about, until its agent has read it. The end of a long one: what was
 /// settled is there.
 async fn carry(ctx: &Ctx, id: SessionId, said: &str) {
-    let had = ctx.run::<rt::Get>(&ctx.root_call(), rt::IdArgs { id: id.clone() }).await;
-    let had = had.ok().and_then(|s| Some(s.ext.get(wisp_call_api::PLUGIN_ID)?["said"].as_str()?.to_owned() + "\n")).unwrap_or_default();
-    let all = had + said;
+    let had = slot(ctx, &id).await;
+    let all = had["said"].as_str().map(|s| format!("{s}\n")).unwrap_or_default() + said;
     let skip = all.chars().count().saturating_sub(SAID);
-    let said: String = all.chars().skip(skip).collect();
-    keep(ctx, id, serde_json::json!({ "said": said })).await;
+    keep(ctx, id, with_said(had, Some(all.chars().skip(skip).collect()))).await;
 }
 
 /// The task's agent has read it.
 pub async fn forget(ctx: Ctx, id: SessionId) {
-    keep(&ctx, id, Value::Null).await;
+    let had = slot(&ctx, &id).await;
+    keep(&ctx, id, with_said(had, None)).await;
+}
+
+async fn slot(ctx: &Ctx, id: &SessionId) -> Value {
+    let s = ctx.run::<rt::Get>(&ctx.root_call(), rt::IdArgs { id: id.clone() }).await;
+    s.ok().and_then(|mut s| s.ext.remove(wisp_call_api::PLUGIN_ID)).unwrap_or_default()
+}
+
+/// A task's slot with what was said on calls about it, or without: one that was a call itself still says so.
+fn with_said(slot: Value, said: Option<String>) -> Value {
+    let mut m = if let Value::Object(m) = slot { m } else { serde_json::Map::new() };
+    match said {
+        Some(s) => m.insert("said".into(), s.into()),
+        None => m.remove("said"),
+    };
+    if m.is_empty() { Value::Null } else { Value::Object(m) }
 }
 
 async fn keep(ctx: &Ctx, id: SessionId, value: Value) {
-    // set-ext: whole this is the slot's only content on a task that isn't a call
+    // set-ext: whole only wisp.call's own steps write it, one after another
     let args = rt::SetExtArgs { id, plugin: wisp_call_api::PLUGIN_ID.to_owned(), value, expect: None };
     if let Err(e) = ctx.run::<rt::SetExt>(&ctx.root_call(), args).await {
-        tracing::warn!("call: what was said wasn't kept with its task: {}", e.message);
+        tracing::warn!("call: what it leaves with its task wasn't kept: {}", e.message);
     }
 }
 
@@ -1456,6 +1497,16 @@ mod tests {
         assert_eq!(got.iter().map(|x| (x.id.as_str(), x.path.is_none())).collect::<Vec<_>>(), [("2", true), ("1", true)]);
         assert!(picked(&on, &["log.txt".into()]).is_err_and(|e| e.contains("shot.png; shot 2.png")));
         assert!(picked(&[], &[]).is_ok_and(|l| l.is_empty()));
+    }
+
+    /// A task that was a call may be called about: what's said then comes and goes, and it's still one that was a call.
+    #[test]
+    fn a_task_that_was_a_call_stays_one() {
+        let was = serde_json::json!({ "seconds": 9, "task": null });
+        let told = with_said(was.clone(), Some("User: hi".into()));
+        assert_eq!((&told["said"], &told["seconds"]), (&"User: hi".into(), &9.into()));
+        assert_eq!(with_said(told, None), was);
+        assert_eq!(with_said(with_said(Value::Null, Some("x".into())), None), Value::Null);
     }
 
     #[test]

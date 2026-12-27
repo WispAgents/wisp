@@ -329,20 +329,19 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         });
     // a browser and an iPad have no path to give
     #[cfg(any(target_arch = "wasm32", target_os = "ios"))]
-    let root_drops = |r: El| {
-        r.on_drop_file_handles(|s: &mut App, l: &[rune::FileHandle], _: &mut rune::Tx| {
+    {
+        root = root.on_drop_file_handles(|s: &mut App, l: &[rune::FileHandle], _: &mut rune::Tx| {
             s.dropping = 0;
             s.attach_picked(l.to_vec());
-        })
-    };
+        });
+    }
     #[cfg(not(any(target_arch = "wasm32", target_os = "ios")))]
-    let root_drops = |r: El| {
-        r.on_drop_files(|s: &mut App, paths: &[std::path::PathBuf], _: &mut rune::Tx| {
+    {
+        root = root.on_drop_files(|s: &mut App, paths: &[std::path::PathBuf], _: &mut rune::Tx| {
             s.dropping = 0;
             s.attach_paths(paths);
-        })
-    };
-    root = root_drops(root);
+        });
+    }
     let mut base = el().ml(start).w(width).h_full();
     if look.side > 0.0 {
         base = base.child(side::view(app, &look));

@@ -33,6 +33,8 @@ const DONE: &str = "rewound";
 const CUT: &str = "resumeFrom";
 /// The next run is told every turn that stays.
 const TELL: &str = "tellAll";
+/// ... and they were a call's ([`talked`]).
+const CALLED: &str = "call";
 /// The task's own slot a rewind changes, as it was: put back by an undo.
 const PUT_BACK: [&str; 4] = ["children", CUT, TELL, "next"];
 
@@ -56,7 +58,22 @@ fn compacted(t: &Turn) -> bool {
 
 /// The task's next run is told every turn that stays (`handoff.rs`).
 pub(crate) fn tells_all(s: &Session) -> bool {
-    s.resume_id.is_none() && slot(s).is_some_and(|m| m.get(TELL) == Some(&Value::Bool(true)))
+    s.resume_id.is_none() && slot(s).is_some_and(|m| m.contains_key(TELL))
+}
+
+/// What it's told was a call.
+pub(crate) fn tells_call(s: &Session) -> bool {
+    tells_all(s) && slot(s).is_some_and(|m| m.get(TELL) == Some(&json!(CALLED)))
+}
+
+/// Its agent only talked: the next run works, in a conversation of its own that is told what was said. A harness that hears
+/// wisp's rules only as its conversation starts would never hear them in the old one.
+pub(crate) fn talked(s: &mut Session) {
+    s.resume_id = None;
+    with_slot(&mut s.ext, |m| {
+        m.remove("talk");
+        m.insert(TELL.into(), json!(CALLED));
+    });
 }
 
 /// The conversation the next run of `s` works on a cut copy of, and where it's cut.
