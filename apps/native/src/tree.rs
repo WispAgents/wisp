@@ -1,4 +1,4 @@
-//! The task's folder as a list to walk through: the Files tab (ADR-0283). A folder opens under itself, and what the task
+//! The task's folder as a list to walk through: the Files tab (ADR-0284). A folder opens under itself, and what the task
 //! changed says so.
 
 use std::collections::{BTreeMap, BTreeSet};

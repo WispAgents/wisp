@@ -2,7 +2,8 @@
 //! TUI: every row comes from the sync stream, every change is a command.
 
 pub mod accounts;
-pub mod activity;
+mod activity;
+pub mod acts;
 pub mod adding;
 pub mod afloat;
 pub mod anywhere;
@@ -549,6 +550,9 @@ fn spec() -> AppSpec<App> {
         poll: Some(|s, _, tx| {
             if let Some(url) = s.visit.take() {
                 let _ = tx.open_url(&url);
+            }
+            if let Some(words) = s.copies.take() {
+                tx.copy(words);
             }
             // a list over the prompt box went: you go on writing
             if s.pop.is_some() {

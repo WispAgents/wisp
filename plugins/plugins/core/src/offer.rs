@@ -125,6 +125,9 @@ pub fn does(m: &Manifest, commands: &[CommandInfo]) -> Vec<Does> {
             _ => {}
         }
     }
+    for (kind, w) in crate::check::entries(&m.contributes).iter().flat_map(crate::run_piece::words) {
+        add(kind, w);
+    }
     for b in list("blocks") {
         if let Some(t) = b.get("type").and_then(Value::as_str) {
             add("block", format!("A \u{201c}{t}\u{201d} block agents can show in their answers"));

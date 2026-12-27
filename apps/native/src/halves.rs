@@ -1,4 +1,4 @@
-//! The panel in two (ADR-0283): a tab let go at the panel's edge gets a half of its own, with its own tabs. The half
+//! The panel in two (ADR-0284): a tab let go at the panel's edge gets a half of its own, with its own tabs. The half
 //! you're in is `panel.tab`; what the other one shows stands here, with which tabs are where. Kept for each task.
 
 use serde_json::{Value, json};

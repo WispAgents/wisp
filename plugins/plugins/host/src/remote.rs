@@ -15,7 +15,7 @@ use wisp_kernel::{Ctx, Result};
 /// The largest module the app runs.
 pub const MAX_MODULE: u64 = 256 * 1024;
 /// Where an untrusted UI may show (ADR-0048 §5): `attachTo.id` of its `contributes.ui` entry.
-pub const PLACES: [&str; 6] = ["shell.settings", "shell.side", "shell.block", "shell.toolbar", "shell.home", "shell.box"];
+pub const PLACES: [&str; 7] = ["shell.settings", "shell.side", "shell.block", "shell.toolbar", "shell.home", "shell.box", "shell.run"];
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RemoteUi {
@@ -44,6 +44,12 @@ pub struct RemoteUi {
     /// it may read what you've typed, when you press it (`box:read`)
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub reads: bool,
+    /// code that runs by itself (ADR-0283): what people can start in it, `{id, title, key, task, words}`
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub actions: Vec<serde_json::Value>,
+    /// what of your tasks it's told, when it may read them
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hears: Vec<String>,
 }
 
 /// A module's path inside its plugin's folder (`./ui.js#default` → `ui.js`); and the `contributes.ui` entries an
@@ -140,7 +146,8 @@ pub(crate) fn ui(m: &wisp_kernel::Manifest, modules: &[(String, String)]) -> Vec
         let reads = e.place == "shell.box" && wisp_plugins_core::box_button::reads(m);
         let (icon, silent) = (e.icon, e.silent);
         let (plugin, id, place, bottom) = (m.id.clone(), e.id, e.place, e.bottom);
-        out.push(RemoteUi { plugin, id, place, title, module, html, bottom, height, icon, silent, reads });
+        let hears = if wisp_plugins_core::run_piece::may_hear(m) { e.hears } else { Vec::new() };
+        out.push(RemoteUi { plugin, id, place, title, module, html, bottom, height, icon, silent, reads, actions: e.actions, hears });
     }
     out
 }

@@ -1,6 +1,6 @@
 //! The panel's further tabs (ADR-0241): a task's second shell or preview, and those after it. The first of each is
 //! always there; these come from the + and go with their ×. The wisp knows them as `<task>~2`, `<task>~3`… A file you
-//! open is one too, and so are Files, Notes and Resources once you ask for them (ADR-0283).
+//! open is one too, and so are Files, Notes and Resources once you ask for them (ADR-0284).
 
 use serde_json::{Value, json};
 

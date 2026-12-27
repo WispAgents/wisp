@@ -147,7 +147,7 @@ fn fits(wide: &[f32], on: usize, room: f32, more: f32) -> Vec<usize> {
         .collect()
 }
 
-/// A tab, picked up to put it elsewhere (ADR-0283).
+/// A tab, picked up to put it elsewhere (ADR-0284).
 fn place(p: &Place, on: bool, second: bool, marked: bool, l: &Look) -> El {
     let (spot, key) = (p.spot.clone(), p.key.clone());
     let dot = |c| el().size(6.0, 6.0).radius(3.0).shrink_by(0.0).fill(c);

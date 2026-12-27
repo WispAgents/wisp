@@ -1,4 +1,4 @@
-# ADR-0283: files are tabs, and a tab dragged to an edge splits the panel
+# ADR-0284: files are tabs, and a tab dragged to an edge splits the panel
 
 - Status: accepted (owner, 2026-12-27: the side panel should be "more flexible, better than any competitors, I can open files for
   example"; then, of three mocks: "Tabs but I can drag and drop tabs to split view if needed")
