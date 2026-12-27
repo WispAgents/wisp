@@ -218,10 +218,8 @@ pub fn launch(run: &HarnessRun, bin: &str) -> Launch {
     if run.lean {
         args.extend(LEAN.iter().map(|s| (*s).to_owned()));
     } else if run.talk && run.works {
-        args.extend(WORKS.iter().map(|s| (*s).to_owned()));
-        if run.untrusted {
-            args.extend(UNTRUSTED[..2].iter().map(|s| (*s).to_owned()));
-        }
+        let theirs = UNTRUSTED[..2].iter().filter(|_| run.untrusted);
+        args.extend(WORKS.iter().chain(theirs).map(|s| (*s).to_owned()));
     } else if run.talk {
         args.extend(TALK.iter().map(|s| (*s).to_owned()));
     } else if run.untrusted {
