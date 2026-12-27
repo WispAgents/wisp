@@ -67,6 +67,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **Dictation leaves out the ums and knows your files.** "Um, fix the, uh, bug in sync dot rs" is typed "Fix the bug in sync.rs": the ums
+  go as you speak, and a file of the project you're in is written by its name. It happens on your own computer, with no agent
+  (ADR-0280).
 - **A pause no longer breaks your sentence.** Stop for a moment while dictating or on a call and the words after it are heard together
   with those before: fewer wrong words, and fewer full stops in the middle of a sentence (ADR-0279).
 - **What a call shows has the room.** Once something is on the screen, the words and the moving line shrink to a strip at the top and

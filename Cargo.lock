@@ -6826,6 +6826,7 @@ dependencies = [
  "sha2",
  "tokio",
  "tracing",
+ "wisp-git-api",
  "wisp-kernel",
  "wisp-proc",
  "wisp-voice-api",

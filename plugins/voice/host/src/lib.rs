@@ -11,6 +11,7 @@ mod engine;
 mod install;
 mod service;
 mod speak;
+mod tidy;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
@@ -29,6 +30,9 @@ pub use engine::{Ev, parse_line};
 const IDLE: Duration = Duration::from_secs(180);
 /// The largest audio piece a POST may carry: 2 s (a client sends 100 ms; a slow network may bundle a few).
 const MAX_AUDIO: usize = 64_000;
+
+/// The most of a project's files whose names are known.
+const MOST_FILES: usize = 50_000;
 
 #[derive(Debug)]
 pub struct VoicePlugin;
@@ -213,7 +217,15 @@ pub fn frame(ev: &Ev) -> Vec<u8> {
     }
 }
 
-/// `GET /voice/:id`: a dictation's words, as they come.
+/// The names of the files in `cwd`'s repo, as far as the user may read it. None: the words stay as heard.
+async fn file_names(ctx: &Ctx, call: &wisp_kernel::Call, cwd: &str) -> Option<tidy::Names> {
+    let git = ctx.use_service::<wisp_git_api::GitServiceV1>().ok()?;
+    let repo = git.repo(call, ctx.scope(), cwd).await.ok()?;
+    let files = repo.files(call, MOST_FILES).await.ok()?;
+    Some(tidy::Names::new(files.iter().map(String::as_str)))
+}
+
+/// `GET /voice/:id`: a dictation's words, as they come. `?cwd=`: the project they're about, for its file names.
 fn words_route(slot: &Slot) -> Route {
     let sl = slot.clone();
     Route {
@@ -224,11 +236,20 @@ fn words_route(slot: &Slot) -> Route {
         summary: "Start a dictation: its words as an event stream (loading, ready, partial, final, error) while its audio is POSTed",
         raw: false,
         max_body: None,
-        handler: Arc::new(move |_ctx, _call, req| {
+        handler: Arc::new(move |_ctx, call, req| {
             let sl = sl.clone();
             Box::pin(async move {
                 let st = state(&sl)?;
                 let id = session_id(req.param("id").unwrap_or_default())?;
+                let names = Arc::new(OnceLock::new());
+                if let Some(cwd) = req.query("cwd").filter(|c| !c.is_empty()) {
+                    let (ctx, call, cwd, names) = (st.ctx.clone(), call.clone(), cwd.to_owned(), names.clone());
+                    st.ctx.spawn(async move {
+                        if let Some(n) = file_names(&ctx, &call, &cwd).await {
+                            let _ = names.set(n);
+                        }
+                    });
+                }
                 let (out, resp) = Response::sse();
                 let (tx, mut rx) = mpsc::channel::<Ev>(256);
                 // the engine (and the model, the first time) in a task of its own, so the stream already carries
@@ -245,7 +266,14 @@ fn words_route(slot: &Slot) -> Route {
                 let st3 = st.clone();
                 st.ctx.spawn(async move {
                     // ends once every sender is gone: the dictation's `final`, an error, or the engine stopping
+                    let none = tidy::Names::default();
+                    let typed = |t: &str| tidy::tidy(t, names.get().unwrap_or(&none));
                     while let Some(ev) = rx.recv().await {
+                        let ev = match ev {
+                            Ev::Partial(t) => Ev::Partial(typed(&t)),
+                            Ev::Final(t, ms) => Ev::Final(typed(&t), ms),
+                            ev => ev,
+                        };
                         let last = matches!(ev, Ev::Final(..) | Ev::Error(_));
                         if out.send(frame(&ev)).await.is_err() {
                             // the client went: the dictation is dropped

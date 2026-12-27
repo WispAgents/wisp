@@ -9,7 +9,7 @@
   "server": { "builtin": "wisp_voice" },
   "provides": { "voice.service": { "version": "1.0.0" } },
   "requires": {},
-  "permissions": ["proc:spawn{bin:*}", "proc:exec{bin:tar}", "net:connect{host:github.com}", "net:connect{host:release-assets.githubusercontent.com}", "net:connect{host:objects.githubusercontent.com}", "net:connect{host:127.0.0.1}"],
+  "permissions": ["git:repo", "git:read", "proc:spawn{bin:*}", "proc:exec{bin:tar}", "net:connect{host:github.com}", "net:connect{host:release-assets.githubusercontent.com}", "net:connect{host:objects.githubusercontent.com}", "net:connect{host:127.0.0.1}"],
   "activation": ["onStartup"],
   "contributes": {
     "commands": [

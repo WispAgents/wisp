@@ -196,9 +196,17 @@ impl App {
                     heard: String::new(),
                     stop: stop.clone(),
                 });
-                listen(self.there(), n, stop);
+                listen(self.there(), n, &self.said_about(key), stop);
             }
         }
+    }
+
+    /// The folder of the project that what's said in a box is about: its files are written by their names.
+    fn said_about(&self, key: &str) -> String {
+        if let Some(t) = self.task(key) {
+            return s(t, "cwd").to_owned();
+        }
+        self.projects().list.iter().find(|p| p.id == self.pick.project).map_or_else(String::new, |p| p.path.clone())
     }
 
     /// The one that types in the box on screen.
@@ -319,10 +327,10 @@ impl App {
 }
 
 /// The words as they come, and the sound as it goes: each at its own pace.
-fn listen(link: &Link, n: u64, stop: Arc<AtomicU8>) {
+fn listen(link: &Link, n: u64, cwd: &str, stop: Arc<AtomicU8>) {
     let url = link.address(&format!("/api/voice/native-{n}"));
     let ready = Arc::new(OnceLock::new());
-    words(&url, n, link.clone(), ready.clone(), stop.clone());
+    words(&format!("{url}?cwd={}", crate::pics::encoded(cwd)), n, link.clone(), ready.clone(), stop.clone());
     let (tx, rx) = channel();
     let g = Goes { n, url, link: link.clone(), rx, ready, stop, wait: Vec::new(), shown: Vec::new() };
     // held while it goes on: dropping it lets the microphone go

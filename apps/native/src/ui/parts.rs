@@ -258,7 +258,7 @@ fn dictation(app: &App, l: &Look) -> Vec<El> {
         let now = crate::goes::cleaner(&app.cleans);
         let who = super::settings::shown("set-cleans", super::picker::face_of(&now.agent, l), app.run_named(&now, crate::goes::NOBODY), l)
             .on_press(|s: &mut App, tx: &mut rune::Tx| s.open_for(crate::goes::Goes::Cleans, crate::state::Pop::Agent, tx));
-        v.push(setting("cleaner", "Cleaned up by", "Takes out the ums and fixes names, once you stop", who, l));
+        v.push(setting("cleaner", "Cleaned up by", "Once you stop, takes out what you took back and fixes misheard names", who, l));
     }
     v
 }

@@ -5,7 +5,8 @@
 //!
 //! - `GET /api/voice/:id` (SSE): a dictation starts. Events: `loading` (`{progress}` 0..1 while the model downloads,
 //!   once per computer), `ready`, `partial` (`{text}`: all the words so far), `final` (`{text, ms}`), `error`
-//!   (`{message}`). The stream ends after `final`.
+//!   (`{message}`). The stream ends after `final`. The words come without the ums, and with `?cwd=<folder>` a file of
+//!   that project is written by its name ("sync dot rs" → `sync.rs`; ADR-0280).
 //! - `POST /api/voice/:id/audio`: its audio, raw, 16 kHz mono signed 16-bit little endian, ~100 ms a request.
 //! - `POST /api/voice/:id/stop`: the user stopped; `final` follows. `DELETE /api/voice/:id`: dropped.
 //!
