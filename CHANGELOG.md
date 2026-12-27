@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **trywisp.dev shows team hubs.** The home page ends with what a team's hub does: what starts each job, which agent or workflow does
+  it, and what comes back.
 - **Dictation shows which words may still change, and you can cancel it.** Words the ear hasn't settled on are grey and turn black
   once they stay. While you talk the prompt box's bar is *Cancel*, the wave and *Done*. *Cancel*, or Esc, takes out what you said and
   leaves what you had typed, with *Undo* (⌘Z) to bring it back; until now Esc kept the words. The same in ⌥W's box, on desktop, web
