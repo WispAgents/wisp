@@ -1521,6 +1521,17 @@ mod tests {
         }
     }
 
+    /// wisp.call with its own manifest: what it may not run is refused here too.
+    struct Itself;
+    impl wisp_kernel::Plugin for Itself {
+        fn manifest(&self) -> wisp_kernel::Manifest {
+            crate::CallPlugin.manifest()
+        }
+        fn setup(&self, _s: &mut wisp_kernel::Setup) -> Result<()> {
+            Ok(())
+        }
+    }
+
     /// Nobody speaks; it's only there.
     struct Silent(Mutex<Vec<mpsc::Sender<Heard>>>);
     impl VoiceService for Silent {
@@ -1549,8 +1560,8 @@ mod tests {
     async fn a_calls_jobs_are_its_tasks_helpers_and_left_to_it() {
         for about in [None, Some("the-task")] {
             let asked = Asked::default();
-            let k = wisp_testkit::TestApp::new().with(Runtime(asked.clone())).start().await;
-            let ctx = k.ctx("wisp.runtime").unwrap_or_else(|| panic!("no runtime"));
+            let k = wisp_testkit::TestApp::new().with(Runtime(asked.clone())).with(Itself).start().await;
+            let ctx = k.ctx("wisp.call").unwrap_or_else(|| panic!("no call"));
             let calls = Arc::new(Calls::default());
             let rx = calls.open("c", "line");
             let set = Setup {

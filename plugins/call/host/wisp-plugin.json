@@ -22,7 +22,8 @@
     "runtime:rename",
     "runtime:setExt",
     "runtime:setState",
-    "runtime:stop"
+    "runtime:stop",
+    "runtime:waitFor"
   ],
   "activation": ["onStartup"],
   "contributes": {
