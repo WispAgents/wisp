@@ -211,9 +211,15 @@ pub fn signed(secret: &str, body: &[u8], got: &str) -> bool {
     })
 }
 
+/// The header GitLab sends a webhook's secret in as it is, where the others sign the body with it.
+const GITLAB_TOKEN: &str = "X-Gitlab-Token";
+
 /// The secret a call gave: signed, the header's signature checked (so `given` is the secret itself when it holds);
 /// unsigned, `x-wisp-secret`, a bearer token or `?secret=`.
 fn given_of(req: &wisp_kernel::http::Request, header: &str, want: Option<&str>) -> String {
+    if header.eq_ignore_ascii_case(GITLAB_TOKEN) {
+        return req.header(header).unwrap_or_default().to_owned();
+    }
     if !header.is_empty() {
         return match (want, req.header(header)) {
             (Some(w), Some(got)) if signed(w, &req.body, got) => w.to_owned(),
