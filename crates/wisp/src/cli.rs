@@ -74,10 +74,13 @@ pub fn style() -> Style {
     Style { images, ..Style::color(width) }
 }
 
-/// The catalogue this caller sees, from the running wisp (kept in `<home>/cli-catalogue.json` too).
+/// The catalogue this caller sees, from the running wisp (the user's is kept in `<home>/cli-catalogue.json` too; an
+/// agent's isn't).
 pub async fn catalogue(c: &Client, home: &Path) -> Result<Catalogue> {
-    let list = c.cmd("cli.catalogue", json!({})).await?;
-    if let Ok(text) = serde_json::to_vec(&list) {
+    let list = c.cmd("cli.catalogue", if c.is_agent() { json!({ "all": true }) } else { json!({}) }).await?;
+    if !c.is_agent()
+        && let Ok(text) = serde_json::to_vec(&list)
+    {
         let _ = std::fs::write(home.join("cli-catalogue.json"), text);
     }
     let list: Vec<wisp_kernel::CommandInfo> = serde_json::from_value(list).map_err(|e| CliError::said(format!("cli.catalogue: {e}")))?;
