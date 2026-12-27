@@ -38,6 +38,8 @@ pub enum Event {
     /// a helper's message, as the agent should get it
     News(String),
     Mute(bool),
+    /// the user talks on another call: nothing is heard, spoken or told until they're back
+    Hold(bool),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -99,6 +101,7 @@ pub struct Floor {
     cut: Option<String>,
     news: VecDeque<String>,
     muted: bool,
+    on_hold: bool,
 }
 
 impl Floor {
@@ -142,13 +145,13 @@ impl Floor {
     /// Nobody is speaking or about to be answered: what isn't the user's words may be told now.
     #[must_use]
     pub fn free(&self) -> bool {
-        !self.busy && !self.talking && self.quiet.is_none() && self.playing.is_empty() && self.held.is_empty()
+        !self.on_hold && !self.busy && !self.talking && self.quiet.is_none() && self.playing.is_empty() && self.held.is_empty()
     }
 
     pub fn on(&mut self, now: u64, e: Event) -> Vec<Act> {
         let mut out = Vec::new();
         match e {
-            Event::Voice(_) | Event::Words(_) | Event::Judged(_) if self.muted => {}
+            Event::Voice(_) | Event::Words(_) | Event::Judged(_) if self.muted || self.on_hold => {}
             Event::Voice(true) => {
                 (self.talking, self.quiet, self.judged, self.leans) = (true, None, false, false);
                 if !self.playing.is_empty() && !self.paused {
@@ -177,7 +180,7 @@ impl Floor {
             }
             Event::Say { turn, text } => {
                 if turn == self.turn {
-                    if self.talking || self.paused {
+                    if self.talking || self.paused || self.on_hold {
                         self.held.push_back(text);
                     } else {
                         self.playing.push_back(text.clone());
@@ -202,12 +205,22 @@ impl Floor {
             Event::Mute(on) => {
                 self.muted = on;
                 if on {
-                    // what was half said when they muted isn't sent
-                    (self.talking, self.quiet, self.judged) = (false, None, false);
-                    self.words.clear();
-                    out.push(Act::Forget);
+                    self.unsay(&mut out);
                     self.go_on(&mut out);
                 }
+            }
+            Event::Hold(on) if on == self.on_hold => {}
+            Event::Hold(true) => {
+                self.on_hold = true;
+                self.unsay(&mut out);
+                if !self.playing.is_empty() && !self.paused {
+                    self.paused = true;
+                    out.push(Act::Pause);
+                }
+            }
+            Event::Hold(false) => {
+                self.on_hold = false;
+                self.go_on(&mut out);
             }
         }
         self.tell(&mut out);
@@ -282,7 +295,17 @@ impl Floor {
         out.push(Act::Send { turn: self.turn, words, cut: self.cut.take() });
     }
 
+    /// What was half said when they muted or left isn't sent.
+    fn unsay(&mut self, out: &mut Vec<Act>) {
+        (self.talking, self.quiet, self.judged) = (false, None, false);
+        self.words.clear();
+        out.push(Act::Forget);
+    }
+
     fn go_on(&mut self, out: &mut Vec<Act>) {
+        if self.on_hold {
+            return;
+        }
         if std::mem::take(&mut self.paused) {
             out.push(Act::Resume);
         }

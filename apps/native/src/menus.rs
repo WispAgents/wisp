@@ -21,8 +21,6 @@ pub enum Ask {
     Rewind(crate::rewind::Rewind),
     /// a crew member leaving
     Remove(String),
-    /// a call while another goes on
-    Call,
     /// the keys there are: nothing to answer
     Keys,
 }
@@ -503,7 +501,6 @@ impl App {
                 }
             }
             Some(Ask::Rewind(w)) => self.go_back(w),
-            Some(Ask::Call) => self.ring_instead(),
             Some(Ask::Keys) | None => {}
         }
     }

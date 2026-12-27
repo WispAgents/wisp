@@ -15,7 +15,6 @@ use wisp_sync::sse::SseParser;
 use wisp_view::model::s;
 
 use crate::link::{Bytes, For, Link, News, Then};
-use crate::menus;
 use crate::net::{self, Ask, Piece};
 use crate::speaker::{At, Speaker};
 use crate::state::{App, Page};
@@ -34,8 +33,13 @@ const DEAF: u64 = 4_000;
 #[cfg(not(target_arch = "wasm32"))]
 const GONE: u64 = 2_000;
 
+/// The voice falls silent within this once a call is on hold (`speaker::FADE`, and what the device holds).
+const FADED: u64 = 60;
+
 const GOES: u8 = 0;
 const OVER: u8 = 1;
+/// on hold: the line stays, the microphone and the speaker are another call's
+const AWAY: u8 = 2;
 
 /// What a call says to the window.
 #[derive(Debug)]
@@ -49,6 +53,9 @@ pub enum Said {
     Second,
     /// nothing comes from the microphone
     Deaf,
+    /// a browser didn't give the microphone back: it stays on hold
+    #[cfg(target_arch = "wasm32")]
+    NoMic(String),
     /// it's over, and why when that's worth saying
     Bad(String),
 }
@@ -140,6 +147,8 @@ pub struct Call {
     pub coming: Option<f64>,
     pub state: State,
     pub muted: bool,
+    /// you're on another: it hears and says nothing until you're back, and its helpers go on
+    pub held: bool,
     pub lost: bool,
     /// it fills the page
     pub full: bool,
@@ -164,9 +173,51 @@ pub struct Call {
     pub wave: Arc<Wave>,
     speaker: Speaker,
     stop: Arc<AtomicU8>,
+    /// where the microphone goes, for when it's asked for again
+    #[cfg(target_arch = "wasm32")]
+    hears: std::sync::mpsc::Sender<Vec<i16>>,
 }
 
 impl Call {
+    fn is_at(&self, page: &Page) -> bool {
+        match page {
+            Page::Task(id) if !self.key.is_empty() => *id == self.key,
+            page => self.key.is_empty() && *page == self.at,
+        }
+    }
+
+    /// On hold, or taken up again: at once here, then on its wisp.
+    fn wait(&mut self, on: bool) {
+        self.held = on;
+        if on {
+            (self.full, self.jobs, self.yours.1) = (false, false, false);
+        }
+        let (was, now) = if on { (GOES, AWAY) } else { (AWAY, GOES) };
+        // one that's over stays over
+        let _ = self.stop.compare_exchange(was, now, Relaxed, Relaxed);
+        self.speaker.hold(on);
+        self.tell_wait();
+    }
+
+    fn tell_wait(&self) {
+        // not answered yet: told as it does
+        if self.id.is_empty() {
+            return;
+        }
+        let (n, on) = (self.n, self.held);
+        let then = Then::new(move |a: &mut App, r: Result<Value, String>| {
+            let Some(c) = a.call_of(n) else { return };
+            if c.held != on {
+                // two of these may land in either order: the last word is what you did last
+                c.tell_wait();
+            } else if r.is_err() {
+                // a wisp from before calls could be on hold: it hears nothing at least
+                c.link.cmd("call.mute", json!({ "line": c.id, "on": on || c.muted }), For::Then(Then::new(|_: &mut App, _| ())));
+            }
+        });
+        self.link.cmd("call.hold", json!({ "line": self.id, "on": on }), For::Then(then));
+    }
+
     /// The wisp it's on, its line there, and the crew member whose voice it is; else empty.
     #[must_use]
     pub fn keeps_voice(&self) -> (Link, String, String) {
@@ -186,6 +237,7 @@ impl Call {
     pub fn stands(&self) -> String {
         match (&self.coming, self.state) {
             _ if self.lost => "Reconnecting".to_owned(),
+            _ if self.held && self.needs().is_none() => "On hold".to_owned(),
             (Some(p), _) if *p > 0.0 && *p < 1.0 => format!("Getting the voice, {:.0}%", p * 100.0),
             (Some(_), _) => "Calling".to_owned(),
             _ if self.muted => "You're muted".to_owned(),
@@ -243,23 +295,44 @@ impl App {
         *self.conf("call.on") == Value::Bool(true)
     }
 
-    /// The call, when it's what this page is about.
+    /// The one you're on and those on hold.
+    pub fn calls_on(&self) -> impl Iterator<Item = &Call> {
+        self.call.iter().chain(&self.on_hold)
+    }
+
+    /// The same in the order they began: each keeps its place as you go from one to another.
+    #[must_use]
+    pub fn calls_in_turn(&self) -> Vec<&Call> {
+        let mut all: Vec<&Call> = self.calls_on().collect();
+        all.sort_by_key(|c| c.n);
+        all
+    }
+
+    fn call_of(&mut self, n: u64) -> Option<&mut Call> {
+        self.call.iter_mut().chain(&mut self.on_hold).find(|c| c.n == n)
+    }
+
+    /// The call this page is about, on hold or not.
     #[must_use]
     pub fn on_call(&self) -> Option<&Call> {
-        self.call.as_ref().filter(|c| self.its_page(c))
+        self.calls_on().find(|c| c.is_at(&self.page))
     }
 
-    /// The call you're on is in this task's conversation, or this is its agent.
+    /// The one you're on is what this page is about.
+    #[must_use]
+    pub fn at_call(&self) -> bool {
+        self.call.as_ref().is_some_and(|c| c.is_at(&self.page))
+    }
+
+    /// A call is in this task's conversation, or this is its agent.
     #[must_use]
     pub fn calling(&self, id: &str) -> bool {
-        self.call.as_ref().is_some_and(|c| c.key == id || c.task == id)
+        self.call_with(id).is_some()
     }
 
-    fn its_page(&self, c: &Call) -> bool {
-        match &self.page {
-            Page::Task(id) if !c.key.is_empty() => *id == c.key,
-            page => c.key.is_empty() && *page == c.at,
-        }
+    #[must_use]
+    pub fn call_with(&self, id: &str) -> Option<&Call> {
+        self.calls_on().find(|c| c.key == id || c.task == id)
     }
 
     /// Whom this page calls: the crew member, the task, and what `call.start` is asked.
@@ -288,11 +361,8 @@ impl App {
         if self.on_call().is_some() {
             return self.unfold_call();
         }
-        // one call at a time, and which one goes on is yours to say
-        if self.call.is_some() {
-            self.ask = Some(menus::Ask::Call);
-            return;
-        }
+        // one microphone: the call you were on waits
+        self.hold_call();
         // one microphone: what was being dictated stays as it is
         self.voice = None;
         self.hush_voice();
@@ -319,6 +389,7 @@ impl App {
             coming: Some(0.0),
             state: State::Listening,
             muted: false,
+            held: false,
             lost: false,
             full: true,
             jobs: false,
@@ -336,6 +407,8 @@ impl App {
             wave: wave.clone(),
             speaker: speaker.clone(),
             stop: stop.clone(),
+            #[cfg(target_arch = "wasm32")]
+            hears: hears.clone(),
         });
         let line = Arc::new(Line {
             n,
@@ -358,13 +431,14 @@ impl App {
             last: Instant::now(),
             told: 0,
             began: Instant::now(),
+            left: None,
         };
         // the microphone at once, in the press itself: a browser gives sound to nothing else, and the system may ask
         #[cfg(not(target_arch = "wasm32"))]
         net::apart(move || runs.run(&hears));
         #[cfg(target_arch = "wasm32")]
         crate::mic::talk(hears, speaker, move |held| match held {
-            Ok(held) => runs.run(held),
+            Ok(held) => runs.run(Some(held)),
             Err(e) => runs.line.tell(Said::Bad(e)),
         });
         let then = Then::new(move |a: &mut Self, r: Result<Value, String>| a.answered_call(n, &line, r));
@@ -372,7 +446,7 @@ impl App {
     }
 
     fn answered_call(&mut self, n: u64, line: &Arc<Line>, r: Result<Value, String>) {
-        let ours = self.call.as_mut().filter(|c| c.n == n);
+        let ours = self.call_of(n);
         match (ours, r) {
             (Some(c), Ok(v)) => {
                 s(&v, "line").clone_into(&mut c.id);
@@ -380,10 +454,13 @@ impl App {
                 s(&v, "voice").clone_into(&mut c.voice);
                 let _ = line.url.set(line.link.address(&format!("/api/call/{}", c.id)));
                 listen(line.clone(), 0);
-                self.give_due();
+                if c.held {
+                    c.tell_wait();
+                }
+                self.give_due(n);
             }
             (Some(_), Err(e)) => {
-                self.call = None;
+                self.take_call(n);
                 self.say(e);
             }
             // hung up before it answered
@@ -392,18 +469,76 @@ impl App {
         }
     }
 
+    /// The one you're on. What was on hold stays so until you take it up: the microphone never opens by itself.
     pub fn hang_up(&mut self) {
-        let Some(c) = self.call.take() else { return };
+        if let Some(n) = self.call.as_ref().map(|c| c.n) {
+            self.hang_up_on(n);
+        }
+    }
+
+    /// Takes a call out. With none left that you're on, one on hold takes its place on screen, one that waits for you first.
+    fn take_call(&mut self, n: u64) -> Option<Call> {
+        if let Some(i) = self.on_hold.iter().position(|c| c.n == n) {
+            return Some(self.on_hold.remove(i));
+        }
+        let c = self.call.take_if(|c| c.n == n)?;
+        let next = self.on_hold.iter().position(|c| c.needs().is_some()).or(self.on_hold.len().checked_sub(1));
+        self.call = next.map(|i| self.on_hold.remove(i));
+        self.keep_put_away(n);
+        Some(c)
+    }
+
+    /// The one you're on waits, with its line and its helpers.
+    fn hold_call(&mut self) {
+        let Some(mut c) = self.call.take() else { return };
+        if !c.held {
+            c.wait(true);
+        }
+        self.on_hold.push(c);
+    }
+
+    /// Takes up a call that's on hold, wherever you are; the one you were on waits.
+    pub fn pick_call(&mut self, n: u64) {
+        if self.call.as_ref().is_some_and(|c| c.n == n && !c.held) {
+            return;
+        }
+        if let Some(i) = self.on_hold.iter().position(|c| c.n == n) {
+            let c = self.on_hold.remove(i);
+            let was = self.call.as_ref().map(|c| c.n);
+            self.hold_call();
+            self.call = Some(c);
+            was.into_iter().for_each(|was| self.keep_put_away(was));
+        }
+        let Some(c) = self.call.as_mut().filter(|c| c.n == n) else { return };
+        self.voice = None;
+        self.sampling = None;
+        c.wait(false);
+        #[cfg(target_arch = "wasm32")]
+        c.hear_again();
+    }
+
+    /// The same, and shows it whole.
+    pub fn switch_call(&mut self, n: u64) {
+        self.pick_call(n);
+        if let Some(c) = self.call.as_mut().filter(|c| c.n == n) {
+            c.full = true;
+            self.back_to_call();
+        }
+    }
+
+    /// The one on hold that's a press away where there's no room for all: one that waits for you, else the next as they began.
+    #[must_use]
+    pub fn next_call(&self) -> Option<&Call> {
+        let at = self.call.as_ref().map_or(0, |c| c.n);
+        self.on_hold.iter().min_by_key(|c| (c.needs().is_none(), c.n < at, c.n))
+    }
+
+    pub fn hang_up_on(&mut self, n: u64) {
+        let Some(c) = self.take_call(n) else { return };
         if !c.id.is_empty() {
             c.link.cmd("call.end", json!({ "line": c.id }), For::Then(Then::new(|_: &mut Self, _| ())));
         }
         self.after_call(&c);
-    }
-
-    /// Ends the one going on, for one with whom this page is about.
-    pub fn ring_instead(&mut self) {
-        self.hang_up();
-        self.ring();
     }
 
     /// Back where the call is, as you left it.
@@ -417,10 +552,6 @@ impl App {
 
     /// You stay in its conversation; one that was never picked up has none.
     fn after_call(&mut self, c: &Call) {
-        // there's no other call to choose about any more
-        if matches!(self.ask, Some(menus::Ask::Call)) {
-            self.ask = None;
-        }
         if c.since.is_none() && self.page == Page::Task(c.task.clone()) {
             self.go(c.at.clone());
         }
@@ -430,26 +561,31 @@ impl App {
     /// A call that isn't about a task is one of its own: once that's in the list you're on it, unless you went elsewhere.
     /// True when it just came to be.
     pub(crate) fn call_home(&mut self) -> bool {
-        let shows = self.on_call().is_some();
         // behind another app, what it puts there isn't before you yet
-        let sees = shows && !self.call_afloat();
-        let Some(c) = self.call.as_mut() else { return false };
-        c.seen |= sees;
-        if !c.key.is_empty() || c.task.is_empty() || !self.tasks.rows.contains_key(&c.task) {
-            return false;
+        let (afloat, mut came, mut to) = (self.call_afloat(), false, None);
+        for c in self.call.iter_mut().chain(&mut self.on_hold) {
+            let shows = c.is_at(&self.page);
+            c.seen |= shows && !afloat;
+            if !c.key.is_empty() || c.task.is_empty() || !self.tasks.rows.contains_key(&c.task) {
+                continue;
+            }
+            c.key.clone_from(&c.task);
+            came = true;
+            if shows {
+                to = Some(Page::Task(c.key.clone()));
+            }
         }
-        c.key.clone_from(&c.task);
-        if shows {
-            let to = Page::Task(c.key.clone());
+        if let Some(to) = to {
             self.go(to);
         }
-        true
+        came
     }
 
     /// Where a voice tried on the call is heard, once the call is on.
     #[must_use]
     pub fn call_speaks(&self) -> Option<(Link, Speaker)> {
-        self.call.as_ref().map(|c| (c.link.clone(), c.speaker.clone()))
+        // on hold it plays nothing
+        self.call.as_ref().filter(|c| !c.held).map(|c| (c.link.clone(), c.speaker.clone()))
     }
 
     pub fn mute_call(&mut self) {
@@ -472,9 +608,9 @@ impl App {
     }
 
     pub fn unfold_call(&mut self) {
-        let Some(c) = self.call.as_mut() else { return };
-        c.full = true;
-        self.back_to_call();
+        if let Some(n) = self.on_call().or(self.call.as_ref()).map(|c| c.n) {
+            self.switch_call(n);
+        }
     }
 
     /// The page is the call's, whole: what's dropped, pasted or picked goes on it, not in the box behind it.
@@ -510,13 +646,13 @@ impl App {
     }
 
     fn gone_up(&mut self, of: u64, n: u64, r: Result<Value, String>) {
-        let Some(c) = self.call.as_mut().filter(|c| c.n == of) else { return };
+        let Some(c) = self.call_of(of) else { return };
         match r {
             Ok(v) => {
                 if let Some(f) = c.adding.iter_mut().find(|f| f.n == n) {
                     s(&v, "id").clone_into(&mut f.id);
                 }
-                self.give_due();
+                self.give_due(of);
             }
             Err(e) => {
                 c.adding.retain(|f| f.n != n);
@@ -527,8 +663,8 @@ impl App {
     }
 
     /// Gives the call what's up. One dropped before the call answered waits for its line.
-    fn give_due(&mut self) {
-        let Some(c) = self.call.as_mut().filter(|c| !c.id.is_empty()) else { return };
+    fn give_due(&mut self, n: u64) {
+        let Some(c) = self.call_of(n).filter(|c| !c.id.is_empty()) else { return };
         let mut ids = Vec::new();
         for f in c.adding.iter_mut().filter(|f| !f.told && !f.id.is_empty()) {
             f.told = true;
@@ -539,7 +675,7 @@ impl App {
         }
         let (of, gone) = (c.n, ids.clone());
         let then = Then::new(move |a: &mut Self, r: Result<Value, String>| {
-            let (Err(e), Some(c)) = (r, a.call.as_mut().filter(|c| c.n == of)) else { return };
+            let (Err(e), Some(c)) = (r, a.call_of(of)) else { return };
             c.adding.retain(|f| !gone.contains(&f.id));
             a.say(e);
         });
@@ -560,7 +696,8 @@ impl App {
 
     /// Answers what a helper asks, on the page of the call.
     pub fn answer_helper(&mut self, id: &str, text: &str) {
-        let Some(c) = self.call.as_mut() else { return };
+        let asks = |c: &&mut Call| c.helpers.iter().any(|h| h.id == id && h.ask.is_some());
+        let Some(c) = self.call.iter_mut().chain(&mut self.on_hold).find(asks) else { return };
         let Some(h) = c.helpers.iter_mut().find(|h| h.id == id) else { return };
         let Some(q) = h.ask.take() else { return };
         // at work again, until it says otherwise
@@ -568,7 +705,7 @@ impl App {
         let (n, of, ask) = (c.n, id.to_owned(), q.id.clone());
         let then = Then::new(move |a: &mut Self, r: Result<Value, String>| {
             let Err(e) = r else { return };
-            if let Some(h) = a.call.as_mut().filter(|c| c.n == n).and_then(|c| c.helpers.iter_mut().find(|h| h.id == of)) {
+            if let Some(h) = a.call_of(n).and_then(|c| c.helpers.iter_mut().find(|h| h.id == of)) {
                 (h.state, h.ask) = (HelperState::Needs, Some(q));
             }
             a.say(e);
@@ -577,9 +714,9 @@ impl App {
     }
 
     pub fn called(&mut self, n: u64, said: Said) {
-        let Some(c) = self.call.as_mut().filter(|c| c.n == n) else { return };
+        let Some(c) = self.call_of(n) else { return };
         match said {
-            Said::Down(d) => self.call_says(d),
+            Said::Down(d) => self.call_says(n, d),
             Said::Began(i) => c.heard = c.heard.max(i),
             Said::Lost(on) => c.lost = on,
             Said::Second => {}
@@ -587,15 +724,29 @@ impl App {
                 let mac = "No sound comes from the microphone. Allow wisp in System Settings, Privacy, Microphone";
                 self.say(if cfg!(target_os = "macos") { mac } else { "No sound comes from the microphone" }.to_owned());
             }
+            #[cfg(target_arch = "wasm32")]
+            Said::NoMic(why) => {
+                c.wait(true);
+                self.say(why);
+            }
             Said::Bad(why) => {
-                self.hang_up();
+                let why = self.of_which(n, why);
+                self.hang_up_on(n);
                 self.say(why);
             }
         }
     }
 
-    fn call_says(&mut self, d: Down) {
-        let Some(c) = self.call.as_mut() else { return };
+    /// Why a call ended, with its name when it isn't the one you're on.
+    fn of_which(&self, n: u64, why: String) -> String {
+        match self.on_hold.iter().find(|c| c.n == n) {
+            Some(c) if !why.is_empty() => format!("{}: {why}", crate::ui::call::name(self, c)),
+            _ => why,
+        }
+    }
+
+    fn call_says(&mut self, n: u64, d: Down) {
+        let Some(c) = self.call_of(n) else { return };
         match d {
             Down::Loading { progress } => c.coming = Some(progress),
             Down::Ready { .. } => {
@@ -637,7 +788,8 @@ impl App {
                 c.files = files;
             }
             Down::Ended { why } => {
-                if let Some(c) = self.call.take() {
+                let why = self.of_which(n, why);
+                if let Some(c) = self.take_call(n) {
                     self.after_call(&c);
                 }
                 self.say(why);
@@ -668,6 +820,10 @@ impl Line {
 
     fn over(&self) -> bool {
         self.stop.load(Relaxed) == OVER
+    }
+
+    fn away(&self) -> bool {
+        self.stop.load(Relaxed) == AWAY
     }
 
     /// One event of the stream. True when it was the last.
@@ -846,6 +1002,31 @@ struct Runs {
     last: Instant,
     told: u64,
     began: Instant,
+    /// since when it's on hold
+    left: Option<Instant>,
+}
+
+/// The microphone and the speaker are one call's at a time: the one left lets go of them before the next has them.
+#[cfg(not(target_arch = "wasm32"))]
+static DEVICE: Mutex<()> = Mutex::new(());
+
+// The microphone a browser gave a call that was taken up again, on its way to it.
+#[cfg(target_arch = "wasm32")]
+thread_local! {
+    static AGAIN: std::cell::RefCell<Vec<(u64, crate::mic::Open)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+#[cfg(target_arch = "wasm32")]
+impl Call {
+    /// In the press itself: a browser gives sound to nothing else.
+    fn hear_again(&self) {
+        let (n, stop, link) = (self.n, self.stop.clone(), self.link.clone());
+        crate::mic::talk(self.hears.clone(), self.speaker.clone(), move |r| match r {
+            Ok(o) if stop.load(Relaxed) == GOES => AGAIN.with_borrow_mut(|v| v.push((n, o))),
+            Ok(_) => {}
+            Err(e) => link.tell(News::Call(n, Box::new(Said::NoMic(e)))),
+        });
+    }
 }
 
 fn ms(since: Instant) -> u64 {
@@ -858,7 +1039,8 @@ impl Runs {
         if self.line.over() {
             return false;
         }
-        let muted = self.wave.muted.load(Relaxed) == 1;
+        let away = self.line.away();
+        let muted = away || self.wave.muted.load(Relaxed) == 1;
         let mut heard = 0.0_f32;
         while let Ok(x) = self.mic.try_recv() {
             self.last = Instant::now();
@@ -899,38 +1081,72 @@ impl Runs {
         }
         self.wave.draw(self.loud, self.line.speaker.loud(), self.began.elapsed().as_secs_f32());
         let secs = ms(self.began) / 1_000;
-        if secs != self.told {
+        if secs != self.told && !away {
             self.told = secs;
             self.line.tell(Said::Second);
         }
         true
     }
 
+    /// On hold for long enough that the word being said has faded out: the device goes.
+    fn gone(&mut self) -> bool {
+        if !self.line.away() {
+            self.left = None;
+            return false;
+        }
+        ms(*self.left.get_or_insert_with(Instant::now)) > FADED
+    }
+
     #[cfg(not(target_arch = "wasm32"))]
     fn run(mut self, hears: &std::sync::mpsc::Sender<Vec<i16>>) {
-        let open = |r: &Self| crate::duplex::open(hears.clone(), r.line.speaker.clone());
-        let mut held = match open(&self) {
-            Ok(h) => Some(h),
-            Err(e) => return self.line.tell(Said::Bad(e)),
-        };
-        self.last = Instant::now();
+        let (mut held, mut tried, mut had) = (None, None, false);
         while self.turn() {
-            if ms(self.last) > GONE {
+            if self.gone() {
+                (held, tried) = (None, None);
+            } else if held.is_some() && ms(self.last) > GONE {
                 // the one before goes first: two can't have the device
-                drop(held.take());
-                held = open(&self).ok();
+                held = None;
+            } else if held.is_none()
+                && !self.line.away()
+                && tried.is_none_or(|t| ms(t) > GONE)
+                && let Some(only) = free()
+            {
+                match crate::duplex::open(hears.clone(), self.line.speaker.clone()) {
+                    Ok(h) => held = Some((h, only)),
+                    Err(e) if !had => return self.line.tell(Said::Bad(e)),
+                    Err(_) => tried = Some(Instant::now()),
+                }
+                had = true;
                 self.last = Instant::now();
             }
             std::thread::sleep(Duration::from_millis(BEAT));
         }
-        drop(held);
     }
 
     #[cfg(target_arch = "wasm32")]
-    fn run(mut self, held: crate::mic::Open) {
-        if self.turn() {
-            net::later(BEAT, move || self.run(held));
+    fn run(mut self, mut held: Option<crate::mic::Open>) {
+        let n = self.line.n;
+        let again = AGAIN.with_borrow_mut(|v| v.iter().position(|x| x.0 == n).map(|i| v.swap_remove(i).1));
+        if !self.turn() {
+            return;
         }
+        if again.is_some() {
+            held = again;
+        }
+        if self.gone() {
+            held = None;
+        }
+        net::later(BEAT, move || self.run(held));
+    }
+}
+
+/// The device, unless another call still has it.
+#[cfg(not(target_arch = "wasm32"))]
+fn free() -> Option<std::sync::MutexGuard<'static, ()>> {
+    match DEVICE.try_lock() {
+        Ok(g) => Some(g),
+        Err(std::sync::TryLockError::Poisoned(e)) => Some(e.into_inner()),
+        Err(std::sync::TryLockError::WouldBlock) => None,
     }
 }
 
@@ -1013,29 +1229,35 @@ fn points(level: f32, t: f32) -> Vec<[f32; 2]> {
 
 #[cfg(any(test, debug_assertions))]
 impl App {
-    /// Such a call, in a task of this title, once its wisp said all this: `{ "title": …, "says": [Down, …] }`.
+    /// Such calls, each in a task of its title, once its wisp said all this: `{ "title": …, "says": [Down, …] }`, or a list of
+    /// them with an `id` each. You're on the last.
     pub fn pretend_says(&mut self, what: &str) {
         let v: Value = serde_json::from_str(what).unwrap_or_default();
-        let row = json!({ "id": "c", "agent": "claude", "state": "running", "title": s(&v, "title"), "createdAt": 1, "updatedAt": 2 });
-        self.hear(vec![News::Snapshot(
-            "list".to_owned(),
-            vec![wisp_protocol::Row { e: "session".to_owned(), id: "c".to_owned(), v: row }],
-        )]);
-        self.go(Page::Task("c".to_owned()));
-        let n = N.fetch_add(1, Relaxed);
-        self.pretend_call(n, "c");
-        for d in v.get("says").and_then(Value::as_array).into_iter().flatten() {
-            let Ok(d) = serde_json::from_value::<Down>(d.clone()) else { continue };
-            let began = if let Down::Say { n, .. } = &d { Some(*n) } else { None };
-            self.called(n, Said::Down(d));
-            if let Some(i) = began {
-                self.called(n, Said::Began(i));
+        let all = if let Value::Array(all) = v { all } else { vec![v] };
+        let id = |v: &Value| if s(v, "id").is_empty() { "c".to_owned() } else { s(v, "id").to_owned() };
+        let row = |v: &Value| {
+            let is = json!({ "id": id(v), "agent": "claude", "state": "running", "title": s(v, "title"), "createdAt": 1, "updatedAt": 2 });
+            wisp_protocol::Row { e: "session".to_owned(), id: id(v), v: is }
+        };
+        self.hear(vec![News::Snapshot("list".to_owned(), all.iter().map(row).collect())]);
+        for v in &all {
+            self.go(Page::Task(id(v)));
+            let n = N.fetch_add(1, Relaxed);
+            self.pretend_call(n, &id(v));
+            for d in v.get("says").and_then(Value::as_array).into_iter().flatten() {
+                let Ok(d) = serde_json::from_value::<Down>(d.clone()) else { continue };
+                let began = if let Down::Say { n, .. } = &d { Some(*n) } else { None };
+                self.called(n, Said::Down(d));
+                if let Some(i) = began {
+                    self.called(n, Said::Began(i));
+                }
             }
         }
     }
 
     /// A call with no voice and no microphone, for a test and the app's own check (`bar::obey`): it's on, and says nothing.
     pub fn pretend_call(&mut self, n: u64, task: &str) {
+        self.hold_call();
         let (tell, _) = channel();
         let (member, key, _) = self.whom();
         self.call = Some(Call {
@@ -1050,6 +1272,7 @@ impl App {
             coming: Some(0.0),
             state: State::Listening,
             muted: false,
+            held: false,
             lost: false,
             full: true,
             jobs: false,
@@ -1067,6 +1290,8 @@ impl App {
             wave: Arc::new(Wave::default()),
             speaker: Speaker::new(tell),
             stop: Arc::new(AtomicU8::new(GOES)),
+            #[cfg(target_arch = "wasm32")]
+            hears: channel().0,
         });
     }
 }
@@ -1171,27 +1396,106 @@ mod tests {
         assert!(seen(&a));
     }
 
-    /// Elsewhere the call isn't that page's: calling there asks which of the two goes on.
+    /// Two calls, `t`'s on hold and `u`'s that you're on, whole.
+    fn two(a: &mut App) {
+        let t = |id: &str| json!({ "id": id, "state": "review", "title": format!("Task {id}"), "createdAt": 1, "updatedAt": 1 });
+        a.conf.insert("call.on".to_owned(), json!({ "value": true }));
+        a.hear(vec![list(vec![t("t"), t("u"), t("v")])]);
+        for (n, id) in [(1, "t"), (2, "u")] {
+            a.go(Page::Task(id.to_owned()));
+            a.pretend_call(n, id);
+            a.hear(vec![News::Call(n, Box::new(Said::Down(Down::Ready { rate: 24_000 })))]);
+        }
+    }
+
+    fn on(a: &App) -> (Option<(u64, bool)>, Vec<u64>) {
+        (a.call.as_ref().map(|c| (c.n, c.held)), a.on_hold.iter().map(|c| c.n).collect())
+    }
+
+    /// Calling elsewhere puts the one you're on on hold: its line stays, it lets go of the microphone, and you go back and
+    /// forth. Hang up ends the one you're on, and the other waits for you to take it up.
     #[test]
-    fn a_second_call_asks_before_it_ends_the_first() {
+    fn you_go_from_one_call_to_another_and_lose_none() {
         let mut a = App::with(Link::offline());
-        let t = |id: &str| json!({ "id": id, "state": "review", "title": id, "createdAt": 1, "updatedAt": 1 });
-        a.hear(vec![list(vec![t("t"), t("u")])]);
+        two(&mut a);
+        assert_eq!(on(&a), (Some((2, false)), vec![1]));
+        let stop = |a: &App, n: u64| a.calls_on().find(|c| c.n == n).map(|c| c.stop.load(Relaxed));
+        assert_eq!((stop(&a, 1), stop(&a, 2)), (Some(AWAY), Some(GOES)), "one has the microphone");
+        assert!(a.calling("t") && a.calling("u"), "neither is one to settle");
         a.go(Page::Task("t".to_owned()));
-        calling(&mut a, "c");
-        a.hear(vec![said(Down::Ready { rate: 24_000 })]);
-        a.fold_call();
-        a.go(Page::Task("u".to_owned()));
-        assert!(a.on_call().is_none(), "it isn't in this one");
-        let n = a.call.as_ref().map(|c| c.n);
+        assert!(a.on_call().is_some_and(|c| c.n == 1 && !c.full) && !a.at_call(), "its conversation, and you're still on the other");
         a.ring();
-        assert!(matches!(a.ask, Some(menus::Ask::Call)) && a.call.as_ref().map(|c| c.n) == n, "it goes on until you choose");
-        a.back_to_call();
-        assert!(a.ask.is_none() && a.page == Page::Task("t".to_owned()) && a.on_call().is_some_and(|c| !c.full));
-        a.go(Page::Task("u".to_owned()));
-        a.ring();
-        a.hear(vec![said(Down::Ended { why: String::new() })]);
-        assert!(a.ask.is_none() && a.call.is_none(), "over by itself: nothing to choose");
+        assert_eq!(on(&a), (Some((1, false)), vec![2]), "Call there takes it up, and makes no third");
+        assert!(a.on_call().is_some_and(|c| c.full) && stop(&a, 2) == Some(AWAY));
+        a.switch_call(2);
+        assert!(a.page == Page::Task("u".to_owned()) && on(&a) == (Some((2, false)), vec![1]));
+        a.go(Page::Task("v".to_owned()));
+        a.pick_call(1);
+        assert!(a.page == Page::Task("v".to_owned()) && on(&a) == (Some((1, false)), vec![2]), "from its window you stay where you are");
+        a.hang_up();
+        assert_eq!(on(&a), (Some((2, true)), vec![]), "the other is still on hold");
+        assert_eq!(stop(&a, 2), Some(AWAY), "nothing opens the microphone by itself");
+        a.pick_call(2);
+        assert_eq!((on(&a), stop(&a, 2)), ((Some((2, false)), vec![]), Some(GOES)));
+        a.hang_up();
+        assert_eq!(on(&a), (None, vec![]));
+    }
+
+    /// What happens on a call that's on hold is its own, and one that ends there leaves the one you're on alone.
+    #[test]
+    fn a_call_on_hold_is_heard_of_and_ends_by_itself() {
+        let mut a = App::with(Link::offline());
+        two(&mut a);
+        let ask = json!({ "type": "helpers", "helpers": [{ "id": "h", "name": "h", "state": "needs",
+            "ask": { "id": "q", "question": "Which?", "options": ["a"] } }] });
+        a.hear(vec![said(serde_json::from_value(ask).unwrap())]);
+        assert_eq!(a.on_hold[0].stands(), "Needs your answer");
+        assert!(a.call.as_ref().is_some_and(|c| c.helpers.is_empty()));
+        a.answer_helper("h", "a");
+        assert_eq!((a.on_hold[0].stands(), a.on_hold[0].working()), ("On hold".to_owned(), 1));
+        a.hear(vec![said(Down::Ended { why: "The connection was lost".to_owned() })]);
+        assert_eq!(on(&a), (Some((2, false)), vec![]));
+    }
+
+    /// Every call is a press away from the page of the one you're on, inside its edges, whatever the room.
+    #[test]
+    fn each_call_is_a_tab_and_fits() {
+        for (size, scale) in
+            [((1440.0, 900.0), 1.0), ((900.0, 700.0), 1.0), ((390.0, 844.0), 1.0), ((320.0, 640.0), 1.0), ((390.0, 844.0), 2.0)]
+        {
+            for many in [2, 3, 5] {
+                let mut rt = rune::Runtime::new(App::with(Link::offline()), crate::ui::view, size, rune::Env::new(true, 2.0));
+                rt.set_system_text_scale(scale);
+                rt.update(move |a, _| {
+                    two(a);
+                    for n in 3..=many {
+                        a.pretend_call(n, "v");
+                    }
+                    let helpers = json!({ "type": "helpers", "helpers": [{ "id": "h", "name": "h", "state": "working" }] });
+                    a.called(many, Said::Down(serde_json::from_value(helpers).unwrap()));
+                });
+                for _ in 0..60 {
+                    rt.frame(1.0 / 60.0);
+                }
+                let wide = size.0 / rt.state.drawn_at();
+                let all = rt.elements();
+                let seen: Vec<_> = all
+                    .iter()
+                    .filter(|e| !e.exiting && e.key.as_deref().is_some_and(|k| k.starts_with("tab-") || k == "held-calls"))
+                    .collect();
+                let at = format!("{many} at {size:?} ×{scale}");
+                let more = seen.iter().any(|e| e.key.as_deref() == Some("held-calls"));
+                let tabs = u64::try_from(seen.len()).unwrap() - u64::from(more);
+                assert!(tabs == many || more && tabs < many, "{at}: {seen:?}");
+                let mut end = 0.0;
+                for r in seen.iter().map(|e| e.rect).chain(
+                    all.iter().filter(|e| matches!(e.key.as_deref(), Some("call-jobs" | "call-voice" | "fold-call"))).map(|e| e.rect),
+                ) {
+                    assert!(r[0] >= end - 0.5 && r[2] >= 24.0 && r[0] + r[2] <= wide + 0.5, "{at}: {r:?} after {end}");
+                    end = r[0] + r[2];
+                }
+            }
+        }
     }
 
     /// What you drop goes on the call when its page is the one you see, once it's up and the call has answered; the box
@@ -1212,7 +1516,7 @@ mod tests {
         a.gone_up(1, n, Ok(json!({ "id": "up" })));
         assert_eq!(adding(&a), [("shot.png".to_owned(), false)], "the call hasn't answered yet");
         a.call.as_mut().unwrap().id = line;
-        a.give_due();
+        a.give_due(1);
         assert_eq!(adding(&a), [("shot.png".to_owned(), true)]);
         let given = Given { id: "up".to_owned(), name: "shot.png".to_owned(), mime: "image/png".to_owned() };
         a.hear(vec![said(Down::Files { files: vec![given.clone()] })]);
@@ -1240,29 +1544,6 @@ mod tests {
         assert_eq!(at(far.within(984.0, 52.0, [1_000.0, 700.0])), (-8.0, 0.0, 984.0, Some(640.0)));
     }
 
-    /// The choice between two calls keeps its buttons under its words, not past the card's edge.
-    #[test]
-    fn the_choice_between_calls_fits_its_card() {
-        for size in [(1280.0, 800.0), (320.0, 640.0)] {
-            let mut rt = rune::Runtime::new(App::with(Link::offline()), crate::ui::view, size, rune::Env::new(true, 2.0));
-            rt.update(|a, _| {
-                a.conf.insert("call.on".to_owned(), json!({ "value": true }));
-                a.go(Page::Task("t".to_owned()));
-                calling(a, "c");
-                a.go(Page::New);
-                a.ring();
-            });
-            for _ in 0..60 {
-                rt.frame(1.0 / 60.0);
-            }
-            let all = rt.elements();
-            let of = |k: &str| all.iter().find(|e| e.key.as_deref() == Some(k)).map(|e| e.rect);
-            let (why, no, yes) = (of("why"), of("ask-no"), of("ask-yes"));
-            let fits = why.zip(no).zip(yes).is_some_and(|((w, n), y)| n[0] >= w[0] && y[0] + y[2] <= size.0);
-            assert!(fits, "{size:?}: {why:?} {no:?} {yes:?}");
-        }
-    }
-
     /// Hang up is whole, and nothing is under it, wherever the call shows and however little room there is.
     #[test]
     fn hang_up_fits_wherever_a_call_shows() {
@@ -1271,7 +1552,9 @@ mod tests {
             [((1280.0, 800.0), 1.0), ((390.0, 844.0), 1.0), ((320.0, 640.0), 1.0), ((390.0, 844.0), 2.0), ((760.0, 500.0), 1.0)]
         {
             for (page, full, key) in [("t", true, "end-call"), ("t", false, "end-line"), ("u", false, "end-window")] {
-                for (muted, coming) in [(false, None), (true, None), (false, Some(0.45))] {
+                for (muted, coming, more) in
+                    [(false, None, 0), (true, None, 0), (false, Some(0.45), 0), (false, None, 1), (true, None, 2), (false, None, 3)]
+                {
                     let mut rt = rune::Runtime::new(App::with(Link::offline()), crate::ui::view, size, rune::Env::new(true, 2.0));
                     rt.set_system_text_scale(scale);
                     rt.update(move |a, _| {
@@ -1281,10 +1564,17 @@ mod tests {
                         a.go(Page::Task("t".to_owned()));
                         // the window inside the app, not the desktop's
                         a.conf.insert("call.desktop".to_owned(), json!({ "value": false }));
+                        // others on hold, or it's on hold itself
+                        if more == 1 || more == 2 {
+                            a.pretend_call(7, "v");
+                        }
                         calling(a, "c");
                         if let Some(c) = &mut a.call {
                             (c.full, c.muted, c.coming) = (full, muted, coming);
                             c.since = Instant::now().checked_sub(std::time::Duration::from_secs(4_000));
+                        }
+                        if more == 3 && !full {
+                            a.call.as_mut().unwrap().wait(true);
                         }
                         a.go(Page::Task(page.to_owned()));
                     });
@@ -1294,7 +1584,7 @@ mod tests {
                     let wide = size.0 / rt.state.drawn_at();
                     let all = rt.elements();
                     let of = |k: &str| all.iter().find(|e| e.key.as_deref() == Some(k) && !e.exiting).map(|e| e.rect);
-                    let (end, mute, words) = (of(key), of("mute"), of("stands"));
+                    let (end, mute, words) = (of(key), of("mute").or_else(|| of("resume")), of("stands"));
                     let fits = end.zip(mute).zip(words).is_some_and(|((e, m), w)| {
                         w[0] >= 0.0
                             && w[2] >= 40.0
@@ -1303,7 +1593,7 @@ mod tests {
                             && e[0] + e[2] <= wide
                     });
                     if !fits {
-                        bad.push(format!("{key} at {size:?} ×{scale}, muted {muted}, {coming:?}: {words:?} {mute:?} {end:?}"));
+                        bad.push(format!("{key} at {size:?} ×{scale}, muted {muted}, {coming:?}, {more}: {words:?} {mute:?} {end:?}"));
                     }
                 }
             }
