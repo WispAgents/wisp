@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **Pick the speech model that hears you.** Settings → Calls → *What hears you*: Accurate (Parakeet v3) makes half the mistakes of
+  Fast on English spoken with an accent, when you dictate and on calls. It's slower and downloads 490 MB the first time you talk.
+  Fast stays the default (ADR-0290).
+
 ### Fixed
 
 - **`wisp` works in a task's own shell.** Every command there answered *HTTP 403*. An agent can now run what it's allowed to, and a

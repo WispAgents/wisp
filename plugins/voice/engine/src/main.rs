@@ -1,6 +1,7 @@
 //! wisp-voice: the voice plugin's speech engine (ADR-0220), one process the plugin starts and talks to over stdio.
 //!
-//! `wisp-voice serve <models>`: loads Moonshine (speech → punctuated text) and Silero VAD (where speech stops), says
+//! `wisp-voice serve <models> [model]`: loads the speech model (speech → punctuated text; Moonshine unless another is
+//! named) and Silero VAD (where speech stops), says
 //! `{"ready":…}`, then reads sessions from stdin:
 //!
 //! ```text
@@ -26,8 +27,8 @@
 mod turn;
 
 use sherpa_onnx::{
-    OfflineModelConfig, OfflineMoonshineModelConfig, OfflineRecognizer, OfflineRecognizerConfig, SileroVadModelConfig, VadModelConfig,
-    VoiceActivityDetector,
+    OfflineModelConfig, OfflineMoonshineModelConfig, OfflineRecognizer, OfflineRecognizerConfig, OfflineTransducerModelConfig,
+    SileroVadModelConfig, VadModelConfig, VoiceActivityDetector,
 };
 use std::collections::HashMap;
 use std::io::{BufRead, Read, Write};
@@ -51,21 +52,58 @@ const PAD: usize = 4_800;
 const PHRASE: i64 = 96_000;
 /// this much quiet (1.5 s) ends a phrase however short
 const OVER: i64 = 24_000;
-const MOONSHINE: &str = "sherpa-onnx-moonshine-base-en-quantized-2026-02-27";
 /// the model that judges the end of a turn
 const TURN: &str = "smart-turn-v3.2-cpu.onnx";
 const RELEASE: &str = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models";
 /// what `fetch` downloads: file, sha256, size (for the progress), unpacked (a .tar.bz2) or kept as is
 type File = (&'static str, &'static str, u64, bool);
-const FILES: [File; 2] = [
-    ("silero_vad.onnx", "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6", 643_854, false),
-    (
-        "sherpa-onnx-moonshine-base-en-quantized-2026-02-27.tar.bz2",
-        "43232c1d13013d37317163baec3135bd771a186a4356f28c889bab453bb0e891",
-        111_266_225,
-        true,
-    ),
+const VAD: File = ("silero_vad.onnx", "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6", 643_854, false);
+
+/// A speech model to pick (`voice.model`, ADR-0290). The first is the usual one.
+struct Model {
+    id: &'static str,
+    file: File,
+    /// there once it's unpacked
+    encoder: &'static str,
+}
+const MODELS: [Model; 2] = [
+    Model {
+        id: "moonshine-base",
+        file: (
+            "sherpa-onnx-moonshine-base-en-quantized-2026-02-27.tar.bz2",
+            "43232c1d13013d37317163baec3135bd771a186a4356f28c889bab453bb0e891",
+            111_266_225,
+            true,
+        ),
+        encoder: "encoder_model.ort",
+    },
+    Model {
+        id: PARAKEET,
+        file: (
+            "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2",
+            "45894326b0394a80b928be7f80dad937e94275acd0ebbd8de356c95f4d539f9d",
+            488_140_948,
+            true,
+        ),
+        encoder: "encoder.int8.onnx",
+    },
 ];
+const PARAKEET: &str = "parakeet-v3";
+
+impl Model {
+    fn named(id: Option<&String>) -> Result<&'static Self, String> {
+        let Some(id) = id else { return Ok(&MODELS[0]) };
+        MODELS.iter().find(|m| m.id == id).ok_or_else(|| format!("no speech model is named {id}"))
+    }
+
+    fn dir(&self, models: &Path) -> PathBuf {
+        models.join(self.file.0.trim_end_matches(".tar.bz2"))
+    }
+
+    fn ready(&self, models: &Path) -> bool {
+        self.dir(models).join(self.encoder).is_file()
+    }
+}
 
 const CALL_FILE: File = (TURN, "2bb026316b14a660486a75b1733cd3fbab8c2fd0314dc9af7be49f8cca967e4f", 8_679_182, false);
 const TURN_RELEASE: &str = "https://huggingface.co/pipecat-ai/smart-turn-v3/resolve/f766f81d3cfdf7737ac64aad813d91bbfd56bf93";
@@ -80,17 +118,16 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     let models = PathBuf::from(args.get(2).cloned().unwrap_or_default());
     let res = match args.get(1).map(String::as_str) {
-        Some("serve") => serve(&models),
-        Some("fetch") => fetch(&models, &FILES),
+        Some("serve") => Model::named(args.get(3)).and_then(|m| serve(&models, m)),
+        Some("fetch") => Model::named(args.get(3)).and_then(|m| fetch(&models, &[VAD, m.file])),
         // a call's own (ADR-0242): dictating never waits on it
-        Some("fetch-call") => fetch(&models, &[FILES[0], FILES[1], CALL_FILE]),
+        Some("fetch-call") => Model::named(args.get(3)).and_then(|m| fetch(&models, &[VAD, m.file, CALL_FILE])),
         // `wisp-voice judge <models> <s16le files>`: how sure the judge is of each (the bench, ADR-0242)
         Some("judge") => judge(&models, args.get(3..).unwrap_or_default()),
-        Some("ready") => {
-            say(&serde_json::json!({ "ready": ready(&models) }));
-            Ok(())
-        }
-        _ => Err("usage: wisp-voice serve|fetch|ready <models dir>".to_owned()),
+        Some("ready") => Model::named(args.get(3)).map(|m| {
+            say(&serde_json::json!({ "ready": models.join(VAD.0).is_file() && m.ready(&models) }));
+        }),
+        _ => Err("usage: wisp-voice serve|fetch|ready <models dir> [model]".to_owned()),
     };
     if let Err(e) = res {
         say(&serde_json::json!({ "error": e }));
@@ -110,11 +147,6 @@ fn judge(models: &Path, files: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// Whether the models are all there (the download finished: each lands under its final name only once checked).
-fn ready(models: &Path) -> bool {
-    models.join("silero_vad.onnx").is_file() && models.join(MOONSHINE).join("encoder_model.ort").is_file()
-}
-
 fn threads() -> i32 {
     // the performance cores, at most 4: more threads only wait on each other for a model this size (bench: 4 → 105 ms
     // stop → words; 8 → 217 ms)
@@ -122,21 +154,41 @@ fn threads() -> i32 {
     i32::try_from(n.div_ceil(2).clamp(1, 4)).unwrap_or(2)
 }
 
-fn recognizer(models: &Path) -> Result<OfflineRecognizer, String> {
-    let d = models.join(MOONSHINE);
+/// The loaded speech model.
+struct Speech {
+    r: OfflineRecognizer,
+    /// it can loop on audio cut mid-word, as Moonshine does ([`unloop`]); a transducer writes no more than it hears
+    loops: bool,
+}
+
+fn recognizer(models: &Path, model: &Model) -> Result<Speech, String> {
+    let d = model.dir(models);
     let p = |f: &str| Some(d.join(f).to_string_lossy().into_owned());
-    let model_config = OfflineModelConfig {
-        moonshine: OfflineMoonshineModelConfig {
-            encoder: p("encoder_model.ort"),
-            merged_decoder: p("decoder_model_merged.ort"),
-            ..Default::default()
-        },
-        tokens: p("tokens.txt"),
-        num_threads: threads(),
-        ..Default::default()
+    let base = OfflineModelConfig { tokens: p("tokens.txt"), num_threads: threads(), ..Default::default() };
+    let loops = model.id != PARAKEET;
+    let model_config = if loops {
+        OfflineModelConfig {
+            moonshine: OfflineMoonshineModelConfig {
+                encoder: p(model.encoder),
+                merged_decoder: p("decoder_model_merged.ort"),
+                ..Default::default()
+            },
+            ..base
+        }
+    } else {
+        OfflineModelConfig {
+            transducer: OfflineTransducerModelConfig {
+                encoder: p(model.encoder),
+                decoder: p("decoder.int8.onnx"),
+                joiner: p("joiner.int8.onnx"),
+            },
+            model_type: Some("nemo_transducer".to_owned()),
+            ..base
+        }
     };
     let c = OfflineRecognizerConfig { model_config, ..Default::default() };
-    OfflineRecognizer::create(&c).ok_or_else(|| "the speech model didn't load".to_owned())
+    let r = OfflineRecognizer::create(&c).ok_or_else(|| "the speech model didn't load".to_owned())?;
+    Ok(Speech { r, loops })
 }
 
 fn vad(models: &Path, silence: f32) -> Result<VoiceActivityDetector, String> {
@@ -158,17 +210,20 @@ fn vad(models: &Path, silence: f32) -> Result<VoiceActivityDetector, String> {
     VoiceActivityDetector::create(&c, 60.0).ok_or_else(|| "the voice detector didn't load".to_owned())
 }
 
-fn decode(r: &OfflineRecognizer, samples: &[f32]) -> String {
+fn decode(speech: &Speech, samples: &[f32]) -> String {
     if samples.len() < 1_600 {
         return String::new();
     }
-    let s = r.create_stream();
-    s.accept_waveform(RATE, samples);
+    let s = speech.r.create_stream();
     // silence after it: audio cut mid-word is where Moonshine loops and invents ("5. Fix the…"); heard ending, it
-    // stops (bench, 3 runs × 5 clips: settled words 3.5 → 3.0 s, rewritten words 202 → 36)
-    s.accept_waveform(RATE, &[0.0; PAD]);
-    r.decode(&s);
+    // stops (bench, 3 runs × 5 clips: settled words 3.5 → 3.0 s, rewritten words 202 → 36). In one piece: Parakeet's
+    // stream takes no more sound after the first, and ends the program
+    s.accept_waveform(RATE, &[samples, &[0.0; PAD]].concat());
+    speech.r.decode(&s);
     let text = s.get_result().map(|x| x.text.trim().to_owned()).unwrap_or_default();
+    if !speech.loops {
+        return text;
+    }
     #[allow(clippy::cast_precision_loss)] // a segment is at most 15 s
     unloop(&text, samples.len() as f32 / RATE as f32)
 }
@@ -383,7 +438,7 @@ impl Session {
 
     /// The words, the moment the user stops: the last refresh's when it was decoded at least 100 ms after the voice
     /// went quiet (it already holds every word: nothing to wait for), else a decode of what is left.
-    fn finish(&mut self, r: &OfflineRecognizer) -> String {
+    fn finish(&mut self, r: &Speech) -> String {
         if self.decoded_at >= self.loud_until + 1_600 && !self.said.is_empty() {
             return self.said.clone();
         }
@@ -400,7 +455,7 @@ impl Session {
 
     /// Takes the segments the VAD closed into the phrase, and keeps the words of what is over: all of it after a long
     /// quiet, the part before its widest pause once it's long. True when anything closed.
-    fn close(&mut self, r: &OfflineRecognizer) -> bool {
+    fn close(&mut self, r: &Speech) -> bool {
         let mut any = false;
         while let Some(seg) = self.vad.front() {
             self.segs.push((seg.start(), seg.start() + i64::from(seg.n())));
@@ -451,7 +506,7 @@ impl Session {
         next
     }
 
-    fn words(&mut self, r: &OfflineRecognizer) -> String {
+    fn words(&mut self, r: &Speech) -> String {
         let end = if self.vad.detected() { Some(self.fed) } else { self.segs.last().map(|x| x.1) };
         if let Some(end) = end {
             let t = Instant::now();
@@ -514,9 +569,9 @@ fn read_input(tx: &mpsc::Sender<In>) {
     }
 }
 
-fn serve(models: &Path) -> Result<(), String> {
+fn serve(models: &Path, model: &Model) -> Result<(), String> {
     let t = Instant::now();
-    let r = recognizer(models)?;
+    let r = recognizer(models, model)?;
     // the first decode allocates: do it now, not on the user's first words
     let _ = decode(&r, &vec![0.0; 16_000]);
     say(&serde_json::json!({ "ready": true, "loadMs": t.elapsed().as_millis() as u64, "threads": threads() }));
@@ -643,7 +698,7 @@ impl<R: Read> Read for Progress<R> {
 fn fetch(models: &Path, files: &[File]) -> Result<(), String> {
     use sha2::Digest;
     // only what isn't here yet: a file lands under its name once it's checked
-    let have = |name: &str| if name == TURN { models.join(TURN).is_file() } else { ready(models) };
+    let have = |name: &str| MODELS.iter().find(|m| m.file.0 == name).map_or_else(|| models.join(name).is_file(), |m| m.ready(models));
     let files: Vec<File> = files.iter().copied().filter(|f| !have(f.0)).collect();
     if files.is_empty() {
         say(&serde_json::json!({ "progress": 1.0 }));
