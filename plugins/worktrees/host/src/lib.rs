@@ -309,6 +309,11 @@ impl Plugin for WorktreesPlugin {
                     }
                 });
             }
+            let (left_ctx, left_e, left_port, now) = (ctx.clone(), engine.clone(), port.clone(), engine.clock.now_ms());
+            ctx.spawn(async move {
+                left_ctx.up().await;
+                commands::drop_left(&left_ctx, &left_e, left_port.as_ref(), now).await;
+            });
             // the pane's rows: now, and each time a look ends or a clean-up moves
             let (pub_st, pub_ctx, changed) = (start_st.clone(), ctx.clone(), cleanup.clone());
             ctx.spawn(async move {

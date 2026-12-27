@@ -1,5 +1,5 @@
-//! ADR-0198 over a real `wisp serve`: with `worktrees.makeAhead` on, New task's warm-up (`worktrees.warm {ahead}`) makes
-//! the project's worktree ahead, and the task sent next runs in it under its own branch. Off (the default), nothing is
+//! ADR-0198 over a real `wisp serve`: with `worktrees.makeAhead` on (the default), New task's warm-up (`worktrees.warm {ahead}`) makes
+//! the project's worktree ahead, and the task sent next runs in it under its own branch. Off, nothing is
 //! made.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -48,12 +48,12 @@ async fn a_task_typed_a_while_runs_in_the_worktree_made_ahead() {
     api.cmd("runtime.projectAdd", json!({ "path": repo })).await;
     let warm = json!({ "path": repo, "ahead": true, "mode": "auto" });
 
-    // off by default: the warm-up only fetches
+    api.cmd("settings.set", json!({ "key": "worktrees.makeAhead", "value": false })).await;
     api.cmd("worktrees.warm", warm.clone()).await;
     tokio::time::sleep(Duration::from_millis(1500)).await;
     assert!(spares(&repo).is_empty(), "nothing made with the switch off");
 
-    api.cmd("settings.set", json!({ "key": "worktrees.makeAhead", "value": true })).await;
+    api.cmd("settings.set", json!({ "key": "worktrees.makeAhead", "value": null })).await;
     api.cmd("worktrees.warm", warm.clone()).await;
     let at = Instant::now();
     while spares(&repo).is_empty() {
