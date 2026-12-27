@@ -413,6 +413,7 @@ fn escape(s: &mut App) -> bool {
         }
         () if !s.lens.offers.is_empty() => s.no_offers(),
         () if s.voice.is_some() => s.dictate(),
+        () if s.on_call().is_some_and(|c| c.full && c.jobs && !c.helpers.is_empty()) => s.list_jobs(),
         () if s.on_call().is_some_and(|c| c.full) => s.fold_call(),
         () if s.back.is_some() => s.back = None,
         () if s.nav.card.is_some() => (s.nav.card, s.nav.want) = (None, None),

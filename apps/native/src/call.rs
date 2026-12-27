@@ -130,6 +130,8 @@ pub struct Call {
     pub lost: bool,
     /// it fills the page
     pub full: bool,
+    /// the list of who is at work for it is open
+    pub jobs: bool,
     pub since: Option<Instant>,
     /// your words, and whether you're still saying them
     pub yours: (String, bool),
@@ -293,6 +295,7 @@ impl App {
             muted: false,
             lost: false,
             full: true,
+            jobs: false,
             since: None,
             yours: (String::new(), false),
             said: Vec::new(),
@@ -435,6 +438,18 @@ impl App {
         let Some(c) = self.call.as_mut() else { return };
         c.full = true;
         self.back_to_call();
+    }
+
+    /// Opens the list of who is at work for the call, or shuts it.
+    pub fn list_jobs(&mut self) {
+        if let Some(c) = self.call.as_mut() {
+            c.jobs = !c.jobs;
+        }
+    }
+
+    /// Goes to a job's task; the one the call is in is under it.
+    pub fn open_job(&mut self, id: &str) {
+        if self.call.as_ref().is_some_and(|c| c.key == id) { self.fold_call() } else { self.go(Page::Task(id.to_owned())) }
     }
 
     /// Answers what a helper asks, on the page of the call.
@@ -926,6 +941,7 @@ impl App {
             muted: false,
             lost: false,
             full: true,
+            jobs: false,
             since: None,
             yours: (String::new(), false),
             said: Vec::new(),

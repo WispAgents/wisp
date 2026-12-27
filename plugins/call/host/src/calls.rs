@@ -1028,7 +1028,8 @@ impl Line {
             h.worked |= h.state != HelperState::Done;
         }
         let shown = self.helpers.iter().filter(|h| h.worked);
-        let helpers = shown.map(|h| Helper { id: h.id.clone(), name: h.name.clone(), state: h.state, ask: h.ask.clone() }).collect();
+        let one = |h: &Helping| Helper { id: h.id.clone(), name: h.name.clone(), state: h.state, ask: h.ask.clone(), theirs: h.theirs };
+        let helpers = shown.map(one).collect();
         self.down(&Down::Helpers { helpers });
     }
 
