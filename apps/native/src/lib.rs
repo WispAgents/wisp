@@ -575,7 +575,7 @@ fn spec() -> AppSpec<App> {
             // after the answers are in
             let found = s.seek_late(tx);
             s.post();
-            s.anywhere_beat(tx) || s.float_call(tx) || asked || drew || found || swiped
+            s.anywhere_beat() || s.float_call(tx) || asked || drew || found || swiped
         }),
         ..AppSpec::new("wisp", (1280.0, 820.0), App::start, ui::view)
     }

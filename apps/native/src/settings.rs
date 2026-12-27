@@ -163,7 +163,7 @@ const KNOWN: &[Known] = &[
         "runtime.anywhere",
         Part::General,
         "Start a task from any app",
-        "\u{2325}W opens a box over the app you're in, with a picture of its window. Hold it to talk",
+        "\u{2325}W opens a box over the app you're in, with a picture of its window. Hold it to talk. wisp is in the menu bar too",
     ),
     k("call.model", Part::General, "Who talks", "The model on the call. The work is done by the task's own"),
     k("worktrees.worktree", Part::Worktrees, "A worktree for each new task", "Your own files stay as they are"),

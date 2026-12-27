@@ -21,7 +21,10 @@ document you had to leave for wisp, and say there what you were looking at.
 4. **The box has words and files of its own.** What's half written in the app stays, and the app doesn't change page. Closed,
    the box keeps its words for the next time and drops its pictures. A task that's refused puts its words back.
 5. **It goes to the project and agent New task has picked.** The box says which, and the project can be changed there.
-6. **Off by default**: Settings, General, *Start a task from any app* (`runtime.anywhere`). While it's off the app holds no key.
+6. **wisp is in the menu bar**, with how many tasks need you. Pressed, it shows them as Home does, with their answers right there,
+   then what's working and a line that opens the box. Pressing a task brings the app to it.
+7. **Off by default**: Settings, General, *Start a task from any app* (`runtime.anywhere`). While it's off the app holds no key and
+   isn't in the menu bar.
 
 ## Where
 
@@ -34,7 +37,8 @@ document you had to leave for wisp, and say there what you were looking at.
 ## What it asks of the system
 
 - The key is a Carbon hot key: it needs no permission, and the app hears no other key. If another app has it, wisp says so.
-- The picture needs Screen Recording. Without it the box opens as usual with no picture, and macOS asks once.
+- The picture needs Screen Recording. Without it the box opens as usual with no picture, macOS asks once, and the box has a
+  button to the page where it's allowed.
 - The picture is taken by macOS's `screencapture` into a temporary file, deleted as soon as it's read. Like any attachment it
   goes to the agent's model provider, which is why the box shows it before you press Enter.
 
@@ -47,4 +51,7 @@ document you had to leave for wisp, and say there what you were looking at.
 ## Tests
 
 `apps/native/src/anywhere.rs`: its words and files are its own, a late picture of a closed box is dropped, closing keeps the words,
-and what `screencapture` is told.
+what `screencapture` is
+told, that Enter waits for the picture to be up, and how tall the menu bar's window is.
+
+Pictures: `design/mockups/built-anywhere-{box,menu-bar}-{light,dark}.png`, as the app draws them.

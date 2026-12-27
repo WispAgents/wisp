@@ -1,21 +1,66 @@
 //! The box over your other apps (ADR-0271): what goes with it, your words, and what it runs on.
 
 use rune::{El, Key, col, el, row, text, text_input};
+use wisp_view::model::s;
+use wisp_view::sections::Section;
 
-use super::{Look, ic, icon_button};
+use super::{Look, home, ic, icon_button};
 use crate::anywhere::{FIELD, KEY};
 use crate::icons;
 use crate::state::App;
 use crate::theme;
 
-pub fn view(app: &App, cx: &mut rune::Cx<App>) -> El {
+/// The menu bar's window: what needs you with its answers, what's at work, and a new task.
+pub fn tray(app: &App, cx: &mut rune::Cx<App>) -> El {
+    let l = &look(app, cx);
+    let t = &l.t;
+    let need = home::needs(app);
+    let cards = need.iter().map(|(id, x)| home::card(app, id, x, l));
+    let works = app.list(Section::Working).iter().filter_map(|id| Some((id, app.task(id)?))).map(|(id, x)| {
+        let to = id.clone();
+        row()
+            .key(format!("tray-{id}"))
+            .role("button")
+            .focusable(true)
+            .w_full()
+            .h(40.0)
+            .px(8.0)
+            .center_y()
+            .radius(theme::round(8.0))
+            .hover_fill(t.hov)
+            .child(text(s(x, "title").to_owned()).font(theme::row()).color(t.ink).grow(1.0).min_w(0.0).truncate())
+            .child(text("Working").font(theme::small()).color(t.mut_).nowrap())
+            .on_press(move |a: &mut App| a.go(crate::state::Page::Task(to.clone())))
+    });
+    let none = need.is_empty().then(|| text("Nothing needs you").font(theme::row()).color(t.mut_));
+    let new = row()
+        .key("tray-new")
+        .role("button")
+        .label("New task")
+        .focusable(true)
+        .w_full()
+        .h(44.0)
+        .px(12.0)
+        .center_y()
+        .shrink_by(0.0)
+        .radius(theme::round(12.0))
+        .fill(t.up)
+        .hover_fill(t.hov)
+        .child(text("What should get done?").font(theme::row()).color(t.mut_).grow(1.0))
+        .child(text("\u{2325}W").font(theme::small()).color(t.mut_).nowrap())
+        .on_press(App::tray_to_box);
+    let list =
+        col().w_full().grow(1.0).min_h(0.0).gap(8.0).scroll(rune::ScrollSpec::default()).children(none).children(cards).children(works);
+    frame("tray", "wisp", l).child(list).child(new)
+}
+
+fn look(app: &App, cx: &mut rune::Cx<App>) -> Look {
     let k = app.drawn_at();
     cx.zoom(k);
     let (w, h) = cx.window_size();
     let (w, h) = (w / k, h / k);
-    let t = app.worn[usize::from(app.dark.unwrap_or_else(|| cx.system_dark()))];
-    let l = &Look {
-        t,
+    Look {
+        t: app.worn[usize::from(app.dark.unwrap_or_else(|| cx.system_dark()))],
         phone: false,
         finger: crate::sys::finger(),
         rows: app.shape.rows,
@@ -28,19 +73,17 @@ pub fn view(app: &App, cx: &mut rune::Cx<App>) -> El {
         top: 0.0,
         clock: 0.0,
         bottom: 0.0,
-    };
-    col()
-        .key("anywhere")
-        .role("group")
-        .label("New task")
-        .w_full()
-        .h_full()
-        .px(16.0)
-        .py(16.0)
-        .gap(12.0)
-        .radius(16.0)
-        .fill(t.bg)
-        .border(1.0, t.line)
+    }
+}
+
+fn frame(key: &'static str, name: &'static str, l: &Look) -> El {
+    let all = col().key(key).role("group").label(name).w_full().h_full().px(16.0).py(16.0).gap(12.0);
+    all.radius(16.0).fill(l.t.bg).border(1.0, l.t.line)
+}
+
+pub fn view(app: &App, cx: &mut rune::Cx<App>) -> El {
+    let l = &look(app, cx);
+    frame("anywhere", "New task", l)
         .window_drag()
         .child(with_it(app, l))
         .child(col().w_full().grow(1.0).min_h(0.0).scroll(rune::ScrollSpec::default()).children(field(app, l)))
@@ -63,8 +106,12 @@ fn with_it(app: &App, l: &Look) -> El {
             .child(text(f.name.trim_end_matches(".png").to_owned()).font(theme::row()).color(ink).nowrap())
             .child(icon_button(&format!("anywhere-off-{n}"), &icons::X, "Take it off", l).on_press(move |s: &mut App| s.detach_in(KEY, n)))
     });
+    let blind = app
+        .anywhere
+        .blind()
+        .then(|| super::button("anywhere-allow", "Allow a picture of your window", false, l).on_press(App::allow_seeing));
     let add = icon_button("anywhere-add", &icons::PLUS, "Add a picture", l).on_press(App::anywhere_add);
-    row().w_full().h(32.0).gap(8.0).center_y().children(files).child(add)
+    row().w_full().h(32.0).gap(8.0).center_y().children(files).children(blind).child(add)
 }
 
 fn field(app: &App, l: &Look) -> Option<El> {
@@ -79,9 +126,9 @@ fn field(app: &App, l: &Look) -> Option<El> {
             .wrap()
             .on_edit_opt(|s: &mut App| s.drafts.get_mut(KEY))
             .on_input_paste(|s: &mut App, c: &rune::ClipboardContent, _: &mut rune::Tx| s.pasted_in(KEY, c))
-            .on_input_key(|s: &mut App, e: &rune::KeyEvent, tx: &mut rune::Tx| match &e.key {
+            .on_input_key(|s: &mut App, e: &rune::KeyEvent, _: &mut rune::Tx| match &e.key {
                 Key::Enter if !e.mods.shift => {
-                    s.anywhere_send(tx);
+                    s.anywhere_send();
                     true
                 }
                 _ => false,
@@ -113,7 +160,19 @@ fn under(app: &App, l: &Look) -> El {
         .child(ic(&icons::FOLDER, 14.0, t.mut_))
         .child(say(project))
         .on_press(App::anywhere_project);
-    let send = icon_button("anywhere-send", &icons::UP, "Start the task", l).on_press(App::anywhere_send);
+    let empty = app.anywhere_words().is_empty();
+    let send = el()
+        .key("anywhere-send")
+        .role("button")
+        .label("Start the task")
+        .focusable(true)
+        .size(32.0, 32.0)
+        .radius(16.0)
+        .center()
+        .fill(if empty { t.line } else { t.main })
+        .child(ic(&icons::UP, 16.0, if empty { t.mut_ } else { t.on_main }))
+        .on_press(App::anywhere_send);
+    let mark = crate::logos::of(&app.pick.agent, t).map(|(i, c)| ic(i, 14.0, c));
     row()
         .w_full()
         .h(32.0)
@@ -121,7 +180,7 @@ fn under(app: &App, l: &Look) -> El {
         .center_y()
         .child(pick)
         .child(say(app.where_new()))
-        .child(say(agent))
+        .child(row().gap(8.0).center_y().children(mark).child(say(agent)))
         .child(el().grow(1.0))
         .child(say(now.to_owned()))
         .child(send)

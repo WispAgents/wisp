@@ -1071,6 +1071,7 @@ impl App {
     }
 
     pub fn go(&mut self, page: Page) {
+        self.anywhere.went = true;
         if self.page == page {
             self.drawer = false;
             return;

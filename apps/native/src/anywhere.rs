@@ -18,14 +18,19 @@ pub const KEY: &str = "~anywhere";
 pub const FIELD: &str = "anywhere-in";
 /// Held for longer than this, the key means "listen".
 const HOLD: u128 = 300;
-const SIZE: (f32, f32) = (620.0, 176.0);
+pub const SIZE: (f32, f32) = (620.0, 176.0);
+/// The menu bar's window.
+pub const TRAY: (f32, f32) = (400.0, 480.0);
 /// macOS: on every desktop, beside an app that fills the screen, and out of the way of the key that goes through an app's windows.
 const EVERYWHERE: usize = 1 | 1 << 6 | 1 << 8;
 
 #[derive(Default)]
+#[allow(clippy::struct_excessive_bools)] // each is a fact of its own
 pub struct Anywhere {
     #[cfg(target_os = "macos")]
     key: Option<wisp_mac::hotkey::Held>,
+    /// the system lets the app see no other app's window
+    blind: bool,
     /// another app has the key: said once
     taken: bool,
     /// since when the key is down
@@ -35,6 +40,14 @@ pub struct Anywhere {
     /// it goes once its files are up and its last word is in
     goes: bool,
     window: Option<rune::WindowHandle>,
+    #[cfg(target_os = "macos")]
+    item: Option<wisp_mac::status::Item>,
+    /// what the menu bar says now
+    said: String,
+    /// the menu bar's own window
+    tray: Option<rune::WindowHandle>,
+    /// something pressed asked for a page of the app
+    pub went: bool,
     /// counts the pictures, so a late one of a box you closed is let go
     turn: u64,
 }
@@ -43,6 +56,12 @@ impl Anywhere {
     #[must_use]
     pub fn open(&self) -> bool {
         self.window.is_some()
+    }
+
+    /// No picture of the window you're in: the system says no.
+    #[must_use]
+    pub fn blind(&self) -> bool {
+        self.blind
     }
 
     #[must_use]
@@ -54,6 +73,20 @@ impl Anywhere {
     pub fn goes(&self) -> bool {
         self.goes
     }
+}
+
+/// What the menu bar reads with this many tasks waiting for you.
+#[must_use]
+pub fn bar_says(need: usize) -> String {
+    if need == 0 { "wisp".to_owned() } else { format!("wisp {need}") }
+}
+
+/// As tall as what's in it, up to [`TRAY`]; past that it scrolls.
+#[must_use]
+#[allow(clippy::cast_precision_loss)] // a few tasks
+pub fn tray_high(need: usize, works: usize) -> f32 {
+    let list = if need == 0 { 28.0 } else { need as f32 * 156.0 } + works as f32 * 48.0;
+    (88.0 + list).min(TRAY.1)
 }
 
 /// Which picture to take.
@@ -93,8 +126,9 @@ fn unseen() -> bool {
 
 impl App {
     /// The key is this app's while the switch is on.
-    pub fn anywhere_beat(&mut self, tx: &mut Tx) -> bool {
+    pub fn anywhere_beat(&mut self) -> bool {
         self.hold_key();
+        self.menu_bar();
         let a = &self.anywhere;
         if a.down.is_some_and(|t| t.elapsed().as_millis() >= HOLD) && !a.talks && a.open() {
             self.anywhere.talks = true;
@@ -114,7 +148,7 @@ impl App {
             }
         }
         if self.anywhere.goes && !self.anywhere.talks {
-            return self.anywhere_go(tx);
+            return self.anywhere_go();
         }
         false
     }
@@ -124,6 +158,8 @@ impl App {
         let on = *self.conf(ON) == Value::Bool(true) && !self.solo;
         if !on {
             self.anywhere.key = None;
+            self.anywhere.item = None;
+            self.anywhere.said.clear();
             self.anywhere.taken = false;
         } else if self.anywhere.key.is_none() && !self.anywhere.taken {
             wisp_mac::hotkey::on_key(|down| {
@@ -142,6 +178,90 @@ impl App {
     #[cfg(not(target_os = "macos"))]
     fn hold_key(&mut self) {}
 
+    /// The menu bar: wisp's name, and how many tasks need you.
+    #[cfg(target_os = "macos")]
+    fn menu_bar(&mut self) {
+        if *self.conf(ON) != Value::Bool(true) || self.solo || unseen() {
+            return;
+        }
+        if self.anywhere.item.is_none() {
+            self.anywhere.item = wisp_mac::status::Item::new(|_, _| {
+                if let Some(app) = crate::afloat::handle() {
+                    app.update_if(Self::tray_pressed);
+                }
+            });
+        }
+        let says = bar_says(self.need.len());
+        if let Some(i) = self.anywhere.item.as_ref().filter(|_| says != self.anywhere.said) {
+            i.say(&says);
+            self.anywhere.said = says;
+        }
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn menu_bar(&mut self) {}
+
+    /// Pressed again, it closes.
+    pub fn tray_pressed(&mut self, tx: &mut Tx) -> bool {
+        if let Some(w) = self.anywhere.tray.take() {
+            w.close();
+            return true;
+        }
+        self.anywhere.went = false;
+        let k = self.drawn_at();
+        let high = tray_high(self.need.len(), self.list(wisp_view::sections::Section::Working).len());
+        let options = WindowOptions::default()
+            .borderless(true)
+            .transparent(true)
+            .always_on_top(true)
+            .click_through(unseen())
+            .min_size((TRAY.0 * k, high * k))
+            .macos(|m| m.nonactivating_panel(true).shadow(true).corner_radius(16.0 * k).collection_behavior(EVERYWHERE));
+        let spec = SharedWindowSpec::new("tray", "wisp", (TRAY.0 * k, high * k), crate::ui::anywhere::tray)
+            .options(options)
+            .poll(|s, _, tx| {
+                if unseen() {
+                    tx.set_window_opacity(0.01);
+                }
+                // a task's card was pressed: the app comes to the front with it
+                let went = std::mem::take(&mut s.anywhere.went);
+                if went {
+                    s.tray_to_app();
+                }
+                went
+            })
+            .on_close(|s, _| s.anywhere.tray = None)
+            .on_open_failed(|s, _, _| s.anywhere.tray = None)
+            .on_created(|w| {
+                let under =
+                    rune::OverlayPlacement::Edge { edge: rune::ScreenEdge::Top, margin: 32.0, align: rune::Align::End, inset: 16.0 };
+                w.place(rune::DisplayTarget::UnderPointer, under);
+            });
+        self.anywhere.tray = Some(tx.open_shared_window(spec));
+        true
+    }
+
+    /// From the menu bar's window to the box.
+    pub fn tray_to_box(&mut self, tx: &mut Tx) {
+        if let Some(w) = self.anywhere.tray.take() {
+            w.close();
+        }
+        if !self.anywhere.open() {
+            self.key_down(tx);
+            self.anywhere.down = None;
+        }
+    }
+
+    /// From the menu bar's window to a task, in the app.
+    fn tray_to_app(&mut self) {
+        if let Some(w) = self.anywhere.tray.take() {
+            w.close();
+        }
+        if let Some(app) = crate::afloat::handle() {
+            app.open();
+        }
+    }
+
     pub fn key_down(&mut self, tx: &mut Tx) -> bool {
         if self.anywhere.open() {
             self.anywhere_shut();
@@ -155,8 +275,8 @@ impl App {
         #[cfg(not(target_arch = "wasm32"))]
         crate::net::later(u64::try_from(HOLD).unwrap_or(300) + 20, || {
             if let Some(app) = crate::afloat::handle() {
-                app.update_if(|s: &mut Self, tx| {
-                    s.anywhere_beat(tx);
+                app.update_if(|s: &mut Self, _| {
+                    s.anywhere_beat();
                     true
                 });
             }
@@ -171,7 +291,8 @@ impl App {
     /// The window you're in goes with it by itself, unless the system doesn't let the app see it.
     #[cfg(target_os = "macos")]
     fn see_window(&mut self) {
-        if !wisp_mac::front::may_see() {
+        self.anywhere.blind = !wisp_mac::front::may_see();
+        if self.anywhere.blind {
             wisp_mac::front::ask_to_see();
             return;
         }
@@ -204,6 +325,11 @@ impl App {
         fits
     }
 
+    /// Where macOS lets an app see the others' windows.
+    pub fn allow_seeing(&mut self, tx: &mut Tx) {
+        let _ = tx.open_url("x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture");
+    }
+
     fn anywhere_window(&self) -> SharedWindowSpec<Self> {
         let k = self.drawn_at();
         let options = WindowOptions::default()
@@ -211,6 +337,7 @@ impl App {
             .transparent(true)
             .always_on_top(true)
             .click_through(unseen())
+            .min_size((SIZE.0 * k, SIZE.1 * k))
             .macos(|m| m.nonactivating_panel(true).shadow(true).corner_radius(16.0 * k).collection_behavior(EVERYWHERE));
         SharedWindowSpec::new("anywhere", "New task", (SIZE.0 * k, SIZE.1 * k), crate::ui::anywhere::view)
             .options(options)
@@ -221,7 +348,7 @@ impl App {
                 if tx.focused().is_none() {
                     tx.focus_when_shown(FIELD, false);
                 }
-                s.anywhere_beat(tx)
+                s.anywhere_beat()
             })
             .on_close(|s, _| s.anywhere_closed())
             .on_open_failed(|s, _, _| s.anywhere_closed())
@@ -257,15 +384,15 @@ impl App {
     }
 
     /// Enter: it goes now, or as soon as its files are up.
-    pub fn anywhere_send(&mut self, tx: &mut Tx) {
+    pub fn anywhere_send(&mut self) {
         if self.anywhere_words().is_empty() {
             return;
         }
         self.anywhere.goes = true;
-        self.anywhere_go(tx);
+        self.anywhere_go();
     }
 
-    fn anywhere_go(&mut self, _: &mut Tx) -> bool {
+    fn anywhere_go(&mut self) -> bool {
         let files = self.files.get(KEY).cloned().unwrap_or_default();
         if files.iter().any(|f| f.sent.is_none()) {
             return false;
@@ -327,6 +454,17 @@ mod tests {
     }
 
     #[test]
+    fn the_menu_bar_says_how_many_need_you() {
+        assert_eq!((bar_says(0).as_str(), bar_says(3).as_str()), ("wisp", "wisp 3"));
+    }
+
+    #[test]
+    fn its_window_is_as_tall_as_what_is_in_it() {
+        assert!(tray_high(0, 0) < tray_high(0, 1) && tray_high(0, 1) < tray_high(1, 1));
+        assert!((tray_high(9, 9) - TRAY.1).abs() < f32::EPSILON);
+    }
+
+    #[test]
     fn a_picture_is_taken_quietly_of_what_was_asked() {
         assert_eq!(told(Shot::Window(42), "/t/a.png"), ["-x", "-o", "-l42", "/t/a.png"]);
         assert_eq!(told(Shot::Screen, "/t/a.png"), ["-x", "/t/a.png"]);
@@ -344,6 +482,21 @@ mod tests {
         a.detach_in(KEY, n);
         assert!(a.files[KEY].is_empty(), "yours to take off");
         assert_eq!(a.draft().unwrap().text, "half written");
+    }
+
+    #[test]
+    fn enter_waits_for_the_picture_to_be_up() {
+        let mut a = app();
+        a.drafts.insert(KEY.to_owned(), TextEdit::new("fix it"));
+        a.shot_came(0, "This window.png", vec![1]);
+        a.anywhere.goes = true;
+        assert!(!a.anywhere_go(), "still on its way");
+        assert_eq!(a.anywhere_words(), "fix it");
+        let n = a.files[KEY][0].n;
+        a.attached(KEY, n, Ok(json!({ "id": "f", "name": "This window.png", "mime": "image/png", "size": 1 })));
+        assert!(a.anywhere_go());
+        assert_eq!(a.anywhere_words(), "", "it went");
+        assert!(!a.files.contains_key(KEY) && !a.anywhere.goes());
     }
 
     #[test]

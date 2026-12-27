@@ -130,13 +130,17 @@ pub fn obey(s: &mut App, tx: &mut Tx) -> bool {
             s.key_down(tx);
         }
         #[cfg(debug_assertions)]
+        Some("tray") => {
+            s.tray_pressed(tx);
+        }
+        #[cfg(debug_assertions)]
         Some("key up") => {
             s.key_up();
         }
         #[cfg(debug_assertions)]
         Some(w) if w.starts_with("anywhere ") => {
             s.drafts.insert(crate::anywhere::KEY.to_owned(), rune::TextEdit::new(&w[9..]));
-            s.anywhere_send(tx);
+            s.anywhere_send();
         }
         #[cfg(debug_assertions)]
         Some("end call") => s.hang_up(),
