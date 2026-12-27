@@ -31,6 +31,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Each task keeps its side panel.** Open or closed, the tab it was on and the side discussion you were in come back with the task,
+  after a restart too. Going to another task no longer closes the panel when it showed a side discussion: it opens on Review.
 - **A task's buttons stay at the right when Activity is open.** With *Tasks side by side* on, Activity stood beside the whole page and
   pushed them to its left. It's part of its task now, under the task's title and buttons, also with several on screen.
 - **The box over your other apps answers you.** Esc closes it and keeps your words. Once you send a task, a line at the bottom of the

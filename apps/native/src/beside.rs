@@ -98,8 +98,15 @@ impl App {
         if self.beside.is_some() && !self.panel.fresh {
             return self.show(Some(Tab::Side));
         }
+        // which ones there are comes with the list
+        if !self.loaded {
+            return self.show(Some(Tab::Side));
+        }
+        let was = self.layout_mut().and_then(|x| x.side.take());
         // one that has a place among the tasks isn't the panel's too
-        match self.sides_of(&id).into_iter().map(|x| x.0.clone()).find(|k| !self.tiled() || !self.tile(k)) {
+        let mut all = self.sides_of(&id).into_iter().map(|x| x.0).filter(|k| !self.tiled() || !self.tile(k));
+        let last = all.clone().next();
+        match all.find(|k| was.as_ref() == Some(*k)).or(last).filter(|_| was.as_deref() != Some("")).cloned() {
             Some(k) => self.open_beside(&k),
             None => self.fresh_side(),
         }
@@ -227,6 +234,10 @@ impl App {
 
     /// A discussion that was settled or deleted closes by itself; the tab goes on to the next one.
     pub fn check_beside(&mut self) {
+        // the list came after the task was opened
+        if self.loaded && self.beside.is_none() && !self.panel.fresh && self.in_sight(Tab::Side) {
+            self.take_layout();
+        }
         let over = self.beside.as_ref().is_some_and(|b| self.task(&b.t.task).map_or(!b.turns.is_empty(), |t| settled(t) && !b.settled));
         if !over {
             return;
