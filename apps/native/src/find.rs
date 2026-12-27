@@ -327,6 +327,15 @@ impl App {
         }
     }
 
+    /// The task found opens side by side with the one you're in. False: it isn't a task, or they don't stand so.
+    pub fn find_beside(&mut self, i: usize) -> bool {
+        let hit = self.find.as_ref().and_then(|f| f.hits.get(i)).filter(|_| self.tiles_on());
+        let Some(To::Page(Page::Task(id))) = hit.map(|h| h.to.clone()) else { return false };
+        self.find = None;
+        self.open_tile(&id);
+        true
+    }
+
     pub fn pick_find(&mut self, i: usize, tx: &mut Tx) {
         let Some(to) = self.find.as_ref().and_then(|f| f.hits.get(i)).map(|h| h.to.clone()) else { return };
         self.find = None;

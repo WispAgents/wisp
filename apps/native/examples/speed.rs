@@ -38,7 +38,7 @@ fn task(i: usize) -> Value {
         "summary": { "project": format!("project-{}", i % 12), "status": state, "preview": "The list draws only the rows on screen now.", "live": "Editing src/list.rs" } })
 }
 
-fn event(seq: usize, turn: usize) -> Value {
+fn event(of: &str, seq: usize, turn: usize) -> Value {
     let body = match seq % 4 {
         0 => {
             json!({ "kind": "text", "text": "The slow part is the **sort**. I'll measure it with `cargo bench` before I change anything, then compare." })
@@ -49,26 +49,27 @@ fn event(seq: usize, turn: usize) -> Value {
         2 => json!({ "kind": "tool_output", "callId": format!("c{}", seq - 1), "text": "ok. 41 passed" }),
         _ => json!({ "kind": "tool", "tool": "edit", "label": "Editing src/list.rs", "callId": format!("c{seq}"), "file": "src/list.rs" }),
     };
-    json!({ "id": seq, "seq": seq, "t": 1_790_000_000_000_i64 + i64::try_from(seq).unwrap_or(0), "kind": body["kind"], "turn_id": format!("u{turn:04}"), "session_id": OPEN, "body": body })
+    json!({ "id": seq, "seq": seq, "t": 1_790_000_000_000_i64 + i64::try_from(seq).unwrap_or(0), "kind": body["kind"], "turn_id": format!("u{turn:04}"), "session_id": of, "body": body })
 }
 
 fn row(e: &str, id: String, v: Value) -> Row {
     Row { e: e.to_owned(), id, v }
 }
 
-fn transcript() -> Vec<Row> {
-    let mut rows = vec![row("session", OPEN.to_owned(), task(0))];
+fn transcript(i: usize) -> Vec<Row> {
+    let of = format!("t{i:05}");
+    let mut rows = vec![row("session", of.clone(), task(i))];
     let mut seq = 0;
     for t in 0..TURNS {
         let status = if t + 1 == TURNS { "running" } else { "done" };
-        let mut v = json!({ "id": format!("u{t:04}"), "idx": t, "session_id": OPEN, "status": status, "prompt": "Make it faster and show me the numbers", "started_at": 1, "body": { "agent": "claude" },
+        let mut v = json!({ "id": format!("u{t:04}"), "idx": t, "session_id": of, "status": status, "prompt": "Make it faster and show me the numbers", "started_at": 1, "body": { "agent": "claude" },
             "answer": "## It is faster\n\nThe sort ran on every keystroke. It runs once per change now.\n\n- 5,000 rows: **2 ms**\n- Before: 41 ms\n\n```rust\nlist.sort_by_key(|r| r.at);\n```" });
         if status == "done" {
             v["ended_at"] = json!(90_000);
         }
         rows.push(row("turn", format!("u{t:04}"), v));
         for _ in 0..20 {
-            rows.push(row("event", seq.to_string(), event(seq, t)));
+            rows.push(row("event", seq.to_string(), event(&of, seq, t)));
             seq += 1;
         }
     }
@@ -162,7 +163,7 @@ impl Bench {
     }
 
     fn task(&mut self) {
-        let rows = transcript();
+        let rows = transcript(0);
         let t = self.time(|rt| {
             rt.update(|s, _| {
                 s.go(Page::Task(OPEN.to_owned()));
@@ -175,7 +176,7 @@ impl Bench {
         }
         let took = (TURNS * 20..TURNS * 20 + 200)
             .map(|seq| {
-                let v = vec![event(seq, TURNS - 1)];
+                let v = vec![event(OPEN, seq, TURNS - 1)];
                 self.hear(op(topic(&format!("session:{OPEN}")), "event", seq.to_string(), Change::Append { v }))
             })
             .collect();
@@ -229,6 +230,32 @@ impl Bench {
             .collect();
         self.say("switching tasks, to its frame", 8.0, took);
     }
+
+    /// Four long tasks side by side, all at work.
+    fn tiles(&mut self) {
+        self.rt.update(|s, _| {
+            s.conf.insert(wisp_native::tiles::SHOW.to_owned(), json!({ "value": true }));
+            s.go(Page::Task(OPEN.to_owned()));
+            (1..4).for_each(|i| s.open_tile(&format!("t{i:05}")));
+            s.hear((0..4).map(|i| News::Snapshot(format!("session:t{i:05}"), transcript(i))).collect());
+        });
+        for _ in 0..30 {
+            self.rt.frame(TICK);
+        }
+        let took = (TURNS * 20..TURNS * 20 + 200)
+            .map(|seq| {
+                let of = format!("t{:05}", seq % 4);
+                let v = vec![event(&of, seq, TURNS - 1)];
+                self.hear(op(topic(&format!("session:{of}")), "event", seq.to_string(), Change::Append { v }))
+            })
+            .collect();
+        self.say("a step arrives in one of four side by side", 8.0, took);
+        let took = (0..60).map(|i| self.time(|rt| rt.update(|s, _| s.go(Page::Task(format!("t{:05}", i % 4)))))).collect();
+        self.say("going from one of the four to another", 8.0, took);
+        self.rt.update(|s, _| s.hold_line(0, None));
+        let took = (0..120_u8).map(|i| self.time(|rt| rt.update(|s, _| s.pull_line(0, None, f32::from(i))))).collect();
+        self.say("pulling the line between two, a frame", 8.0, took);
+    }
 }
 
 /// Letters no font of ours has, laid out before anything is timed. A window draws at once and puts them right when the
@@ -258,6 +285,9 @@ fn main() -> ExitCode {
         b.home();
         b.task();
         b.hands();
+        if name == "a desktop window" {
+            b.tiles();
+        }
         done.push((name, b));
     }
     // last: it waits between frames, and what's timed after a wait is slower for it

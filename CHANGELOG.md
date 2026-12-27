@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Tasks side by side.** Drag a task from the list onto the page and have several on screen, each as wide and as tall as you make
+  it. The others make room while you hold it. Move one by its title, let it go over the list or press its ✕ to put it away,
+  double-press a title to give it the window, and Esc to have the others back. Each one streams; press one to be in it, or use ⌥⌘
+  and the arrows. The app opens with them where you left them. Off by default: Settings → Tasks → *Tasks side by side* (ADR-0285).
 - **trywisp.dev shows the terminal app.** The window on the home page has *TUI* after App, Code and CLI: the same tasks in `wisp tui`.
 - **trywisp.dev shows where agents run.** The home page ends with your computers, the cloud, and a sandbox for each agent: in Wisp
   Agents Cloud, or on your own AWS, Google Cloud, Azure, Cloudflare, Vercel or Docker, with the guide for AWS.

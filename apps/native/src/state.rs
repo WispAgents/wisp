@@ -248,6 +248,7 @@ pub struct App {
     /// a phone's width, and the tallest it was at that width: without its keyboard
     pub tallest: std::cell::Cell<(f32, f32)>,
     pub panel: Panel,
+    pub tiles: crate::tiles::Tiles,
     /// the open task's shell, and the app it runs
     pub shell: Option<crate::term::Term>,
     pub run: Option<crate::term::Term>,
@@ -727,6 +728,8 @@ impl App {
         // in a browser the address says where to be
         self.back_to = kept.get("open").and_then(Value::as_str).filter(|_| cfg!(not(target_arch = "wasm32"))).map(str::to_owned);
         self.take_more(kept.get("more").unwrap_or(&Value::Null));
+        self.tiles.cols = crate::tiles::taken(kept.pointer("/tiles/1").unwrap_or(&Value::Null));
+        kept.pointer("/tiles/0").and_then(Value::as_str).unwrap_or_default().clone_into(&mut self.tiles.at);
         self.spot.take_up(kept.get("places").unwrap_or(&Value::Null));
         s(kept, "cleans").clone_into(&mut self.cleans);
         self.no_tips = kept.get("noTips") == Some(&Value::Bool(true));
@@ -809,6 +812,7 @@ impl App {
             kept: Vec::new(),
             turns: Vec::new(),
             panel: Panel::default(),
+            tiles: crate::tiles::Tiles::default(),
             shell: None,
             run: None,
             room: None,
@@ -1090,6 +1094,7 @@ impl App {
         Some(self.drafts.entry(k).or_insert_with(|| TextEdit::new("")))
     }
 
+    #[allow(clippy::too_many_lines)] // what each part of a page forgets as you leave it
     pub fn go(&mut self, page: Page) {
         self.anywhere.went = true;
         if self.page == page {
@@ -1098,7 +1103,13 @@ impl App {
         }
         self.pad_left();
         self.pad.back = false;
-        self.left_page();
+        // from one task on screen to another: neither was left
+        let within = self.tiles_go(&page);
+        let side = within && self.panel.tab == Some(crate::panel::Tab::Side);
+        if !within {
+            self.left_page();
+            self.tiles.full = false;
+        }
         // what a face said while you pointed at it goes with the page you left
         (self.nav.card, self.nav.want) = (None, None);
         if let Page::Task(id) = &self.page {
@@ -1115,24 +1126,31 @@ impl App {
         self.leave_talks();
         self.unfollow();
         let turns = std::mem::take(&mut self.turns);
+        let dirty = std::mem::take(&mut self.dirty);
         if let Some(t) = self.open.take() {
-            self.put_by(t, turns);
+            if within {
+                self.tiles.seats.insert(t.task.clone(), crate::beside::Seat { t, turns, dirty, settled: true });
+            } else {
+                self.put_by(t, turns);
+            }
         }
-        self.dirty = Dirty::No;
         self.end_design();
         if let (Some(id), Some(f)) = (&self.before, self.panel.file.take().filter(crate::files::Opened::changed)) {
             self.left.insert(id.clone(), f);
         }
         // the panel stays open where you left it, for the task you go to
         self.panel = self.panel.next();
-        self.pics.clear();
-        self.films.clear();
-        self.covers.clear();
+        if !within {
+            self.pics.clear();
+            self.films.clear();
+            self.covers.clear();
+            self.opened.clear();
+            self.longer.clear();
+        }
         self.end_mini();
         self.zoom = None;
         self.watching = None;
         self.to_run = None;
-        self.opened.clear();
         self.spot.open(&page);
         self.end_seek();
         self.hover = None;
@@ -1142,7 +1160,6 @@ impl App {
         self.ask = None;
         self.shut_sheet();
         (self.card, self.keys_of, self.taking, self.shown, self.whole) = (None, None, None, None, false);
-        self.longer.clear();
         self.suggest = None;
         self.drawer = false;
         if let Page::Member(id) = &page {
@@ -1172,10 +1189,14 @@ impl App {
             _ => {}
         }
         if let Page::Task(id) = &page {
-            self.wake_for(id);
-            self.on(id).watch(format!("session:{id}"), true);
-            let (open, turns) = self.from_kept(id);
-            (self.open, self.turns) = (Some(open), turns);
+            if let Some(b) = self.tiles.seats.remove(id) {
+                (self.open, self.turns, self.dirty) = (Some(b.t), b.turns, b.dirty);
+            } else {
+                self.wake_for(id);
+                self.on(id).watch(format!("session:{id}"), true);
+                let (open, turns) = self.from_kept(id);
+                (self.open, self.turns) = (Some(open), turns);
+            }
             self.panel.file = self.left.remove(id);
             self.drafts.entry(id.clone()).or_insert_with(|| TextEdit::new(""));
             if self.task(id).is_some_and(|t| t.get("unread").and_then(Value::as_bool) == Some(true)) {
@@ -1183,6 +1204,10 @@ impl App {
             }
         }
         self.turn_to(page);
+        self.seat();
+        if side {
+            self.tiles_side();
+        }
         self.home_pieces();
         self.past.versus.clear();
         self.read_runs();
@@ -1223,7 +1248,7 @@ impl App {
             if let Some(b) = &mut self.beside {
                 b.dirty = Dirty::All;
             }
-            for b in self.talks.values_mut() {
+            for b in self.talks.values_mut().chain(self.tiles.seats.values_mut()) {
                 b.dirty = Dirty::All;
             }
         }
@@ -1342,7 +1367,7 @@ impl App {
                         let link = self.on(id).clone();
                         let seat = self.beside.as_mut().map(|b| (&mut b.t, &mut b.dirty));
                         let main = self.open.as_mut().map(|o| (o, &mut self.dirty));
-                        let talks = self.talks.values_mut().map(|b| (&mut b.t, &mut b.dirty));
+                        let talks = self.talks.values_mut().chain(self.tiles.seats.values_mut()).map(|b| (&mut b.t, &mut b.dirty));
                         if let Some((o, dirty)) = main.into_iter().chain(seat).chain(talks).find(|x| x.0.task == id) {
                             o.snapshot(rows);
                             // the first look is the latest turns; the older ones' answers and steps come right after,
@@ -1356,9 +1381,8 @@ impl App {
                 },
                 News::Ops(ops) => list |= self.ops(ops),
                 News::Live(v) => {
-                    for o in
-                        self.open.iter_mut().chain(self.beside.as_mut().map(|b| &mut b.t)).chain(self.talks.values_mut().map(|b| &mut b.t))
-                    {
+                    let more = self.talks.values_mut().chain(self.tiles.seats.values_mut()).map(|b| &mut b.t);
+                    for o in self.open.iter_mut().chain(self.beside.as_mut().map(|b| &mut b.t)).chain(more) {
                         o.live = LiveText::frames(o.live.take(), &v, &o.task);
                     }
                 }
@@ -1396,6 +1420,7 @@ impl App {
         self.read_ways_out();
         self.read_wants();
         self.check_beside();
+        self.check_tiles();
         self.read_panel();
         self.old_toasts() || drew
     }
@@ -1532,7 +1557,7 @@ impl App {
         if let Some(b) = &mut self.beside {
             take_in(&mut b.t, &mut b.dirty, ops);
         }
-        for b in self.talks.values_mut() {
+        for b in self.talks.values_mut().chain(self.tiles.seats.values_mut()) {
             take_in(&mut b.t, &mut b.dirty, ops);
         }
     }
@@ -1928,7 +1953,7 @@ impl App {
         if let Some(b) = &mut self.beside {
             reread(&b.t, &mut b.turns, &mut b.dirty);
         }
-        for b in self.talks.values_mut() {
+        for b in self.talks.values_mut().chain(self.tiles.seats.values_mut()) {
             reread(&b.t, &mut b.turns, &mut b.dirty);
         }
     }
@@ -1951,7 +1976,9 @@ impl App {
         self.on(id).cmd(cmd, args, For::Moved(id.to_owned(), Box::new(was.clone())));
         self.toast(said, Some(Undo::Task(id.to_owned(), was)));
         self.back = None;
-        if self.page == Page::Task(id.to_owned()) {
+        if self.tiled() && self.tile(id) {
+            self.put_tile_away(id);
+        } else if self.page == Page::Task(id.to_owned()) {
             self.go(next);
         }
     }

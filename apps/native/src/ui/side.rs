@@ -358,26 +358,28 @@ fn side_key(s: &App, i: usize) -> std::borrow::Cow<'_, str> {
 }
 
 /// A task in hand, over the list.
-struct Held(String);
+pub struct Held(pub String);
+
+/// How it looks while you drag it.
+pub fn in_hand(title: &str, l: &Look) -> El {
+    row()
+        .h(32.0)
+        .max_w(240.0)
+        .px(12.0)
+        .center_y()
+        .radius(theme::round(8.0))
+        .fill(l.t.bg)
+        .border(1.0, l.t.line)
+        .shadow(4.0, 16.0, l.t.shade)
+        .child(text(title.to_owned()).font(theme::row()).color(l.t.ink).truncate())
+}
 
 /// A row you can drag to another place in its list, with a line where it would land.
 fn moves(app: &App, id: &str, title: &str, h: f32, r: El, l: &Look) -> El {
     let (me, on, over, to, look, title) = (id.to_owned(), id.to_owned(), id.to_owned(), id.to_owned(), *l, title.to_owned());
     let mut r = r
         .draggable(move |_: &App| Some(rune::DragPayload::new(Held(me.clone()))))
-        .drag_preview(move |_: &App| {
-            let l = &look;
-            row()
-                .h(32.0)
-                .max_w(240.0)
-                .px(12.0)
-                .center_y()
-                .radius(theme::round(8.0))
-                .fill(l.t.bg)
-                .border(1.0, l.t.line)
-                .shadow(4.0, 16.0, l.t.shade)
-                .child(text(title.clone()).font(theme::row()).color(l.t.ink).truncate())
-        })
+        .drag_preview(move |_: &App| in_hand(&title, &look))
         .accepts_payload(move |s: &App, p: &rune::DragPayload| p.downcast_ref::<Held>().is_some_and(|x| s.may_land(&x.0, &on)))
         .on_payload_hover(move |s: &mut App, p: &rune::PayloadHover, _: &mut rune::Tx| {
             s.over = p.point().map(|at| (over.clone(), at.y > h / 2.0));
@@ -450,6 +452,7 @@ fn ends(app: &App, i: usize, t: &serde_json::Value, l: &Look) -> El {
     )
 }
 
+#[allow(clippy::too_many_lines)] // one kind of row after another
 fn line(app: &App, i: usize, l: &Look) -> El {
     let h = l.line(46.0, TASK_H);
     match app.side.get(i) {
@@ -539,8 +542,16 @@ fn line(app: &App, i: usize, l: &Look) -> El {
             r = r.help(says.into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(". "));
             if app.page == Page::Task(id.clone()) {
                 r = r.fill(l.t.line).hover_fill(l.t.line);
+            } else if app.tiled() && app.tile(id) {
+                r = r.fill(l.t.up);
             }
             let r = super::with_menu(r, id).on_press(move |s: &mut App| s.go(Page::Task(go.clone())));
+            let beside = id.clone();
+            let r = if app.tiles_on() {
+                r.on_press_with(rune::Mods { alt: true, ..rune::Mods::default() }, move |s: &mut App| s.open_tile(&beside))
+            } else {
+                r
+            };
             let r = if l.phone {
                 super::slide::swiped(app, id, super::slide::acts(app, id), r, 12.0, l)
             } else {
