@@ -169,30 +169,34 @@ fn decode(r: &OfflineRecognizer, samples: &[f32]) -> String {
 }
 
 /// Cuts what Moonshine invents when the audio ends mid-word: it loops ("Fix the login page so the login page so the
-/// login page so…", "4-4-4-4-…") until its token cap, and those tails flashed in the box between two refreshes. A
-/// phrase said again right after itself (twice for two words or more, three times for one: "that that" is speech)
-/// ends the words at its first time; a word of one piece repeated ("4-4-4-4") goes; and no one says more than 5 words a
-/// second, so nothing past that is kept.
+/// login page so…", "4-4-4-4-…") until its token cap, and those tails flashed in the box between two refreshes. An
+/// invented loop runs to the end of the words, and faster than anyone talks or four times over: it ends at its first
+/// time. People repeat themselves too ("I am, I am sure", "no, no, no"): said at their pace, or with words after it, a
+/// repeat stays. No one says more than 5 words a second, so nothing past that is kept.
 fn unloop(text: &str, secs: f32) -> String {
     fn key(w: &str) -> String {
         w.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase()
     }
     let mut w: Vec<&str> = text.split_whitespace().collect();
+    if w.last().is_some_and(|x| looped(x)) {
+        w.pop();
+    }
     let k: Vec<String> = w.iter().map(|x| key(x)).collect();
+    #[allow(clippy::cast_precision_loss)] // a segment's words are few
+    let fast = w.len() as f32 > secs * 5.0;
     'scan: for i in 0..w.len() {
         for len in 1..=(w.len() - i) / 2 {
-            let times = if len == 1 { 3 } else { 2 };
-            if i + len * times > w.len() {
-                break;
-            }
-            if (1..times).all(|t| k[i..i + len] == k[i + len * t..i + len * (t + 1)]) {
+            let times = (w.len() - i) / len;
+            let enough = match (fast, len) {
+                (false, _) => 4,
+                (true, 1) => 3,
+                (true, _) => 2,
+            };
+            if times >= enough && (i + len..w.len()).all(|j| k[j] == k[j - len]) {
                 w.truncate(i + len);
                 break 'scan;
             }
         }
-    }
-    if let Some(at) = w.iter().position(|x| looped(x)) {
-        w.truncate(at);
     }
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // small and positive
     let most = 2 + (secs * 5.0) as usize;
@@ -649,6 +653,29 @@ mod tests {
             "Fix the login page so the rate limiter reads the client IP."
         );
         assert_eq!(unloop("2026", 1.0), "2026");
+    }
+
+    #[test]
+    fn a_natural_repeat_never_drops_the_words_after_it() {
+        // what Moonshine heard of synthesized clips, with their lengths
+        for (said, secs) in [
+            ("I am, I am sure the header is wrong.", 2.5),
+            ("I am, I am sure the hitter is real.", 1.8),
+            ("No, no, no. Keep the old header and change the footer.", 3.3),
+            ("It was, it was broken before the merge, so revert it.", 3.6),
+            ("Can you, can you check the login page and open a pull request?", 4.0),
+            ("This is very very very slow on the phone look at the list", 3.8),
+            ("I asked it to merge and it said no, no, no.", 2.6),
+            ("Run the tests again and again and again.", 2.1),
+            ("Set it to 4-4-4-4-4 and run it", 3.0),
+        ] {
+            assert_eq!(unloop(said, secs), said);
+        }
+    }
+
+    #[test]
+    fn a_loop_at_a_talking_pace_is_cut_once_it_goes_on() {
+        assert_eq!(unloop("Open the list and the list and the list and the list and", 6.0), "Open the list and");
     }
 
     #[test]

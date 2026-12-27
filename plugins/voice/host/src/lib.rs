@@ -176,6 +176,10 @@ impl State {
                     }
                     drop(slot);
                     mine.stop().await;
+                    // nobody is dictating: the time to replace an engine an older wisp left
+                    if let Err(e) = me.current_engine().await {
+                        tracing::warn!("voice: {}", e.message);
+                    }
                     return;
                 }
             }
