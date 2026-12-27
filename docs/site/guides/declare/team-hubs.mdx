@@ -229,8 +229,8 @@ settings:
   gitlab.enabled: true
   gitlab.hosts: git.acme.com       # only for a server whose name doesn't start with gitlab.
 projects:
-  app:
-    repo: https://gitlab.com/acme/app
+  web:
+    repo: https://gitlab.com/acme/web
 ```
 
 The hub clones, fetches and pushes with the token, as its agents and sandboxes do. **Ship it** opens merge requests and
@@ -432,15 +432,14 @@ GitLab sends a webhook's secret as it is, in `X-Gitlab-Token`. Name that header,
 
 ```yaml
 wisp: 1
-settings:
-  automations.webhookTriggers: true
+# webhook triggers are on (the settings above)
 triggers:
   gitlab-issues:
     on: webhook
     header: X-Gitlab-Token
     secret: "${secret:GITLAB_HOOK}"    # wisp team secret acme GITLAB_HOOK: a long random value you make
     match: { object_kind: issue, object_attributes.action: open }
-    project: app
+    project: web
     crew: triager
     prompt: "New issue {event.payload.object_attributes.url}: {event.payload.object_attributes.title}. Find the code it's about."
 ```
