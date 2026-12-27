@@ -1,0 +1,28 @@
+<style>
+.home .hub .lead { margin-bottom: 0; }
+/* A: the crew stands on the line, its workflows run under it */
+.home .hub .crew { list-style: none; margin: 64px 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 24px; }
+.home .hub .crew li { margin: 0; } .home .hub .crew svg { display: block; width: 88px; height: auto; margin-bottom: -7px; }
+.home .hub .crew div { border-top: 1px solid var(--peat-line); margin-right: -24px; padding: 24px 24px 0 0; } .home .hub .crew li:last-child div { margin-right: 0; }
+.home .hub h3 { font-size: clamp(24px, 2.4vw, 32px); margin: 0; } .home .hub .crew p { margin: 8px 0 0; color: var(--peat-soft); font-size: 18px; line-height: 1.5; text-wrap: pretty; } .home .hub .crew p b { display: block; font-weight: 500; color: var(--peat-ink); }
+.home .hub .flows { margin-top: 64px; } .home .hub .flows li { grid-template-columns: 3fr 6fr 3fr; } .home .hub .flows p:last-child { grid-column: auto; text-align: right; }
+.home .hub .steps { display: flex; align-items: center; font-size: 18px; color: var(--peat-ink); } .home .hub .steps > i { flex: 1 1 24px; max-width: 64px; height: 1px; margin: 0 12px; background: var(--peat-soft); opacity: .6; }
+.home .hub .steps span { white-space: nowrap; } .home .hub .both { display: grid; gap: 4px; padding: 0 12px; border-inline: 1px solid color-mix(in srgb, var(--peat-soft) 60%, transparent); } .home .hub .steps > i:has(+ .both) { margin-right: 0; } .home .hub .both + i { margin-left: 0 !important; }
+/* B: two plain lists side by side */
+.home .hub .two { display: grid; grid-template-columns: 1fr 1fr; gap: 64px; margin-top: 40px; } .home .hub .two ul { list-style: none; margin: 16px 0 0; padding: 0; border-top: 1px solid var(--peat-line); }
+.home .hub .two li { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 0 16px; align-items: center; min-height: 88px; margin: 0; padding: 16px 0; border-bottom: 1px solid var(--peat-line); } .home .hub .two .w li { grid-template-columns: minmax(0, 1fr); }
+.home .hub .two svg { display: block; width: 48px; height: auto; } .home .hub .two b { display: block; font-size: 20px; font-weight: 600; } .home .hub .two span { color: var(--peat-soft); font-size: 18px; }
+/* C: what starts it, who does it, what comes back */
+.home .hub .runs { list-style: none; margin: 40px 0 0; padding: 0; border-top: 1px solid var(--peat-line); }
+.home .hub .runs li { display: grid; grid-template-columns: 208px minmax(24px, 1fr) 232px minmax(24px, 1fr) 216px; gap: 0 24px; align-items: center; min-height: 104px; margin: 0; border-bottom: 1px solid var(--peat-line); font-size: 18px; }
+.home .hub .runs li > span { color: var(--peat-soft); } .home .hub .runs li > span:first-child { color: var(--peat-ink); } .home .hub .runs i { position: relative; height: 1px; background: color-mix(in srgb, var(--peat-soft) 50%, transparent); overflow: visible; }
+.home .hub .runs i::after { content: ''; position: absolute; right: 0; top: -3px; width: 6px; height: 6px; border: solid var(--peat-soft); border-width: 1px 1px 0 0; rotate: 45deg; }
+.home .hub .runs div { display: flex; align-items: center; gap: 16px; } .home .hub .runs svg { display: block; width: 56px; height: auto; flex: none; } .home .hub .runs b { font-size: 20px; font-weight: 600; white-space: nowrap; }
+.home .hub .trio { display: flex; } .home .hub .trio svg { width: 40px; } .home .hub .trio svg + svg { margin-left: -16px; }
+@media (max-width: 860px) { .home .hub .runs li { grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 24px 0; } .home .hub .runs i { display: none; } }
+@media (max-width: 360px) { .home .hub .crew { grid-template-columns: minmax(0, 1fr) !important; } .home .hub .crew div { margin-right: 0 !important; } }
+@media (max-width: 860px) { .home .hub .flows li { grid-template-columns: 1fr; gap: 8px; padding: 24px 0; } .home .hub .flows p:last-child { text-align: left; } .home .hub .crew { grid-template-columns: 1fr 1fr; gap: 40px 24px; } .home .hub .crew li:nth-child(2) div { margin-right: 0; } }
+@media (max-width: 700px) { .home .hub .two { grid-template-columns: minmax(0, 1fr); gap: 40px; } .home .hub .crew svg { width: 72px; margin-bottom: -6px; } .home .hub .steps { font-size: 16px; } .home .hub .steps > i { margin: 0 8px; flex-basis: 12px; } .home .hub .both { padding: 0 8px; } }
+#mockbar { position: fixed; z-index: 99; left: 50%; bottom: 20px; translate: -50% 0; display: flex; gap: 4px; padding: 4px; border-radius: 14px; background: #111; font: 600 15px/1 system-ui; } #mockbar a { padding: 13px 16px; border-radius: 10px; color: #fff; text-decoration: none; white-space: nowrap; } #mockbar a.on { background: #fff; color: #111; }
+.home .hub .crew svg { overflow: visible; }
+</style>

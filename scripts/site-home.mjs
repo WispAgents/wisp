@@ -48,6 +48,24 @@ function paint(line, file, esc) {
   return esc(line).replace(/^(\s*(?:- )?)([\w-]+)(?=:)/, '$1<i>$2</i>').replace(/([{,] )([\w-]+)(?=:)/g, '$1<i>$2</i>');
 }
 
+/** A team hub's jobs: what starts one, who does it, what comes back. */
+const RUNS = [
+  ['An issue opens', ['triage'], 'Triager', 'The cause, in a comment'],
+  ['A pull request opens', ['reviewer'], 'Reviewer', 'What breaks, in a review'],
+  ['Someone asks in Slack', ['fixer'], 'Fixer', 'A pull request'],
+  ['It’s Thursday at 9', ['docs', 'release', 'bench'], 'Release check', 'Tests, security, notes'],
+];
+// A spirit finds its colour by id: with the hero's id, it would lose it on phones, where the hero's twin is hidden.
+const face = (name) => spiritSvg(CREW.find((c) => c.name === name).code).replace('id="g', 'id="hub-g').replace('url(#g', 'url(#hub-g');
+const hub = `<section id="hub" aria-labelledby="hub-h">
+    <h2 id="hub-h">Manage your team’s agents and workflows.</h2>
+    <p class="lead">Give your team one hub. Everyone uses the same agents, and the work runs there, even with every laptop closed.</p>
+    <ul class="runs">
+      ${RUNS.map(([when, who, name, back]) => `<li><span>${when}</span><i></i><div><span class="faces">${who.map(face).join('')}</span><b>${name}</b></div><i></i><span>${back}</span></li>`).join('\n      ')}
+    </ul>
+    <p class="get"><a href="/docs/guides/declare/team-hubs/" data-cta="team-hub">Set up your team’s hub</a></p>
+  </section>`;
+
 /** The window's three views. Radios and CSS: it works before any script, and with the arrow keys. */
 function views({ esc, shot, DESK, PHONE }) {
   const inTask = (f) => f.path.startsWith('tasks/');
@@ -118,5 +136,6 @@ export function homeBody(data, { REPO, DL, GRID, OS_ICON, SEND_ICON, esc, shot, 
     </ul>
     <p class="more"><a class="btn" href="/docs/" data-cta="docs-home">Go to docs</a></p>
   </section>
+  ${hub}
 </div>`;
 }

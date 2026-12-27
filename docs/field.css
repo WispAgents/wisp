@@ -91,10 +91,20 @@ body { background: var(--bg); }
 .home .foot { position: relative; z-index: 5; margin: 0; padding: 0; border: 0; background: var(--peat); color: var(--peat-ink); } .home .foot-in { padding-block: 40px 64px; position: relative; } .home .foot-in::before { content: ''; position: absolute; inset: 0 var(--pad) auto; border-top: 1px solid var(--peat-line); }
 .home .foot h2 { font: 600 16px/1.4 var(--sans); letter-spacing: 0; text-transform: none; color: var(--peat-soft); margin: 0 0 8px; }
 
+/* ---------- a team hub: what starts a job, who does it, what comes back ---------- */
+.home .runs { list-style: none; margin: 40px 0 0; padding: 0; border-top: 1px solid var(--peat-line); }
+.home .runs li { display: grid; grid-template-columns: 208px minmax(24px, 1fr) 232px minmax(24px, 1fr) 216px; gap: 0 24px; align-items: center; min-height: 104px; margin: 0; border-bottom: 1px solid var(--peat-line); font-size: 18px; }
+.home .runs li > span:last-child { color: var(--peat-soft); }
+.home .runs i { position: relative; height: 1px; background: color-mix(in srgb, var(--peat-soft) 50%, transparent); }
+.home .runs i::after { content: ''; position: absolute; right: 0; top: -3px; width: 6px; height: 6px; border: solid var(--peat-soft); border-width: 1px 1px 0 0; rotate: 45deg; }
+.home .runs div { display: flex; align-items: center; gap: 16px; } .home .runs b { font-size: 20px; font-weight: 600; white-space: nowrap; }
+.home .faces { display: flex; } .home .faces svg { display: block; width: 40px; height: auto; } .home .faces svg:only-child { width: 56px; } .home .faces svg + svg { margin-left: -16px; }
+
 .home #tip { position: fixed; left: 0; top: 0; z-index: 7; max-width: 340px; padding: 11px 15px; border-radius: 12px; background: var(--panel); color: var(--panel-ink); pointer-events: none; box-shadow: 0 14px 40px rgb(2 16 18 / .5); }
 .home #tip b { display: block; font-size: 16px; line-height: 1.3; font-weight: 600; } .home #tip span { font-size: 15px; color: var(--panel-soft); }
 
 @media (max-width: 860px) { .home .v-code { grid-template-columns: 260px minmax(0, 1fr); } }
+@media (max-width: 960px) { .home .runs li { grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 24px 0; } .home .runs i { display: none; } }
 @media (max-width: 700px) {
   .home .top { position: relative; padding-top: 96px; } .home h1 { font-size: clamp(34px, 11.4vw, 56px); }
   .home .cta.only-phone .btn { flex: 1 1 100%; }
