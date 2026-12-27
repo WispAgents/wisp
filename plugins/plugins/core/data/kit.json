@@ -179,7 +179,7 @@
     "render",
     "call",
     "on",
-    "open"
+    "open", "keep", "kept"
   ],
   "places": {
     "shell.settings": {

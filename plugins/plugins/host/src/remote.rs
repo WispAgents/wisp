@@ -19,6 +19,7 @@ pub const PLACES: [&str; 8] =
     ["shell.settings", "shell.side", "shell.block", "shell.toolbar", "shell.beside", "shell.home", "shell.box", "shell.run"];
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[allow(clippy::struct_excessive_bools)] // each a key of the manifest
 pub struct RemoteUi {
     pub plugin: String,
     pub id: String,
@@ -59,6 +60,9 @@ pub struct RemoteUi {
     pub draws: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub steps: Vec<String>,
+    /// its code adds actions as it runs (ADR-0287)
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub adds: bool,
 }
 
 /// A module's path inside its plugin's folder (`./ui.js#default` → `ui.js`); and the `contributes.ui` entries an
@@ -157,7 +161,7 @@ pub(crate) fn ui(m: &wisp_kernel::Manifest, modules: &[(String, String)]) -> Vec
         let (plugin, id, place, bottom) = (m.id.clone(), e.id, e.place, e.bottom);
         let hears = if wisp_plugins_core::run_piece::may_hear(m) { e.hears } else { Vec::new() };
         let (draws, steps) = if wisp_plugins_core::run_piece::may_draw(m) { (e.draws, e.steps) } else { (Vec::new(), Vec::new()) };
-        let (actions, shows) = (e.actions, e.shows);
+        let (actions, shows, adds) = (e.actions, e.shows, e.adds);
         out.push(RemoteUi {
             plugin,
             id,
@@ -175,6 +179,7 @@ pub(crate) fn ui(m: &wisp_kernel::Manifest, modules: &[(String, String)]) -> Vec
             shows,
             draws,
             steps,
+            adds,
         });
     }
     out

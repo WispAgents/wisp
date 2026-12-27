@@ -151,6 +151,10 @@ pub fn does(m: &Manifest, commands: &[CommandInfo]) -> Vec<Does> {
     let (mut reads, mut writes): (Vec<&str>, Vec<&str>) = (Vec::new(), Vec::new());
     let typed = crate::box_button::reads(m);
     for g in m.permissions.iter().filter(|g| *g != crate::box_button::READ) {
+        if g == crate::run_piece::KEEPS_NEED {
+            add("setting", "Keeps data of its own on this wisp".to_owned());
+            continue;
+        }
         // what a program of its own asks for, which no command of wisp's covers
         let (ns, rest) = g.split_once(':').unwrap_or((g, ""));
         let more = match ns {

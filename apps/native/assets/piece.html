@@ -39,6 +39,9 @@ const PRELUDE = `(() => {
     foot: (bits) => act('foot', { bits: bits || [] }),
     draw: (name, fn) => { draws.set(String(name), fn); },
     redraw: () => act('redraw'),
+    action: (a, fn) => { const { id, title, key, slash, task, words } = a || {}; handlers.set('action.' + id, fn); return act('action', { id, title, key, slash, task: !!task, words }); },
+    keep: (name, value) => call('plugins.keep', { name: String(name), value: value === undefined ? null : value }),
+    kept: (name) => call('plugins.kept', { name: String(name) }),
   });
 })();
 `;

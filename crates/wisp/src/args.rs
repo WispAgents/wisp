@@ -32,6 +32,7 @@ pub const HELP: &str = "usage:
   wisp recipes                  list recipes
   wisp plugin                   list plugins
   wisp plugin new <name>        start a plugin of your own in ~/.wisp/plugins/<name>
+  wisp plugin init              load your own ~/.wisp/init.js: keys, commands, words on your tasks
   wisp plugin enable|disable|trust|untrust <id>   switch a plugin on or off; trust one you installed (its theme applies)
   wisp plugin install <folder|git URL>  install one, off, and see what it asks for; remove <id> takes it out
   wisp crew                     list your crew

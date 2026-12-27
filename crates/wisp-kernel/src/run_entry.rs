@@ -21,7 +21,7 @@ pub const DRAWS_NEED: &str = "runtime:turns";
 /// The most kinds of code one plugin draws.
 pub const DRAWS: usize = 20;
 /// The keys only such an entry has.
-const OWN: [&str; 5] = ["actions", "hears", "shows", "draws", "steps"];
+const OWN: [&str; 6] = ["actions", "hears", "shows", "draws", "steps", "adds"];
 /// The most actions one plugin has.
 pub const ACTIONS: usize = 20;
 
@@ -33,7 +33,7 @@ pub fn key_ok(key: &str) -> bool {
 }
 
 /// A language as a code block names it. `wisp` is the app's own.
-fn lang_ok(l: &str) -> bool {
+pub fn lang_ok(l: &str) -> bool {
     l != "wisp" && (1..=30).contains(&l.len()) && l.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"-+#.".contains(&b))
 }
 
@@ -53,6 +53,9 @@ pub(crate) fn check(x: &Map<String, Value>, at: &str, p: &mut Problems) {
         p.add(format!("{at}.html"), format!("{RUN} shows nothing: give it a component"));
     }
     let some = |k: &str| x.get(k).is_some_and(|v| v.as_array().is_none_or(|a| !a.is_empty()));
+    if x.get("adds").is_some_and(|a| a != &Value::Bool(true)) {
+        p.add(format!("{at}.adds"), "is true, or left out: whether its code adds actions as it runs");
+    }
     if !OWN.into_iter().any(some) {
         p.add(at, "never runs: give it actions, something it hears, or something it shows or draws");
     }
@@ -72,7 +75,7 @@ pub(crate) fn check(x: &Map<String, Value>, at: &str, p: &mut Problems) {
     }
     match x.get("actions").map(Value::as_array) {
         None => {}
-        Some(None) => p.add(format!("{at}.actions"), "must be a list of {id, title, key, task, words}"),
+        Some(None) => p.add(format!("{at}.actions"), "must be a list of {id, title, key, slash, task, words}"),
         Some(Some(l)) => actions(l, &format!("{at}.actions"), p),
     }
 }
@@ -81,14 +84,14 @@ fn actions(list: &[Value], at: &str, p: &mut Problems) {
     if list.len() > ACTIONS {
         p.add(at, format!("{} actions: {ACTIONS} at most", list.len()));
     }
-    let (mut ids, mut keys): (Vec<&str>, Vec<&str>) = (Vec::new(), Vec::new());
+    let (mut ids, mut keys, mut slashes): (Vec<&str>, Vec<&str>, Vec<&str>) = (Vec::new(), Vec::new(), Vec::new());
     for (i, a) in list.iter().enumerate() {
         let at = format!("{at}[{i}]");
         let Some(a) = a.as_object() else {
-            p.add(at, "must be {id, title, key, task, words}");
+            p.add(at, "must be {id, title, key, slash, task, words}");
             continue;
         };
-        unknown_keys(a, &["id", "title", "key", "task", "words"], &at, p);
+        unknown_keys(a, &["id", "title", "key", "slash", "task", "words"], &at, p);
         match a.get("id").and_then(Value::as_str) {
             Some(id) if id_ok(id) && !ids.contains(&id) => ids.push(id),
             Some(id) if ids.contains(&id) => p.add(format!("{at}.id"), format!("another action is called {id}")),
@@ -102,6 +105,13 @@ fn actions(list: &[Value], at: &str, p: &mut Problems) {
                 Some(k) if keys.contains(&k) => p.add(format!("{at}.key"), format!("another action has {k}")),
                 Some(k) if key_ok(k) => keys.push(k),
                 _ => p.add(format!("{at}.key"), "must be one letter or sign (\"w\", \"W\" with Shift, \";\"), not a digit"),
+            }
+        }
+        if let Some(k) = a.get("slash") {
+            match k.as_str() {
+                Some(k) if slashes.contains(&k) => p.add(format!("{at}.slash"), format!("another action is /{k}")),
+                Some(k) if k.len() <= 20 && id_ok(k) => slashes.push(k),
+                _ => p.add(format!("{at}.slash"), "must be a word in lowercase of up to 20 letters, without its / (standup)"),
             }
         }
         if a.get("task").is_some_and(|t| !t.is_boolean()) {
@@ -159,6 +169,11 @@ mod tests {
         assert_eq!(wrong(&json!({})), ["contributes.ui[0]"]);
         assert_eq!(wrong(&json!({ "actions": [], "hears": [] })), ["contributes.ui[0]"]);
         assert_eq!(wrong(&json!({ "hears": ["key.pressed"] })), ["contributes.ui[0].hears"]);
+        assert_eq!(wrong(&json!({ "adds": true })), NONE);
+        assert_eq!(wrong(&json!({ "adds": "all" })), ["contributes.ui[0].adds"]);
+        let slash = |k: &str| json!({ "actions": [{ "id": "a", "title": "A", "slash": k }] });
+        assert_eq!(wrong(&slash("standup")), NONE);
+        assert_eq!(wrong(&slash("/Stand up")), ["contributes.ui[0].actions[0].slash"]);
         assert_eq!(wrong(&json!({ "shows": ["mark", "under", "foot"], "draws": ["explain", "c++"], "steps": ["run"] })), NONE);
         assert_eq!(wrong(&json!({ "shows": ["header"] })), ["contributes.ui[0].shows"]);
         assert_eq!(wrong(&json!({ "steps": ["Bash"] })), ["contributes.ui[0].steps"]);

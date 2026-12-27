@@ -206,6 +206,42 @@ fn its_tab_runs_while_its_in_sight_and_goes_when_its_off() {
     assert_eq!(rt.state.panel.tab, Some(wisp_native::panel::Tab::Review), "off, the panel shows Review");
 }
 
+/// `init.js` adds its actions as it runs: each is in Search, on its key and in the box, and gets the words typed after it.
+#[test]
+fn code_adds_actions_and_a_command_takes_the_words_after_it() {
+    if !APPS {
+        return;
+    }
+    let adds =
+        json!({ "plugin": "user.init", "id": "user.init.run", "place": "shell.run", "title": "init.js", "module": "1", "adds": true });
+    let still = plugin("a", &json!([{ "id": "x", "title": "X", "slash": "goal" }]), &json!(["task.done"]));
+    let mut rt = open(vec![adds, still], Page::Task("t".to_owned()));
+    let add = |s: &mut App, from: &str, v: Value| s.act_asked(from, &json!({ "id": 1, "do": "action", "value": v }));
+    rt.update(|s, tx| {
+        s.go(Page::New);
+        add(s, "user.init.run", json!({ "id": "note", "title": "Keep a note", "key": ";", "slash": "note" }));
+        add(s, "user.init.run", json!({ "id": "note", "title": "Keep a line", "key": ";", "slash": "note" }));
+        add(s, "user.init.run", json!({ "id": "bad", "title": "Bad", "slash": "Two words" }));
+        add(s, "user.a.run", json!({ "id": "y", "title": "Y" }));
+        let all = s.acts();
+        let ids: Vec<&str> = all.iter().map(|a| a.id.as_str()).collect();
+        assert_eq!(ids, ["user.a.run#x", "user.init.run#note"], "one of each name, and only from code that may add");
+        assert_eq!((all[1].title.as_str(), all[1].key.as_str()), ("Keep a line", ";"));
+        s.write("/no");
+        s.suggest();
+        assert!(s.suggest.as_ref().unwrap().items.iter().any(|i| i.label == "/note"));
+        assert!(s.slash("/note buy milk", tx));
+        assert!(!s.slash("/nothing here", tx), "words to send");
+        let told = s.ran.iter().find(|p| p.id == "user.init.run").unwrap().early().last().unwrap().clone();
+        assert_eq!((told["on"].clone(), told["value"]["text"].clone()), (json!("action.note"), json!("buy milk")));
+    });
+    rt.update(|s, _| {
+        s.change.drawn.remove(0);
+        s.run_acts();
+        assert_eq!(s.acts().len(), 1, "off, what it added goes");
+    });
+}
+
 /// In a half of its own it runs beside Review, whichever half you're in, and its half goes with it.
 #[test]
 fn its_tab_has_a_half_of_its_own() {

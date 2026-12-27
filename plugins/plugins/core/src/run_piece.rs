@@ -9,7 +9,7 @@ use wisp_kernel::{Manifest, perm};
 use crate::check::{Entry, Report};
 
 /// What only this code has.
-pub const API: [&str; 10] = ["say", "ask", "write", "copy", "go", "mark", "under", "foot", "draw", "redraw"];
+pub const API: [&str; 11] = ["action", "say", "ask", "write", "copy", "go", "mark", "under", "foot", "draw", "redraw"];
 /// What `wisp.go` shows or steps to.
 pub const GOES: [&str; 10] = ["new", "next", "previous", "sidebar", "write", "keys", "activity", "panel", "review", "pad"];
 
@@ -23,6 +23,9 @@ pub(crate) fn words_of(x: &Value, list: &str) -> Vec<String> {
 pub fn may_hear(m: &Manifest) -> bool {
     m.permissions.iter().any(|g| perm::covers(g, HEARS_NEED))
 }
+
+/// What keeping data of its own needs (`wisp.keep`, `wisp.kept`).
+pub const KEEPS_NEED: &str = "plugins:kept";
 
 /// Whether its code may be given what an agent wrote and did, to draw it.
 pub fn may_draw(m: &Manifest) -> bool {
@@ -41,6 +44,13 @@ pub(crate) fn words(e: &Entry) -> Vec<(&'static str, String)> {
     let names: Vec<String> = e.actions.iter().filter_map(named).collect();
     if !names.is_empty() {
         out.push(("button", format!("In Search, and on a key where one is given: {}", names.join(", "))));
+    }
+    let slashes: Vec<String> = e.actions.iter().filter_map(|a| a.get("slash").and_then(Value::as_str)).map(|k| format!("/{k}")).collect();
+    if !slashes.is_empty() {
+        out.push(("button", format!("Commands in the prompt box: {}", slashes.join(", "))));
+    }
+    if e.adds {
+        out.push(("button", "Adds actions, keys and commands of its own as it runs".to_owned()));
     }
     if !e.hears.is_empty() {
         out.push(("reads", "Runs while the app is open, and is told when your tasks start, ask, finish or fail".to_owned()));
@@ -89,6 +99,9 @@ pub(crate) fn code(path: &str, text: &str, e: &Entry, m: &Manifest, r: &mut Repo
     let steps = e.steps.iter().map(|s| format!("step.{s}"));
     for name in e.draws.iter().cloned().chain(steps).filter(|n| !on(n)) {
         r.notes.push(format!("{path} never names '{name}': it stays as the app draws it unless it has wisp.draw('{name}', …)"));
+    }
+    if text.contains("wisp.action(") && !e.adds {
+        r.problems.push(format!("{path} calls wisp.action, which adds nothing until the entry has \"adds\": true"));
     }
     if text.contains("wisp.render") {
         r.notes.push(format!("{path}: wisp.render draws nothing for code that runs by itself"));

@@ -87,6 +87,14 @@ pub async fn run(c: &Client, p: &Parsed, args: &[String]) -> Result<()> {
             );
             Ok(())
         }
+        // ADR-0287: your own init.js, from this wisp's home
+        "init" => {
+            let r = c.cmd("plugins.init", json!({})).await?;
+            let made = r.get("created").and_then(Value::as_bool) == Some(true);
+            let what = if made { "made: change it, then run this again" } else { "loaded" };
+            out(f, &r, &format!("  ✓ {} is {what}", s(&r, "path")));
+            Ok(())
+        }
         sub @ ("trust" | "untrust") => trust(c, f, args.get(1), sub == "trust").await,
         "remove" | "uninstall" | "rm" => {
             let id = need(args.get(1), "plugin id")?;
@@ -95,7 +103,7 @@ pub async fn run(c: &Client, p: &Parsed, args: &[String]) -> Result<()> {
             Ok(())
         }
         other => Err(CliError::said(format!(
-            "wisp plugin {other}: ls, install <folder or git URL>, enable <id>, disable <id>, trust <id>, untrust <id>, remove <id> or new <name>"
+            "wisp plugin {other}: ls, install <folder or git URL>, enable <id>, disable <id>, trust <id>, untrust <id>, remove <id>, new <name> or init (your init.js)"
         ))),
     }
 }

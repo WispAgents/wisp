@@ -4,7 +4,9 @@
 
 mod agent;
 pub mod change;
+pub mod init;
 mod install;
+pub mod keep;
 mod kept;
 mod kinds;
 pub mod remote;
@@ -209,6 +211,7 @@ impl Plugin for PluginsPlugin {
             let kept = kept.clone();
             async move {
                 let out = install::uninstall(&ctx, &a).await?;
+                keep::clear(&ctx, &a.id).await;
                 // taken out, so its kept switch goes too: never in `wisp export` or a formula, enabled (setup audit F20)
                 if let Err(e) = crate::kinds::forget(&kept, &call, &a.id).await {
                     tracing::warn!(plugin = %a.id, "its kept switch stays: {}", e.message);
@@ -225,6 +228,9 @@ impl Plugin for PluginsPlugin {
         agent::register(s);
         // ADR-0230: a change to wisp someone asked an agent for, offered, tried and kept
         change::register(s);
+        // ADR-0287: what a plugin keeps, and your own init.js
+        keep::register(s);
+        init::register(s);
         Ok(())
     }
 }

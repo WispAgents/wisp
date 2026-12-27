@@ -21,6 +21,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   a form, put words in the prompt box, copy, open a task or a page, and move the app about. A plugin can also be told when a task
   starts, asks, finishes or fails. It still runs fenced in, with only what you allowed, and never sends a prompt. Ask *Change wisp*
   for "a key that writes my standup". On desktop, web and iPhone (ADR-0283).
+- **An `init.js` of your own, like Vim's.** `wisp plugin init` (or *Load your init.js* in Search) makes `~/.wisp/init.js` and runs it in
+  the app: a few lines add a key, a line in Search, a `/command`, words on your tasks, or your own drawing of a code block. Change
+  it, load it again. It reads your tasks and nothing more until a line in it says what else it may do (ADR-0287).
+- **Plugins can have `/commands` and remember things.** A plugin's command is listed as you type `/` and gets the words after it. What
+  a plugin keeps stays on your wisp, for every device, and goes when you remove it (ADR-0287).
 - **Plugins can show things beside your tasks and draw in answers.** A tab next to Review and Preview, a few words on a task's row
   in the list, a line under its answer and one under the prompt box, and their own drawing of a code block (a query plan as rows,
   a CSV as a table) or of what a step ran. Ask *Change wisp* for "show my open pull requests under the prompt box". On desktop,
