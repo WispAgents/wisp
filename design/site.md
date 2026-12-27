@@ -20,9 +20,10 @@ the seven-scene walk through the field (2026-12-21), which was too much.
   the app's window.
 - **One column (`--col`), one set of steps.** Header, window, text, rows and footer share both edges. Gaps are 8 16 24 40 64,
   and `--far` from one part of the page to the next. Don't add another width or gap.
-- **App, Code and CLI are one window.** Same tasks, same crew, same box: switching moves nothing. They're radios and CSS, so it
+- **App, Code, CLI and TUI are one window.** Same tasks, same crew, same box: switching moves nothing. They're radios and CSS, so it
   works before any script. What they show is `scripts/site-demo.json`, `native-*` pictures and all, taken from one real wisp
-  (fake agents): its `.wisp/` files and the command line's own output. Retake them together, or they stop agreeing.
+  (fake agents): its `.wisp/` files, the command line's own output, and `wisp tui`'s screen cell for cell (128×36, and 46×31 for
+  phones; dark and light differ only in colour). Retake them together, or they stop agreeing.
 - **The team hub has no screenshots** (owner, 2026-12-27: option C of `design/mockups/site-hub/`). One line per job: what
   starts it, who does it, what comes back. Every line is something `team-hubs.mdx` shows how to set up.
 - **Where it runs comes last** (owner, 2026-12-27: `design/mockups/site-anywhere/`). Agents on open ground, then each in a sandbox you
