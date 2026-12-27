@@ -62,7 +62,8 @@ impl Runtime {
             text: &text,
             harness: &harness,
             changes: &head.changes,
-            reason: None,
+            // you hung up as it spoke: no run of yours was stopped, and there is none to pick back up
+            reason: s.talks().then_some(("Cut short", "The call ended while it was answering.")),
             signed_out: auth_failed,
         };
         let blocks = self.host.blocks();
