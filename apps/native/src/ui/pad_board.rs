@@ -170,7 +170,7 @@ fn card(app: &App, lines: &Rc<Vec<Line>>, i: usize, at: &Where, l: &Look) -> El 
     let mut c = onto(c, &id, false);
     if let Some((_, after)) = app.pad.over_card.as_ref().filter(|o| o.0 == id) {
         let bar = rune::el().key("pad-lands").w_full().h(2.0).radius(1.0).fill(l.t.run);
-        c = c.child(if *after { bar.absolute_frac(0.0, 1.0).mt(3.0) } else { bar.absolute(0.0, -5.0) });
+        c = c.child(if *after { bar.absolute_frac(0.0, 1.0).mt(4.0) } else { bar.absolute(0.0, -4.0) });
     }
     c
 }
