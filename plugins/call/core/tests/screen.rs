@@ -86,5 +86,5 @@ fn a_choice_is_kept_as_words_and_pictures() {
 fn a_walk_is_said_stop_after_stop() {
     let w = json!({ "type": "walk", "stops": [{ "say": " First. " }, { "say": "" }, { "say": "Then." }] });
     assert_eq!(tour(&[json!({ "type": "image" }), w]), ["First.", "Then."]);
-    assert!(tour(&[]).is_empty());
+    assert_eq!(tour(&[]), Vec::<String>::new());
 }

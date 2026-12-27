@@ -154,7 +154,7 @@ pub fn kept(b: &Value) -> Vec<Value> {
             let mut text = format!("**{}**\n", plain(word(b, "question")));
             for (i, o) in ways.iter().enumerate() {
                 let note = if word(o, "note").is_empty() { String::new() } else { format!(": {}", plain(word(o, "note"))) };
-                text += &format!("\n{}. {}{note}", i + 1, plain(word(o, "label")));
+                text.extend(["\n", &(i + 1).to_string(), ". ", &plain(word(o, "label")), &note]);
             }
             let pic = |(i, o): (usize, &&Value)| {
                 let mut p = o.as_object()?.clone();

@@ -113,7 +113,7 @@ mod tests {
     use super::*;
 
     fn text(n: u64) -> String {
-        (1..=n).map(|i| format!("l{i}\n")).collect()
+        (1..=n).flat_map(|i| [format!("l{i}"), "\n".to_owned()]).collect()
     }
 
     #[test]

@@ -850,6 +850,13 @@ impl Line {
         self.act(acts);
     }
 
+    /// A choice on the screen was pressed: words of theirs. One that's gone from it is nothing.
+    fn pressed(&mut self, option: &str) {
+        if let Some(p) = screen::picked(&self.screen.1, option) {
+            self.on(Event::Pressed(p));
+        }
+    }
+
     fn take(&mut self, i: In) {
         match i {
             In::Prose { turn, more, end } => self.wrote(&turn, &more, end),
@@ -922,11 +929,7 @@ impl Line {
                 self.decide();
             }
             In::Screen(blocks) => self.put(blocks),
-            In::Pick(option) => {
-                if let Some(p) = screen::picked(&self.screen.1, &option) {
-                    self.on(Event::Pressed(p));
-                }
-            }
+            In::Pick(option) => self.pressed(&option),
             In::Give(files) => self.given(files),
             In::Untold(ids) => self.untold(&ids),
             In::NotHanded { id, why } => {
