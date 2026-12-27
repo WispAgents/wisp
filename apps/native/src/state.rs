@@ -579,6 +579,7 @@ pub struct App {
     pub call_at: crate::call::Place,
     /// and on the desktop
     pub afloat: crate::afloat::Afloat,
+    pub anywhere: crate::anywhere::Anywhere,
     pub nav: Nav,
     /// the turns something came for since they were last read
     dirty: Dirty,
@@ -958,6 +959,7 @@ impl App {
             call: None,
             call_at: crate::call::Place::default(),
             afloat: crate::afloat::Afloat::default(),
+            anywhere: crate::anywhere::Anywhere::default(),
             spared: (0, Vec::new()),
             page_asks: std::collections::BTreeMap::new(),
             solo: false,
@@ -1072,6 +1074,7 @@ impl App {
     }
 
     pub fn go(&mut self, page: Page) {
+        self.anywhere.went = true;
         if self.page == page {
             self.drawer = false;
             return;

@@ -539,6 +539,7 @@
       },
       { "key": "runtime.contextPeek", "type": "bool", "default": true, "title": "What went in: a small button under a task's first message shows what its first request carried (input tokens, instruction files, skills, MCP servers, agents, tools), before the agent answers (ADR-0208)" },
       { "key": "runtime.nameTasks", "type": "bool", "default": true, "title": "Name a new task as it starts: a short run on the task's own agent writes its title from your first message; off, the first answer names it (ADR-0223)" },
+      { "key": "runtime.anywhere", "type": "bool", "default": false, "title": "Start a task from any app: on a Mac, Option-W opens a small box over the app you are in with a picture of its window, and holding it listens" },
       { "key": "runtime.apps", "type": "bool", "default": true, "title": "Interactive answers: agents may answer with a small app" },
       { "key": "runtime.watch", "type": "bool", "default": true, "title": "Watch agents work: agents may open what they built in wisp's browser to check it" },
       { "key": "runtime.blocks", "type": "bool", "default": true, "title": "wisp blocks: answers come as cards (off: plain markdown)" },
