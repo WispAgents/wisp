@@ -54,7 +54,7 @@ pub struct WaitedJob {
     pub error: Option<String>,
 }
 
-/// `runtime.putToWork`: a task whose agent only talked (`StartArgs::talk`) is one like any other from now on. Its next turn
+/// `runtime.putToWork`: a task whose agent only talked (a call's) is one like any other from now on. Its next turn
 /// is a new conversation, told what was said. What isn't named is what New task would give it. One that works already
 /// stays as it is. Additive (2026-12-27, ADR-0267).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
