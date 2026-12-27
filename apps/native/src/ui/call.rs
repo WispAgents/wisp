@@ -102,7 +102,7 @@ pub fn tabs(app: &App, l: &Look) -> El {
         held += usize::from(c.held);
         // a phone has room for whom to call and one press to the rest
         let behind = c.held && over && held >= fit;
-        !behind && !(picks && l.phone)
+        !(behind || picks && l.phone)
     });
     let more = (!rest.is_empty()).then(|| {
         let asks = rest.iter().any(|c| c.needs().is_some());
