@@ -13,6 +13,7 @@ mod bits;
 pub mod blocks;
 pub mod boxes;
 pub mod call;
+mod calls;
 pub mod change;
 pub mod check;
 mod cloud;
@@ -179,11 +180,17 @@ impl Look {
         if self.phone { self.top } else { self.clock }
     }
 
-    /// What a page's bar leaves free at its start when the sidebar is away: the window's buttons and the one that
-    /// brings it back.
+    /// What a page's bar leaves free at its start when the sidebar is away: the window's buttons, the one that brings it
+    /// back and Search.
     #[must_use]
     pub fn inset(&self) -> f32 {
-        if self.phone || self.side > 0.0 { 0.0 } else { self.lead + 40.0 }
+        if self.phone || self.side > 0.0 { 0.0 } else { self.lead + 40.0 + self.next_button() }
+    }
+
+    /// From one button of the window's bar to the next.
+    #[must_use]
+    pub fn next_button(&self) -> f32 {
+        if self.finger { 44.0 } else { 34.0 }
     }
 
     /// For a bar with something before it, which left that room already.
@@ -250,6 +257,7 @@ fn page(app: &App, l: &Look) -> El {
         Page::Task(id) if app.tiles_on() && app.task(id).is_some() => tiles::view(app, id, l),
         Page::Task(id) => task::view(app, id, l),
         Page::Launch(id) => boxes::page(app, id, l),
+        Page::Calls => calls::view(app, l),
         Page::Crew => crew::view(app, l),
         Page::Member(id) => crew::member(app, id, l),
         Page::Scheduled => autos::view(app, l),
@@ -365,7 +373,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let under = app.scenes.under(if app.page == Page::New { On::Home } else { On::Page }, t.dark, 0.0);
     base = base.child(slide::across(col().key("page").grow(1.0).min_w(0.0).h_full().pb(keys).children(under).child(page), &look));
     if !phone {
-        base = base.child(side::fold(&look));
+        base = base.child(side::fold(&look)).child(side::search(app, &look));
     }
     if phone && app.drawer {
         let over = if app.slide.list_coming() {

@@ -57,6 +57,7 @@ pub fn view(app: &App, l: &Look) -> El {
                 To::Page(Page::Member(id)) => app.member(id).map_or_else(el, |m| super::crew::face(m, 18.0)),
                 To::Page(Page::Settings(_)) => ic(&icons::GEAR, 16.0, l.t.mut_),
                 To::Page(Page::New) => ic(&icons::EDIT, 16.0, l.t.mut_),
+                To::Page(Page::Calls) => ic(&icons::CALL, 16.0, l.t.mut_),
                 To::Page(Page::Crew) => ic(&icons::CREW, 16.0, l.t.mut_),
                 To::Page(Page::Scheduled) => ic(&icons::CLOCK, 16.0, l.t.mut_),
                 To::Page(Page::Later) => ic(&icons::LATER, 16.0, l.t.mut_),

@@ -1,0 +1,66 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Calls in the sidebar (mocks)</title>
+<style>
+/* ?v=a|b|c &s=none|new|calls|side|shut &theme=dark ; colours from ../call-hold, icons from apps/native/src/icons.rs */
+:root{--bg:#fff;--side:#f7f7f6;--up:#f3f3f2;--hov:#e7e7e5;--line:#dededb;--ink:#1b1b1b;--mut:#666;--ask:#8f5400;--run:#2f5bea;--bad:#bd3a2c;--on:#fff;--shade:rgba(0,0,0,.16)}
+[data-theme=dark]{--bg:#111;--side:#0c0c0c;--up:#1b1b1b;--hov:#2a2a2a;--line:#333;--ink:#ededed;--mut:#a0a0a0;--ask:#f0b35a;--run:#7d9bff;--bad:#f08a7e;--on:#111;--shade:rgba(0,0,0,.6)}
+*{box-sizing:border-box}html,body{height:100%}body{margin:0;background:var(--bg);color:var(--ink);font:400 14px/20px Inter,-apple-system,BlinkMacSystemFont,sans-serif;display:flex;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
+svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+b{font-weight:600}.m{color:var(--mut)}.ask{color:var(--ask)}.run{color:var(--run)}.one{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}.sp{flex:1}.r{margin-left:auto}
+nav{width:272px;background:var(--side);padding:54px 8px;flex:none;position:relative}nav .p{height:34px;display:flex;gap:12px;align-items:center;padding:0 12px;border-radius:8px}nav .on{background:var(--hov)}nav svg{color:var(--mut)}nav svg.ask{color:var(--ask)}nav svg.run{color:var(--run)}nav .r{font-size:13px}
+.bar{position:absolute;top:0;left:0;right:0;height:54px;display:flex;align-items:center;padding:0 12px 0 20px}.dots{display:flex;gap:8px}.dots i{width:12px;height:12px;border-radius:6px;background:var(--line)}
+.ib{width:32px;height:32px;display:grid;place-items:center;border-radius:8px;color:var(--mut);flex:none}
+main{flex:1;min-width:0;display:flex;flex-direction:column;position:relative}
+.top{height:54px;display:flex;align-items:center;gap:8px;padding:0 24px;flex:none}.top .tb{height:34px;display:flex;align-items:center;gap:8px;padding:0 10px;border-radius:8px;white-space:nowrap;min-width:0}
+.tabs{display:flex;gap:4px;min-width:0;align-items:center}.tabs .on{background:var(--up)}
+.page{flex:1;overflow:hidden;padding:24px 24px 0;width:100%;max-width:640px;margin:0 auto}h1{font-size:24px;line-height:30px;font-weight:600;margin:0 0 24px;letter-spacing:-.02em}
+.h{display:flex;align-items:center;height:32px;color:var(--mut);margin-top:20px;font-size:13px}.h:first-of-type{margin-top:0}.pick{display:inline-flex;gap:4px;align-items:center;color:var(--ink);white-space:nowrap}.pick svg{width:14px;height:14px;color:var(--mut)}
+.row{display:flex;align-items:center;gap:12px;height:48px;width:calc(100% + 24px);margin:0 -12px;padding:0 12px;border-radius:8px}.row.hot{background:var(--up)}.row>svg:first-child{width:32px}.row .i{color:var(--mut)}.row .i.ask{color:var(--ask)}.row .i.run{color:var(--run)}
+.f{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-weight:600;font-size:13px;color:#fff;flex:none}
+.pill{height:32px;border-radius:16px;padding:0 14px;background:var(--up);font-weight:600;display:inline-flex;align-items:center;gap:8px;white-space:nowrap;flex:none}.pill.k{background:var(--ink);color:var(--bg)}.pill.e{background:var(--bad);color:var(--on)}
+.said{flex:1;display:flex;flex-direction:column;justify-content:center;padding:0 24px;max-width:760px;width:100%;margin:0 auto}.said p{color:var(--mut);margin:0 0 10px}.said h1{font-size:26px;line-height:34px}.wave{width:100%;height:28px;color:var(--run)}
+.foot{display:flex;justify-content:center;align-items:center;gap:14px;padding:0 24px 28px;flex:none}.foot .c{width:44px;height:44px;border-radius:22px;background:var(--up);display:grid;place-items:center}.end{background:var(--bad);color:var(--on);font-weight:600;border-radius:22px;height:44px;padding:0 20px;white-space:nowrap}
+.menu{position:absolute;top:48px;width:300px;background:var(--bg);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 36px var(--shade);padding:8px;z-index:3}.menu .h{margin:4px 0 0;padding:0 8px;height:28px}.menu .row{height:38px;width:100%;margin:0;padding:0 8px}.menu .f{width:24px;height:24px;font-size:11px}.menu .row>svg:first-child{width:24px}
+.mid{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 24px 40px;text-align:center}.faces{display:flex;gap:28px;justify-content:center;margin:8px 0 36px}.faces button{width:104px;text-align:center;display:flex;flex-direction:column;align-items:center}.faces .f{width:80px;height:80px;font-size:26px;margin-bottom:12px}.faces .m{font-size:13px;max-width:104px}
+.sent{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center}.sent .pick{height:36px;padding:0 12px;border-radius:18px;background:var(--up);font-weight:600}
+.ph .top{padding:0 12px}.ph .page{padding:12px 20px 0}.ph .said{padding:0 16px}.ph .said h1{font-size:22px;line-height:29px}.ph .foot{padding:0 16px 24px;flex-wrap:wrap}.ph .foot .st{width:100%;justify-content:center;display:flex;gap:12px}.ph .faces{flex-wrap:wrap;gap:20px 12px}.ph .menu{left:12px;right:12px;width:auto}.st{display:flex;gap:14px}
+.drawer nav{width:320px;height:100%}.drawer main{background:var(--hov)}
+</style></head><body><script>
+const q=new URLSearchParams(location.search),v=q.get('v')||'a',s=q.get('s')||'none',ph=innerWidth<720;if(q.get('theme')=='dark')document.documentElement.dataset.theme='dark';
+const P={call:'M6.2 4.5h3l1.5 4-2 1.5a11 11 0 0 0 5.3 5.3l1.500-2 4 1.500v3a1.700 1.700 0 0 1-1.900 1.700A15 15 0 0 1 4.500 6.400a1.700 1.700 0 0 1 1.700-1.900z',hold:'M9 6v12M15 6v12',min:'M20 4l-6 6M14 5v5h5M4 20l6-6M5 14h5v5',mic:'M12 4a2.7 2.7 0 0 1 2.7 2.7v4.6a2.7 2.7 0 0 1-5.4 0V6.7A2.7 2.7 0 0 1 12 4zM6.500 11.300a5.500 5.500 0 0 0 11 0M12 16.800V20',pen:'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',find:'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l4.5 4.5',nav:'M4 5h16v14H4zM9.5 5v14',plus:'M12 5v14M5 12h14',crew:'M9 5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM2.5 20c.4-3.6 3-5.500 6.500-5.500s6.100 1.900 6.500 5.500M15.500 5.300a3.300 3.300 0 0 1 0 6.400M18 14.900c2 .7 3.200 2.500 3.500 5.100',bolt:'M13 3.500L5.500 13.500H12L11 20.500l7.500-10H12z',stuff:'M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8',dir:'M4 6h6l2 2h8v10H4z',down:'M7 10l5 5 5-5',x:'M6 6l12 12M18 6L6 18'};
+const ic=(n,c='')=>`<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></svg>`;
+const crew=[['Ada','Reviews code','#7a5cc4'],['Max','Backend and data','#2b7a78'],['Nora','Design','#b4553d'],['Theo','Releases','#4a6fa5']],proj=[['belay','2 tasks at work'],['gym-site','Yesterday'],['payments-api','3 days ago']];
+const face=c=>`<span class="f" style="background:${c[2]}">${c[0][0]}</span>`,pick=t=>`<button class="pick">${t}${ic('down')}</button>`;
+const crews=(hot)=>crew.map((c,i)=>`<button class="row ${hot&&!i?'hot':''}">${face(c)}<b>${c[0]}</b><span class="m one">${c[1]}</span><span class="r">${ic('call')}</span></button>`).join('');
+const projs=proj.map(p=>`<button class="row">${ic('dir')}<b>${p[0]}</b><span class="m one">${p[1]}</span><span class="r">${ic('call')}</span></button>`).join('');
+const chooser=hot=>`<div class="h">Your crew</div>${crews(hot)}<div class="h">An agent in a project<span class="r">${pick('Claude Code')}</span></div>${projs}`;
+const calls=[['Belay bookings','4:12','live'],['Payments refactor','Needs you','ask'],['Gym logos','On hold','']];
+const mark=c=>ic(c[2]=='live'?'call':'hold',c[2]=='live'?'run':c[2]||'m');
+const inCall=s!='none'&&s!='side'&&s!='shut',newTab=v=='a'&&s=='new';
+const sideCalls=inCall?`<span class="r ask">1 needs you</span>`:'';
+const bar=(on)=>`<div class="bar">${ph?'<b>wisp</b>':'<span class="dots"><i></i><i></i><i></i></span>'}<span class="sp"></span><button class="ib" aria-label="Search">${ic('find')}</button>${ph?'':`<button class="ib" aria-label="Hide the sidebar">${ic('nav')}</button>`}</div>`;
+const p=(i,n,on,t='')=>`<div class="p ${on?'on':''}">${ic(i)}${n}${t}</div>`;
+const tasks=calls.map(c=>`<div class="p">${inCall?mark(c):ic('dir')}<span class="one">${c[0]}</span>${inCall?`<span class="r ${c[2]=='ask'?'ask':'m'}">${c[1]}</span>`:''}</div>`).join('');
+const nav=`<nav>${bar()}${p('pen','New task',0,'<span class="r m">⌘N</span>')}${p('call','Calls',s!='side'&&s!='shut',sideCalls)}${p('crew','Crew')}${p('bolt','Automations')}${p('stuff','My Stuff')}<div style="height:20px"></div>${tasks}</nav>`;
+const tab=c=>{const on=c[2]=='live'&&!newTab;return `<button class="tb ${on?'on':''}">${mark(c)}<span class="one">${on?`<b>${c[0]}</b>`:c[0]}</span><span class="${c[2]=='ask'?'ask':'m'}">${c[1]}</span></button>`};
+const plus=`<button class="ib" aria-label="New call" style="${s=='new'&&v!='a'?'background:var(--hov);color:var(--ink)':''}">${ic('plus')}</button>`;
+const tabs=`<div class="tabs">${ph?(newTab?`<button class="tb">${ic('call','run')}<span class="m">3</span></button>`:tab(calls[0])+`<button class="tb ask">${ic('hold')}2</button>`):calls.map(tab).join('')}${newTab?`<button class="tb on">${ic('plus','m')}<b>New call</b>${ic('x','m')}</button>`:plus}</div>`;
+let d='M0 14';for(let x=0;x<=400;x+=4)d+=` L${x} ${14+Math.sin(x*.052)*Math.sin(x*.021+.6)*8*Math.sin(Math.PI*x/400)}`;
+const live=`<div class="said"><p>Can I see the sign-up page?</p><h1>Here it is, running on your Mac. The form’s tests are still going.</h1><svg class="wave" viewBox="0 0 400 28" preserveAspectRatio="none"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.8" vector-effect="non-scaling-stroke"/></svg></div>
+<div class="foot"><span class="st"><span>Speaking</span><span class="m">4:12</span></span><button class="c" aria-label="Mute">${ic('mic')}</button><button class="c" aria-label="Hold">${ic('hold')}</button><button class="end">Hang up</button></div>`;
+const head=(l,r='')=>`<div class="top">${ph?`<button class="ib">${ic('nav')}</button>`:''}${l}<span class="sp"></span>${r}</div>`;
+const mini=`<button class="tb">${ic('min','m')}${ph?'':'<span class="m">Minimize</span>'}</button>`;
+const menu=v=='c'
+ ?`<div class="menu" style="left:;${ph?'':'width:340px'};padding:16px"><div class="faces" style="gap:8px;margin:0 0 16px;flex-wrap:nowrap">${crew.map(c=>`<button style="width:68px">${face(c).replace('class="f" style="','class="f" style="width:52px;height:52px;font-size:18px;margin-bottom:6px;')}<span>${c[0]}</span></button>`).join('')}</div><div class="sent" style="flex-wrap:nowrap;font-size:13px">${pick('belay')}${pick('Claude Code')}<button class="pill k">Call</button></div></div>`
+ :`<div class="menu" style=""><div class="h">Your crew</div>${crews(1)}<div class="h">An agent in a project<span class="r">${pick('Claude Code')}</span></div>${projs}</div>`;
+const lrow=c=>`<div class="row">${mark(c)}<b class="one">${c[0]}</b><span class="${c[2]=='ask'?'ask':'m'} one">${c[1]}</span><span class="r" style="display:flex;gap:8px"><button class="pill">${c[2]=='live'?'Hold':'Resume'}</button>${ph?'':'<button class="pill e">Hang up</button>'}</span></div>`;
+const early=[['Ada','Yesterday, 12 min'],['Login on Safari','Tuesday, 4 min'],['Release notes','Monday, 1 h 2 min']].map(c=>`<div class="row">${ic('call')}<b class="one">${c[0]}</b><span class="m one">${c[1]}</span><span class="r"><button class="m">Call again</button></span></div>`).join('');
+let main;
+if(s=='shut'||s=='side')main=`<div class="top">${s=='shut'?`<span class="dots" style="margin:0 8px 0 -4px"><i></i><i></i><i></i></span><button class="ib">${ic('nav')}</button><button class="ib">${ic('find')}</button>`:''}<b>Belay bookings</b></div>`;
+else if(v=='a')main=s=='none'?head('')+`<div class="page"><h1>Call someone</h1>${chooser(1)}</div>`:s=='new'?head(tabs)+`<div class="page"><h1>Call someone</h1>${chooser(1)}</div>`:head(tabs,mini)+live;
+else if(v=='b')main=s=='new'?head(tabs,mini)+live+menu:s=='none'?head('<b>Calls</b>')+`<div class="page">${chooser(1)}<div class="h">Earlier</div>${early}</div>`:head('<b>Calls</b>',`<button class="pill k">${ic('plus')}New call</button>`)+`<div class="page"><div class="h">Now</div>${calls.map(lrow).join('')}<div class="h">Earlier</div>${early}</div>`;
+else main=s=='none'?head('')+`<div class="mid"><h1>Who do you want to call?</h1><div class="faces">${crew.map(c=>`<button>${face(c)}<b>${c[0]}</b><span class="m">${c[1]}</span></button>`).join('')}</div><div class="sent"><span class="m">or an agent in</span>${pick('belay')}<span class="m">with</span>${pick('Claude Code')}<button class="pill k" style="height:36px;border-radius:18px">${ic('call')}Call</button></div></div>`:head(tabs,mini)+live+(s=='new'?menu:'');
+if(ph&&s=='side')document.body.className='drawer';
+document.body.insertAdjacentHTML('beforeend',`${(ph&&s!='side')||s=='shut'?'':nav}<main class="${ph?'ph':''}">${main}</main>`);
+const m=document.querySelector('.menu'),pl=document.querySelector('[aria-label="New call"]');if(m&&!ph){const M=m.parentElement.getBoundingClientRect();m.style.left=Math.min(pl.getBoundingClientRect().left-M.left,M.width-m.offsetWidth-12)+'px'}
+</script></body></html>

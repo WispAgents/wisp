@@ -73,6 +73,8 @@ pub enum Page {
     Task(String),
     /// a task whose sandbox is still coming up
     Launch(String),
+    /// whom to call, beside the calls you have
+    Calls,
     Crew,
     /// a crew member, by id
     Member(String),
@@ -596,6 +598,8 @@ pub struct App {
     pub call: Option<crate::call::Call>,
     /// the others: on hold, the one left last at the end
     pub on_hold: Vec<crate::call::Call>,
+    /// what Calls calls in a project, once you picked one there
+    pub call_agent: String,
     /// where its window was left
     pub call_at: crate::call::Place,
     /// and on the desktop
@@ -995,6 +999,7 @@ impl App {
             sampling: None,
             call: None,
             on_hold: Vec::new(),
+            call_agent: String::new(),
             call_at: crate::call::Place::default(),
             afloat: crate::afloat::Afloat::default(),
             anywhere: crate::anywhere::Anywhere::default(),
@@ -1192,6 +1197,7 @@ impl App {
         match &page {
             // it's in sight in the sidebar too, wherever you came to it from
             Page::Task(id) => self.reveal = Some(format!("tasks/{id}")),
+            Page::Calls => self.link.cmd("crew.list", json!({}), For::Crew),
             Page::Crew | Page::Member(_) => {
                 self.link.cmd("crew.list", json!({}), For::Crew);
                 self.link.cmd("crew.graph", json!({}), For::Hands);
