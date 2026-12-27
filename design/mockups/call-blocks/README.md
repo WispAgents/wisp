@@ -1,5 +1,9 @@
 # Blocks on a call: what exists, what to add
 
+> **Built (ADR-0272):** the page without pointing at it (1), before and after (5), the walk (2) and pick one (3). Two things differ
+> from these pictures, as the owner asked on 2026-12-27: the words and the line that moves are always a small strip at the top with
+> what's shown under it, never beside it, and on a phone there's no sheet. Pointing (1b), a run (4), an error (6) and 7 to 12 aren't built.
+
 Proposal, 2026-12-27, read from origin/main at 44767412. No product code. Mocks: `index.html` (press through them), one PNG per block
 (desktop and phone, light and dark), remade with `node shots.mjs`.
 
