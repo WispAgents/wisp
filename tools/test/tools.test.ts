@@ -218,9 +218,9 @@ test('ci-verify: monoflow is asked about every manifest folder but the workspace
   assert.deepEqual(candidates(files, new Set(['crates/a', 'both'])), ['apps/web', 'both', 'sdk/python', 'spikes/x']);
 });
 
-test('ci-verify: --part splits the folders: node takes the npm packages, rust the rest, none takes all', () => {
-  const files = ['package.json', 'apps/web/package.json', 'both/Cargo.toml', 'both/package.json', 'spikes/x/Cargo.toml', 'sdk/python/pyproject.toml'];
-  const dirs = ['apps/web', 'both', 'sdk/python', 'spikes/x'];
+test('ci-verify: --part splits the folders: node takes the npm packages, rust the rest but the native app (native.yml), none takes all', () => {
+  const files = ['package.json', 'apps/web/package.json', 'both/Cargo.toml', 'both/package.json', 'spikes/x/Cargo.toml', 'sdk/python/pyproject.toml', 'apps/native/Cargo.toml', 'apps/native/mac/Cargo.toml'];
+  const dirs = ['apps/native', 'apps/native/mac', 'apps/web', 'both', 'sdk/python', 'spikes/x'];
   assert.deepEqual(inPart(dirs, files, 'node'), ['apps/web', 'both']);
   assert.deepEqual(inPart(dirs, files, 'rust'), ['sdk/python', 'spikes/x']);
   assert.deepEqual(inPart(dirs, files, undefined), dirs);

@@ -19,7 +19,8 @@
 //
 //   node tools/ci-verify.ts --out=verify-all-1.json [--part=node|rust] [--cargo-log=<file>] [--typecheck-log=<file>] [--jobs=N] [--no-cache] [dir…]
 // `--part` splits the pass between CI's jobs (ADR-0157): `node` the npm packages (they vary by Node version), `rust`
-// the rest (sdk/python and the spikes, which build on the Rust job's target dir; they vary by OS only).
+// the rest (sdk/python and the spikes, which build on the Rust job's target dir; they vary by OS only), but
+// apps/native, which native.yml checks (ADR-0281).
 //   node tools/ci-verify.ts --out=- --list        the packages it would verify, how, and the folders it skips
 //
 // The output has monoflow's `--json` shape (status, counts, `failed`, `errors`, `results` with each target's time and
@@ -69,11 +70,15 @@ export interface Piece {
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 
-/** The folders of one `--part`: `node` those with a package.json, `rust` the others; every folder without one. */
+/** A Cargo workspace of its own with a workflow of its own (native.yml, ADR-0281). */
+const NATIVE = 'apps/native';
+
+/** The folders of one `--part`: `node` those with a package.json, `rust` the others but the native app's; every folder
+ *  without one. */
 export function inPart(dirs: readonly string[], files: readonly string[], part: 'node' | 'rust' | undefined): string[] {
   if (!part) return [...dirs];
   const npm = new Set(files.filter((f) => f === 'package.json' || f.endsWith('/package.json')).map((f) => (f === 'package.json' ? '.' : f.slice(0, -'/package.json'.length))));
-  return dirs.filter((d) => npm.has(d) === (part === 'node'));
+  return dirs.filter((d) => npm.has(d) === (part === 'node') && d !== NATIVE && !d.startsWith(`${NATIVE}/`));
 }
 
 /** Folders holding a manifest, as monoflow lists files (git, tracked and untracked-not-ignored, skipped folders out). */

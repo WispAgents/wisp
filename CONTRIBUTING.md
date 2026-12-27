@@ -56,7 +56,7 @@ every PR against both (`.github/workflows/ledger.yml`).
 ## Pull requests
 
 `main` is protected: work on a branch and open a PR. CI runs the suite on Linux; label it `ci:full`
-when it touches process launching, paths, shells or terminals. Keep a PR to one change, and say
+(macOS, Windows, the server budgets) when it touches process launching, paths, shells or terminals. Keep a PR to one change, and say
 how you tested it.
 
 By contributing you agree your work is released under the [MIT licence](LICENSE).

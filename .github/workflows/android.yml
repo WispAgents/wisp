@@ -22,21 +22,12 @@ name: android
 #   ANDROID_UPLOAD_KEY_PASSWORD  its password (store and key, alias `upload`)
 #   PLAY_SERVICE_ACCOUNT_JSON    a Google Cloud service account's JSON key, with release rights on
 #                                the app in Play Console → Users and permissions
-# PRs build unsigned: secrets stay out of PR runs.
+# Not on a PR (ADR-0281): a branch's own bundle is `gh workflow run android --ref <branch>`, never published.
 
 on:
   push:
     branches: [main]
     # what the bundle is built from; gradle copies plugins/machines/core/bootstrap.sh with Cargo.toml's wisp version
-    paths:
-      - mobile/**
-      - '!mobile/ios/**'
-      - apps/native/**
-      - crates/wisp-view/**
-      - plugins/machines/core/bootstrap.sh
-      - Cargo.toml
-      - .github/workflows/android.yml
-  pull_request:
     paths:
       - mobile/**
       - '!mobile/ios/**'
@@ -87,7 +78,6 @@ jobs:
           android/rune.sh all
           node ../tools/native-size.ts android-arm64-v8a android/app/rune/jniLibs/arm64-v8a/libwisp_phone.so --gzip
       - name: Upload key
-        if: github.event_name != 'pull_request'
         env:
           KEYSTORE: ${{ secrets.ANDROID_UPLOAD_KEYSTORE }}
           PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
@@ -115,7 +105,7 @@ jobs:
           path: mobile/${{ steps.build.outputs.out }}
           if-no-files-found: error
       - name: Publish to Google Play
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main'
         env:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           PROMOTE_TRACK: ${{ vars.PLAY_PROMOTE_TRACK || 'production' }}
