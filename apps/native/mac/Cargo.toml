@@ -12,9 +12,13 @@ publish = false
 # Rune's own bindings, in the app already
 rune-objc = { git = "https://github.com/anomalyco/rune", rev = "6572075011096c3cb4b4ab8d0674c5dcbf933767", features = ["app-kit", "foundation"] }
 
-# it makes a menu, which AppKit wants on the main thread: the test harness has none to give
+# they make a menu and a menu bar item, which AppKit wants on the main thread: the test harness has none to give
 [[test]]
 name = "menus"
+harness = false
+
+[[test]]
+name = "status"
 harness = false
 
 [lints.clippy]

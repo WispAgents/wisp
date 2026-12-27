@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- **Start a task from any app no longer closes the app.** On a Mac, switching it on crashed wisp while its place in the menu bar
+  was made.
+
 ## [1.0.0-alpha.52] - 2026-12-27
 
 ### Added
