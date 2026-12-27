@@ -332,9 +332,10 @@ fn voice(app: &App, l: &Look) -> Option<El> {
                 .child(press(&icons::STOP, "Stop dictating"))
         }
         Some((Phase::Ending, _)) => r.child(say("Finishing".to_owned())).child(press(&icons::X, "Keep it as it is")),
-        Some((Phase::Cleaning(by), _)) => {
-            r.help(format!("{by} tidies what you said")).child(say("Cleaning up".to_owned())).child(press(&icons::X, "Keep it as you said it"))
-        }
+        Some((Phase::Cleaning(by), _)) => r
+            .help(format!("{by} tidies what you said"))
+            .child(say("Cleaning up".to_owned()))
+            .child(press(&icons::X, "Keep it as you said it")),
     })
 }
 
