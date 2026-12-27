@@ -674,7 +674,7 @@ impl ChannelHub for Hub {
         Arc::new(KNet(self.ctx.clone()))
     }
     fn ws(&self) -> Arc<dyn Ws> {
-        Arc::new(crate::ws::KWs)
+        Arc::new(crate::ws::KWs(self.ctx.clone()))
     }
     fn exec(&self) -> Arc<dyn Exec> {
         Arc::new(KExec(self.ctx.clone()))

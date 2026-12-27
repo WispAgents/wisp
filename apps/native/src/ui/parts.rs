@@ -139,7 +139,8 @@ impl App {
                 self.read("setup-kinds", "resources.kinds", json!({}));
                 self.read("setup", "resources.export", json!({}));
             }
-            Part::Look | Part::Answers | Part::Calls | Part::Notifications | Part::Tasks | Part::Pulls | Part::Keys => {}
+            Part::Calls => self.read("voice", "voice.status", json!({})),
+            Part::Look | Part::Answers | Part::Notifications | Part::Tasks | Part::Pulls | Part::Keys => {}
         }
     }
 
