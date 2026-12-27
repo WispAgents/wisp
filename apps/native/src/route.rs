@@ -75,6 +75,14 @@ pub fn page_of(url: &str) -> Option<Page> {
     })
 }
 
+/// The share link an address brings to New task (`/?share=<grid>/s/<id>`). None: it brings none, or something else.
+#[must_use]
+pub fn share_of(url: &str) -> Option<String> {
+    let q = url.split_once('?')?.1;
+    let link = q.split('#').next()?.split('&').find_map(|p| p.strip_prefix("share=")).and_then(plain)?;
+    (crate::share::link_in(&link) == Some(link.as_str())).then_some(link)
+}
+
 /// Any id or folder as one word of an address.
 fn safe(x: &str) -> String {
     crate::pics::encoded(x).replace('/', "%2F")
@@ -97,8 +105,8 @@ fn plain(x: &str) -> Option<String> {
 }
 
 impl App {
-    /// Another app opened this one with a link: a computer's code lets this phone in, a task's link opens it. A link
-    /// from elsewhere only ever shows a page; it can't do anything.
+    /// Another app opened this one with a link: a computer's code lets this phone in, a task's link opens it, a shared
+    /// one waits in New task. A link from elsewhere only ever shows a page; it can't do anything.
     pub fn opened_by(&mut self, url: &str) {
         if crate::pocket::is() && self.pocket_read(url) {
             self.pocket.open = !self.pocket.list.is_empty();
@@ -112,6 +120,16 @@ impl App {
         self.drawer = false;
         self.back_to = None;
         self.go(page);
+        self.bring(url);
+    }
+
+    /// The share link in an address goes in New task's box, once there's a wisp to open it with.
+    pub fn bring(&mut self, url: &str) {
+        let Some(link) = share_of(url) else { return };
+        self.shared = Some(serde_json::json!({ "text": link }));
+        if self.loaded || crate::pocket::is() {
+            self.take_shared();
+        }
     }
 
     /// The address the browser went to by itself, or this page was opened at.
@@ -321,6 +339,31 @@ mod tests {
         for bad in ["/task/", "/task/%zz", "/task/a/b/c", "/nope", "/view/x"] {
             assert_eq!(page_of(bad), None, "{bad}");
         }
+    }
+
+    #[test]
+    fn a_shared_task_s_link_waits_in_new_task() {
+        let (one, two) = ("https://grid.trywisp.dev/s/AbCd-fGh_jKlMn12", "https://grid.trywisp.dev/s/ZbCd-fGh_jKlMn12");
+        let at = |l: &str| format!("wisp:///?share={}", l.replace(':', "%3A").replace('/', "%2F"));
+        assert_eq!(share_of(&at(one)).as_deref(), Some(one));
+        assert_eq!(share_of(&format!("{}&x=1#y", at(one).replace("wisp://", "http://127.0.0.1:4477"))).as_deref(), Some(one));
+        for no in ["wisp:///", "wisp:///?share=", "wisp:///?share=rm%20-rf", "wisp:///?share=https%3A%2F%2Fx.example%2Fhi"] {
+            assert_eq!(share_of(no), None, "{no}");
+        }
+        let mut a = App::at("http://127.0.0.1:9");
+        a.page = Page::Crew;
+        // the link that started the app waits for its wisp
+        a.opened_by(&at(one));
+        assert!(a.page == Page::New && a.sent.is_none());
+        a.loaded = true;
+        a.take_shared();
+        assert_eq!((a.drafts[""].text.as_str(), a.sent.as_ref().map(|x| x.url.as_str())), (one, Some(one)));
+        // another one takes its place, and your words stay
+        a.write(&format!("{one} mine"));
+        a.page = Page::Crew;
+        a.opened_by(&at(two));
+        assert_eq!((&a.page, a.drafts[""].text.as_str()), (&Page::New, format!("mine\n{two}").as_str()));
+        assert_eq!(a.sent.as_ref().map(|x| x.url.as_str()), Some(two));
     }
 
     #[test]

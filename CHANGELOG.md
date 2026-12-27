@@ -31,6 +31,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   there at once now, with your prompt in it and *Getting ready* until the agent starts. On desktop, phones and web.
 - **Start a task from any app no longer closes the app.** On a Mac, switching it on crashed wisp while its place in the menu bar
   was made.
+- **A shared task opens in the app.** *Open in wisp* on a share's page only opened a browser, on an empty New task. It now has
+  *Open in the app*, on Mac, Windows, Linux (the .deb) and phones, and the shared task is there in New task, in the browser too.
+  The app has to be this version or later.
+- **A shared task can be imported.** Its card in New task has *Import as a task* for every share, with the answers if they were
+  shared. It was there only for a kind of share the app never makes. `wisp open <link> --import` takes them all too.
 - **A team you change while a queued follow-up starts stays changed.** The follow-up's start put the task's old team back.
 - **Backspace deletes an empty first line of the Pad.** It did nothing there, so the only line couldn't be deleted with it.
 

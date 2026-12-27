@@ -379,12 +379,13 @@ impl App {
         tx.focus("prompt", false);
     }
 
-    /// All of it, to read: only when the whole conversation was shared.
+    /// A task of its own here, with as much of the conversation as was shared.
     pub fn keep_sent(&mut self) {
         let Some(x) = self.sent.take() else { return };
         let bundle = x.got.as_ref().and_then(|g| g.get("content")).cloned().unwrap_or_default();
         self.write("");
-        self.link.cmd("share.import", json!({ "bundle": bundle }), self.created());
+        let cwd = self.new_args("")["cwd"].as_str().unwrap_or_default().to_owned();
+        self.link.cmd("share.import", json!({ "bundle": bundle, "cwd": cwd }), self.created());
     }
 }
 
