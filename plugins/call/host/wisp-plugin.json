@@ -39,6 +39,12 @@
         "title": "Calls: talk with an agent from the prompt box, by voice. The voice runs on this computer and downloads the first time (~350 MB)"
       },
       {
+        "key": "call.desktop",
+        "type": "bool",
+        "default": true,
+        "title": "Keep a call over your other apps: its small window stays on the desktop when you leave the app or the call"
+      },
+      {
         "key": "call.model",
         "type": "string",
         "default": "",
