@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **A call shows you more.** Ask to see something and the agent can put it on the call's screen: **a live page** you can scroll and
+  press, **before and after** (drag across two pictures of a page), **a walk through code** whose lines light up as they're
+  explained, and **a choice with pictures** you make by saying it or pressing it. All four work in ordinary answers too, on
+  desktop, web and phone, and as text in the TUI and CLI (ADR-0272).
 - **Go from one call to another without hanging up.** Press Call on another task while you talk: the call you were on goes on
   hold, and its helpers go on. Your calls are tabs at the top of the call's page, with *Needs you* on one that waits for your
   answer; press one to go back to it, and its agent goes on from where it was and tells you what came meanwhile. The small window
@@ -52,6 +56,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **What a call shows has the room.** Once something is on the screen, the words and the moving line shrink to a strip at the top and
+  everything else is for what's shown, on every size of window. Nothing stands beside the words any more (ADR-0272).
 - **A call's helpers are in its task, and it waits for them after you hang up.** They weren't shown there: the first job was a
   task apart and the rest were under that one. Now every helper is listed in the call's task, during the call and after. When you
   hang up, the task stays in Working until they're done, its agent gets what they did and writes to you, and you're notified once,

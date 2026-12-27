@@ -6,7 +6,6 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 use tokio::sync::oneshot;
-use wisp_call_api::Layout;
 use wisp_call_core::{prompt, say, screen};
 use wisp_kernel::BoxFuture;
 use wisp_mcp_api::{Audience, SessionFlags, SessionInfo, ToolContribution, ToolText};
@@ -181,10 +180,9 @@ pub fn put(calls: Arc<Calls>) -> ToolContribution {
     ToolContribution {
         tool: json!({
             "name": PUT,
-            "description": "Put things on the user's screen, on the call itself: links to open, one of their tasks, a map, a picture, code, numbers. What you put in one reply stands together, in place of what was there before; an empty list clears it. It's kept in the call's task too. Speak first, then call this. Your helpers are already listed there: don't put them.",
+            "description": "Put things on the user's screen, on the call itself, under your words: a live web page, how code works, choices, links to open, their tasks, pictures, code, numbers. What you put in one reply stands together, in place of what was there before; an empty list clears it. It's kept in the call's task too. Speak first, then call this. Your helpers are already listed there: don't put them.",
             "inputSchema": { "type": "object", "required": ["blocks"], "properties": {
-                "blocks": { "type": "array", "maxItems": screen::MOST, "description": "What to show, the one that matters most first. Each is one of: { type: \"link\", url, title, note? }; { type: \"task\", id, note? } (wisp_sessions finds ids); { type: \"map\", places: [{ name, address }] }; { type: \"image\", path, caption? }; { type: \"markdown\", text }; { type: \"code\", code, lang?, title? }; { type: \"stats\", items: [{ label, value }] }; { type: \"chart\", title?, items: [{ label, value }] }; { type: \"checklist\", title?, items: [{ text, done }] }; or another of wisp's blocks to look at (video, terminal, diff, flow, compare, steps, files, tree, commits, graph, tests, callout, doc). Nothing that asks: ask aloud.", "items": { "type": "object", "required": ["type"], "properties": { "type": { "type": "string", "enum": screen::KINDS } } } },
-                "layout": { "type": "string", "enum": ["side", "below", "full"], "description": "How it stands to your words. side (the default): beside them, for nearly everything. full: it takes the page and your words run under it, for one thing to look at closely: a picture, a video, a large chart or diagram. A map is a line that opens the place: not full. below: under your words, for a line or two." }
+                "blocks": { "type": "array", "maxItems": screen::MOST, "description": "What to show, the one that matters most first; a page, a walk or a question is best alone. Each is one of: { type: \"preview\", url, title?, device?: \"mobile\"|\"tablet\"|\"desktop\" }, a site or a running dev server, live, on the very page that shows it; { type: \"compare\", title?, before: { path }, after: { path } }, two pictures of one size (screenshots before and after) they slide between; { type: \"walk\", title, stops: [{ title, say, file, lines: [from, to] }] }, how code works: wisp reads the lines from the file, and speaks each `say` (one or two short sentences) as its lines light up; { type: \"question\", question, options: [{ label, note?, path? }] }, 2 to 4 ways to go, a picture (`path`) on each to pick by eye: ask it aloud too, and they say one or press it; { type: \"link\", url, title, note? }; { type: \"task\", id, note? } (wisp_sessions finds ids); { type: \"map\", places: [{ name, address }] }; { type: \"image\", path, caption? }; { type: \"markdown\", text }; { type: \"code\", code, lang?, title? }; { type: \"stats\", items: [{ label, value }] }; { type: \"chart\", title?, items: [{ label, value }] }; { type: \"checklist\", title?, items: [{ text, done }] }; or another of wisp's blocks to look at (video, terminal, diff, flow, steps, files, tree, commits, graph, tests, callout, doc).", "items": { "type": "object", "required": ["type"], "properties": { "type": { "type": "string", "enum": screen::KINDS } } } }
             } }
         }),
         audience: Audience::Named,
@@ -199,24 +197,26 @@ pub fn put(calls: Arc<Calls>) -> ToolContribution {
                     Ok(b) => b,
                     Err(e) => return no(e),
                 };
-                let layout = match tc.args.get("layout").filter(|l| !l.is_null()) {
-                    None => Layout::default(),
-                    Some(l) => match serde_json::from_value(l.clone()) {
-                        Ok(l) => l,
-                        Err(_) => return no("`layout` is one of: side, below, full.".into()),
-                    },
-                };
                 for id in blocks.iter().filter(|b| b["type"] == "task").filter_map(|b| b["id"].as_str()) {
                     if ctx.run::<rt::Get>(&ctx.root_call(), rt::IdArgs { id: SessionId(id.to_owned()) }).await.is_err() {
                         return no(format!("No task has the id \"{id}\": wisp_sessions finds it."));
                     }
                 }
+                let Some(session) = tc.session.clone() else { return no("The call is over: nobody is there to see it.".into()) };
+                // its pictures and files are read here, now: the app may be on another computer
+                let args = rt::ReadyBlocksArgs { id: SessionId(session.clone()), blocks };
+                let blocks = match ctx.run::<rt::ReadyBlocks>(&ctx.root_call(), args).await {
+                    Ok(b) => b,
+                    Err(e) => return no(e.message),
+                };
                 let text = if blocks.is_empty() {
                     "The screen is clear."
+                } else if !screen::tour(&blocks).is_empty() {
+                    "It's on their screen, and each stop is read aloud for you now. Your reply is over: write nothing more."
                 } else {
                     "It's on their screen. If you said so before this, your reply is over: write nothing more."
                 };
-                if !tc.session.as_deref().is_some_and(|s| calls.put(s, blocks, layout)) {
+                if !calls.put(&session, blocks) {
                     return no("The call is over: nobody is there to see it.".into());
                 }
                 Ok(ToolText { text: Some(text.into()), error: None })

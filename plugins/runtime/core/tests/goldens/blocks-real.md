@@ -253,3 +253,25 @@ Here it is.
 `````json
 {"blocks": oops not json
 `````
+
+<!-- answer 16 -->
+## Pricing has three plans
+
+**✅ Done**
+
+**Before**
+🖼️ `before.png`
+
+
+**After**
+🖼️ `after.png`
+
+
+**How booking works**
+
+1. **Who asks** `src/book.ts:5-6` — Nobody signed in, no booking.
+2. **Is there room** `src/book.ts:8` — Full: you go on the waitlist.
+
+**❓ Which one?**
+1. Price first — One price, said large
+2. Three plans

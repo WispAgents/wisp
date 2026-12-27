@@ -672,6 +672,9 @@ turn. When a screen or feature contradicts one, that's a bug: fix it toward the 
   of yours, which returns to the box; files go back only when you pick it, with what is lost named first. `runtime.rewindPreview`,
   `runtime.rewind`, `runtime.rewindUndo`; the native app, the browser UI, `/rewind` in `wisp tui`, CLI and MCP; tests
   `plugins/runtime/host/tests/rewind.rs`, `crates/wisp/tests/serve_rewind.rs`, `apps/web/test/rewind.test.tsx`
+- [x] Blocks on a call (12-27, ADR-0272): pages, before and after, `walk`, and a choice with pictures, on calls and in answers;
+  words and line in a strip at the top, what's shown under it; `runtime.readyBlocks`, `call.pick`; tests
+  `plugins/call/core/src/{screen,floor}.rs`, `plugins/runtime/host/tests/media.rs`, `apps/native/tests/calls.rs`
 - [ ] Continuous QA rounds by fresh low-context agents → `docs/qa/bugs.md` → one fix per coder
 
 ## 5. Waiting for the lead right now

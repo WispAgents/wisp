@@ -222,3 +222,39 @@ async fn doc_blocks_snapshot_existing_files_on_finish_and_refuse_secrets_v1_keep
 
     std::fs::remove_dir_all(&tmp).ok();
 }
+
+/// Blocks shown before their turn ends (a call's screen, ADR-0272): a walk's lines are read into it from the task's own folders
+/// alone, a before and after's pictures are copied, and what can't be read is said rather than shown empty.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn blocks_shown_early_have_their_lines_and_pictures_and_nothing_from_outside() {
+    let tmp = std::env::temp_dir().join(format!("wisp-ready-{}", std::process::id()));
+    let (work, out) = (tmp.join("work"), tmp.join("out"));
+    std::fs::create_dir_all(&work).unwrap();
+    std::fs::create_dir_all(&out).unwrap();
+    std::fs::write(work.join("a.ts"), "one\ntwo\nthree\n").unwrap();
+    std::fs::write(work.join(".env"), "API_KEY=secret\n").unwrap();
+    std::fs::write(out.join("key.ts"), "secret\n").unwrap();
+    std::os::unix::fs::symlink(out.join("key.ts"), work.join("link.ts")).unwrap();
+    for n in ["before.png", "after.png"] {
+        std::fs::write(work.join(n), PNG).unwrap();
+    }
+    let r = rig_with(Recorder { shots: Some(tmp.join("shots")), ..Recorder::default() }).await;
+    let args = StartArgs { prompt: "x".into(), cwd: Some(work.display().to_string()), ..StartArgs::default() };
+    let id = r.rt.create(args).await.unwrap().id.0;
+    let walk = |file: &str| vec![serde_json::json!({ "type": "walk", "stops": [{ "file": file, "lines": 1, "say": "Here." }] })];
+
+    let ready = r.rt.ready_blocks(&id, walk("a.ts")).await.unwrap();
+    assert_eq!(ready[0]["stops"][0]["code"], "one\ntwo\nthree");
+    for f in [".env", "link.ts", "gone.ts", "../out/key.ts"] {
+        let why = r.rt.ready_blocks(&id, walk(f)).await.unwrap_err().to_string();
+        assert!(why.contains("Stop 1") && !why.contains("secret"), "{f}: {why}");
+    }
+
+    let two = serde_json::json!({ "type": "compare", "before": { "path": "before.png" }, "after": { "path": "after.png" } });
+    let ready = r.rt.ready_blocks(&id, vec![two]).await.unwrap();
+    std::fs::remove_file(work.join("before.png")).unwrap();
+    let kept = ready[0]["before"]["path"].as_str().unwrap();
+    assert!(std::path::Path::new(kept).is_file() && kept != ready[0]["after"]["path"].as_str().unwrap(), "{kept}");
+    std::fs::remove_dir_all(&tmp).ok();
+}

@@ -50,6 +50,7 @@ pub fn block_name(b: &serde_json::Value) -> Option<String> {
         "stats" => "the numbers",
         "flow" | "graph" => "the diagram",
         "compare" => "the comparison",
+        "walk" => "the walk",
         "steps" | "checklist" => "the list",
         "image" => "the picture",
         "video" => "the video",

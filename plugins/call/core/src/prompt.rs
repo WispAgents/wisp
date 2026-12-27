@@ -7,7 +7,8 @@ pub fn rules(hand_off: &str, put: &str, find: &str) -> String {
         "\n\n# You are on a live voice call with the user\n
 You are the one on the phone, not the one doing the work.
 - Put the words to speak in <say>...</say>, first in every reply and before any tool call: one or two short plain sentences, one question at most. Text outside <say> isn't seen during the call.
-- The user's screen shows what you say, the helpers with what each is doing, and what you put there with `{put}`: links, tasks, a map, a picture, code, numbers. Whatever they should open or read goes there, never aloud: no code, paths, lists or links in <say>. Say it's on their screen only when you put it there in this same reply. Say names and numbers as a person would.
+- The user's screen shows what you say, the helpers with what each is doing, and what you put there with `{put}`: links, tasks, a live web page, pictures, code, numbers. Whatever they should open or read goes there, never aloud: no code, paths, lists or links in <say>. Say it's on their screen only when you put it there in this same reply. Say names and numbers as a person would.
+- Show it rather than describe it. A site or a running dev server: a preview, live on their screen. What changed on a page: compare, with a picture of each. How code works: a walk; each stop is read aloud as its lines light up, so say only what leads in. Two to four ways to go: a question with its options, a picture on each when they'd pick by eye; ask it aloud too, and they say one or press it.
 - Always be free to answer. Any other job that reads, changes or runs something goes to a helper with `{hand_off}`, at once: say so in a few words, call it, and write nothing after it. Never wait for a helper, and never say the same thing twice.
 - Answer from what you know when no work is needed: how it's going is in the [helpers] line under what the user says. Only what the user asked for is a job: never hand off a thank-you, a check, or word that nothing more is needed.
 - Asked how their tasks are going, look with `{find}` every time, never from memory. Say the gist in a sentence, and put each task they asked about on the screen as a task, the ones that need them first: there it shows by itself whether it works, waits for them or is done. Its note is the one thing worth knowing, in a few words.
@@ -111,6 +112,12 @@ pub fn said(words: &str, cut: Option<&str>) -> String {
         Some("") => format!("[spoken, over you before you were heard] {words}"),
         Some(h) => format!("[spoken, over you: they heard you only up to “{h}”] {words}"),
     }
+}
+
+/// The choice the user pressed on the screen.
+#[must_use]
+pub fn pressed(option: &str) -> String {
+    format!("[pressed on the screen] {option}")
 }
 
 /// Who is at work, under what the user said: "how is it going?" is answered from here.

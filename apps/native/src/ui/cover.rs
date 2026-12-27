@@ -27,16 +27,29 @@ fn foot(l: &Look) -> f32 {
 }
 
 /// The room a page of `size` takes: the whole box, and the page's own part of it.
-fn room(size: (u16, u16), wide: f32) -> ([f32; 2], [f32; 2]) {
+fn room(size: (u16, u16), wide: f32, most: Option<f32>) -> ([f32; 2], [f32; 2]) {
     let (w, h) = (f32::from(size.0), f32::from(size.1));
-    let most = if h > w { TALLER } else { TALL };
+    let most = most.unwrap_or(if h > w { TALLER } else { TALL });
     let k = (wide / w).min(most / h);
     let page = [(w * k).round(), (h * k).round()];
     ([wide, page[1]], page)
 }
 
-/// A page the answer names.
-pub fn page(app: &App, id: &str, turn: &Turn, b: &Value, i: usize, l: &Look) -> El {
+/// Where a page is shown.
+pub struct At<'a> {
+    /// the task it's of: its computer is where a local address is
+    pub task: &'a str,
+    /// this place, among all there are
+    pub key: String,
+    /// what's shown with it: its picture is the look at the page before it's there
+    pub with: &'a [Value],
+    /// it opens as it comes on screen, when it's a page of the task's own computer
+    pub opens: bool,
+}
+
+/// A page the answer names, or a call shows.
+pub fn page(app: &App, on: &At, b: &Value, i: usize, l: &Look) -> El {
+    let (id, opens) = (on.task, on.opens);
     let url = s(b, "url").to_owned();
     let title = s(b, "title");
     let mut c = col().key(format!("block-{i}")).w_full().mt(16.0).gap(8.0);
@@ -46,14 +59,15 @@ pub fn page(app: &App, id: &str, turn: &Turn, b: &Value, i: usize, l: &Look) -> 
     if !(url.starts_with("http://") || url.starts_with("https://")) {
         return c.child(super::reads("path", &url, theme::CODE, l.t.mut_));
     }
-    let at = format!("{}:{i}", turn.id);
+    let at = on.key.clone();
     let wide = blocks::wide(l);
+    let most = l.most.map(|m| m - foot(l));
     let c = if let Some(x) = app.covers.live.as_ref().filter(|x| x.at == at) {
-        let (whole, own) = room(x.size, wide);
+        let (whole, own) = room(x.size, wide, most);
         let up = x.phase == Phase::Up;
         let mut stage = el().key("live").size(whole[0], whole[1]).clip_corners(TOP).fill(l.t.up).center();
         if own[0] < whole[0] - 1.0 || !up {
-            stage = stage.child(blurred(app, turn, &url, whole, l));
+            stage = stage.child(blurred(app, on.with, &url, whole, l));
         }
         if let Some(w) = &x.web {
             let k = own[0];
@@ -70,22 +84,27 @@ pub fn page(app: &App, id: &str, turn: &Turn, b: &Value, i: usize, l: &Look) -> 
         let name = app.covers.look(&url).map(|p| p.title.as_str()).filter(|t| *t != title).unwrap_or_default();
         c.child(card(stage, under(&url, name, &x.phase, x.size, l), wide, l))
     } else {
-        let sz = size(b);
-        let whole = [wide, room(sz, wide).0[1] + foot(l)];
+        // on a call it has a phone's shape on a phone: a desk's would be too small to read
+        let asked = !s(b, "device").is_empty() || !s(b, "size").is_empty();
+        let sz = if l.most.is_some() && l.phone && !asked { PHONE } else { size(b) };
+        let whole = [wide, room(sz, wide, most).0[1] + foot(l)];
         let look = app.covers.look(&url);
         // its title is over it already: here it's what the page calls itself
         let name = look.map(|p| p.title.as_str()).filter(|t| !t.is_empty() && *t != title).unwrap_or_default().to_owned();
         let says = if app.covers.dead(&url) { format!("Nothing answers at {} now", short(&url)) } else { short(&url).to_owned() };
         let (task, to) = (id.to_owned(), url.clone());
-        let (want, task2) = (url.clone(), id.to_owned());
+        let (want, task2, at2) = (url.clone(), id.to_owned(), at.clone());
         let of = if title.is_empty() { &url } else { title };
         // a browser opens it in a tab of its own
         let press = if crate::web::CAN { format!("Show {of} here") } else { format!("Open {of} in a new tab") };
         c.child(
-            shut(blurred(app, turn, &url, whole, l), whole, &name, &says, &press, l)
+            shut(blurred(app, on.with, &url, whole, l), whole, &name, &says, &press, l)
                 .on_visible(move |s: &mut App, seen: bool, _: &mut rune::Tx| {
                     if seen {
                         s.want_cover(&task2, &want);
+                        if opens && s.call_opens() && crate::door::own_page(&want).is_some() {
+                            s.show_live(&task2, &at2, &want, sz);
+                        }
                     }
                 })
                 .on_press(move |s: &mut App| s.show_live(&task, &at, &to, sz)),
@@ -133,7 +152,7 @@ pub fn small_app(app: &App, id: &str, turn: &Turn, b: &Value, i: usize, l: &Look
     let size = [wide, asked + foot(l)];
     let says = if crate::web::APPS { "Made for this answer" } else { "Opens in your browser" };
     c.child(
-        shut(blurred(app, turn, &look, size, l), size, "", says, &format!("Show {name} here"), l)
+        shut(blurred(app, &turn.blocks, &look, size, l), size, "", says, &format!("Show {name} here"), l)
             .on_visible(move |s: &mut App, seen: bool, _: &mut rune::Tx| {
                 if seen {
                     s.want_app_cover(&want, &html);
@@ -202,7 +221,11 @@ fn under(url: &str, name: &str, phase: &Phase, size: (u16, u16), l: &Look) -> El
             s.go_out(&id, &to);
         }))
         .child(apart(l))
-        .child(tool("live-shut", &icons::X, "Put it away", l).on_press(|s: &mut App| s.covers.end()))
+        .child(tool("live-shut", &icons::X, "Put it away", l).on_press(|s: &mut App| {
+            s.covers.end();
+            // on a call it stays away
+            s.call_opens();
+        }))
 }
 
 /// Nothing came: why, and another try.
@@ -255,11 +278,11 @@ fn on(c: Rgb) -> Color {
 }
 
 /// A soft look at the page: the answer's own picture of it when there is one, else its colours and its shape.
-fn blurred(app: &App, turn: &Turn, key: &str, [w, h]: [f32; 2], l: &Look) -> El {
+fn blurred(app: &App, with: &[Value], key: &str, [w, h]: [f32; 2], l: &Look) -> El {
     // over the edges, so they don't fade
     let (x, y) = (w + 4.0 * SOFT, h + 4.0 * SOFT);
     let base = el().absolute(-2.0 * SOFT, -2.0 * SOFT).size(x, y).blur(SOFT).a11y_hidden();
-    let shot = turn.blocks.iter().find(|b| s(b, "type") == "image" && !key.contains(":app:"));
+    let shot = with.iter().find(|b| s(b, "type") == "image" && !key.contains(":app:"));
     if let Some(Pic::Here(p)) = shot.and_then(|b| app.pics.get(&crate::pics::file_of(app.draft_key(), s(b, "path"))))
         && p.error().is_none()
     {
@@ -335,10 +358,10 @@ mod tests {
 
     #[test]
     fn a_page_fits_its_place_and_keeps_its_shape() {
-        let (whole, own) = room(DESK, 640.0);
+        let (whole, own) = room(DESK, 640.0, None);
         assert_eq!((whole, own), ([640.0, 400.0], [640.0, 400.0]));
-        let (whole, own) = room(PHONE, 640.0);
+        let (whole, own) = room(PHONE, 640.0, None);
         assert_eq!((whole, own), ([640.0, 600.0], [277.0, 600.0]));
-        assert_eq!(room(PHONE, 320.0).1, [277.0, 600.0]);
+        assert_eq!(room(PHONE, 320.0, None).1, [277.0, 600.0]);
     }
 }

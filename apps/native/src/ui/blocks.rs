@@ -76,6 +76,16 @@ pub fn view(app: &App, id: &str, b: &Value, i: usize, last: bool, l: &Look) -> E
                 l,
             )
         })),
+        "question" if super::shown::rich(b) => {
+            let (of, says) = (id.to_owned(), b.clone());
+            let pick = move |s: &mut App, i: usize| {
+                if let Some(o) = says["options"].get(i) {
+                    s.answer(&of, None, reply_of(o));
+                }
+            };
+            let ways = super::shown::ways(app, id, b, if last { None } else { Some("") }, l, pick);
+            c.gap(12.0).child(words("q", s(b, "question"), theme::strong(), l.t.ink)).child(ways)
+        }
         "question" => {
             let mut r = row().key("options").w_full().gap(8.0).flex_wrap();
             for (n, o) in b.get("options").and_then(Value::as_array).into_iter().flatten().enumerate().filter(|_| last) {
@@ -190,7 +200,7 @@ fn file(n: usize, path: &str, change: &str, end: El, l: &Look) -> El {
 }
 
 /// A file's path within its task's folder: some agents name files whole, and through a link (`/private/tmp`).
-fn inside<'a>(dir: &str, path: &'a str) -> &'a str {
+pub(super) fn inside<'a>(dir: &str, path: &'a str) -> &'a str {
     if let Some(i) = path.find(dir).filter(|_| !dir.is_empty()) {
         return path[i + dir.len()..].trim_start_matches('/');
     }
@@ -240,6 +250,8 @@ fn more(app: &App, id: &str, b: &Value, c: El, l: &Look) -> El {
         "code" | "terminal" => c.child(code(b, l)),
         "diff" => diff(app, id, b, c, l),
         "commits" => c.children(items(b).enumerate().map(|(n, x)| commit(n, x, l))),
+        "walk" => c.child(super::shown::walk(app, id, b, l.most.is_some(), l)),
+        "compare" if let Some(two) = super::shown::swipe(app, id, b, l) => c.child(two),
         "compare" => c.child(
             row()
                 .key("sides")

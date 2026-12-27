@@ -10,7 +10,7 @@ use base64::Engine as _;
 use serde_json::Value;
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::Instant;
-use wisp_call_api::{Down, Given, Helper, HelperState, Layout, Question, State};
+use wisp_call_api::{Down, Given, Helper, HelperState, Question, State};
 use wisp_call_core::floor::{self, Act, Event, Floor};
 use wisp_call_core::{prompt, say::Splitter, screen};
 use wisp_crew_api::{Member, commands as crew};
@@ -82,7 +82,9 @@ pub enum In {
     /// files the user put on the call
     Give(Vec<Upload>),
     /// blocks for the call's screen
-    Screen(Vec<Value>, Layout),
+    Screen(Vec<Value>),
+    /// the user pressed a choice on the screen, by its label
+    Pick(String),
     /// a helper's report, read
     Report {
         name: String,
@@ -208,9 +210,9 @@ impl Calls {
     }
 
     /// Puts blocks on the screen of `session`'s call; false when it's on none.
-    pub fn put(&self, session: &str, blocks: Vec<Value>, layout: Layout) -> bool {
-        let kept: Vec<Value> = blocks.iter().map(screen::kept).collect();
-        let there = self.tell(session, || In::Screen(blocks, layout));
+    pub fn put(&self, session: &str, blocks: Vec<Value>) -> bool {
+        let kept: Vec<Value> = blocks.iter().flat_map(screen::kept).collect();
+        let there = self.tell(session, || In::Screen(blocks));
         if there {
             lock(&self.giving).entry(session.to_owned()).or_default().shown.extend(kept);
         }
@@ -403,7 +405,6 @@ struct Line {
     helpers: Vec<Helping>,
     /// what's on the call's screen, and the answer that put it there
     screen: (String, Vec<Value>),
-    layout: Layout,
     /// what the user put on the call, and those its agent hasn't been told of
     files: Vec<Attachment>,
     fresh: Vec<Attachment>,
@@ -464,7 +465,6 @@ pub async fn run(ctx: Ctx, calls: Arc<Calls>, voice: Arc<dyn VoiceService>, set:
         unplayed: VecDeque::new(),
         helpers: Vec::new(),
         screen: (String::new(), Vec::new()),
-        layout: Layout::default(),
         files: Vec::new(),
         fresh: Vec::new(),
         waits: false,
@@ -876,6 +876,22 @@ impl Line {
         self.act(acts);
     }
 
+    /// A choice on the screen was pressed: words of theirs. One that's gone from it is nothing.
+    fn pressed(&mut self, option: &str) {
+        if let Some(p) = screen::picked(&self.screen.1, option) {
+            self.on(Event::Pressed(p));
+        }
+    }
+
+    /// A helper's job never started: said, as its news.
+    fn not_handed(&mut self, id: &str, why: &str) {
+        self.helper_state(id, HelperState::Failed);
+        if let Some(h) = self.helpers.iter().find(|h| h.id == id) {
+            let news = prompt::helper(&h.name, &format!("The job couldn't start: {why}"));
+            self.on(Event::News(news));
+        }
+    }
+
     fn take(&mut self, i: In) {
         match i {
             In::Prose { turn, more, end } => self.wrote(&turn, &more, end),
@@ -947,16 +963,11 @@ impl Line {
                 self.waiting.push((turn, h));
                 self.decide();
             }
+            In::Screen(blocks) => self.put(blocks),
+            In::Pick(option) => self.pressed(&option),
             In::Give(files) => self.given(files),
             In::Untold(ids) => self.untold(&ids),
-            In::Screen(blocks, layout) => self.put(blocks, layout),
-            In::NotHanded { id, why } => {
-                self.helper_state(&id, HelperState::Failed);
-                if let Some(h) = self.helpers.iter().find(|h| h.id == id) {
-                    let news = prompt::helper(&h.name, &format!("The job couldn't start: {why}"));
-                    self.on(Event::News(news));
-                }
-            }
+            In::NotHanded { id, why } => self.not_handed(&id, &why),
             In::Began { was, id } => self.began(&was, &id),
             In::Apart { id, why } => self.apart(&id, &why),
             In::Played(n) => self.played(n),
@@ -1031,13 +1042,14 @@ impl Line {
                 // the words that took the floor are on their way: as a follow-up they interrupt it in place, where a stop
                 // would end the harness's process and make the next answer wait for a new one
                 Act::Interrupt => {}
-                Act::Send { turn, words, cut } => {
+                Act::Send { turn, words, cut, pressed } => {
                     self.voice.next(&self.set.id);
                     self.down(&Down::Words { text: words.clone(), sent: true });
                     self.name(&words);
                     self.log.push(format!("User: {words}"));
                     let now = prompt::helpers(self.helpers.iter().map(|h| (h.name.as_str(), at(h.state))));
-                    self.ask(turn, prompt::said(&words, cut.as_deref()) + &now, true);
+                    let said = if pressed { prompt::pressed(&words) } else { prompt::said(&words, cut.as_deref()) };
+                    self.ask(turn, said + &now, true);
                 }
                 Act::Tell { turn, news } => {
                     // over, and its agent hears how: nothing is left to tell once they hang up
@@ -1097,6 +1109,10 @@ impl Line {
     fn answer_over(&mut self) {
         let last = self.splitter.end(self.asked.2);
         self.say(last);
+        // after all it said itself: the app lights each stop as its words are heard
+        if self.screen.0 == self.asked.0 {
+            self.say(screen::tour(&self.screen.1));
+        }
         self.on(Event::Answered { turn: self.asked.1 });
     }
 
@@ -1161,17 +1177,16 @@ impl Line {
     }
 
     /// One answer may put things there one after another; the next answer's take their place.
-    fn put(&mut self, blocks: Vec<Value>, layout: Layout) {
+    fn put(&mut self, blocks: Vec<Value>) {
         if self.screen.0 != self.asked.0 || blocks.is_empty() {
             self.screen = (self.asked.0.clone(), Vec::new());
         }
         self.screen.1.extend(blocks);
-        self.layout = layout;
         self.show_screen();
     }
 
     fn show_screen(&mut self) {
-        self.down(&Down::Screen { blocks: self.screen.1.clone(), layout: self.layout });
+        self.down(&Down::Screen { blocks: self.screen.1.clone() });
     }
 
     /// The agent has them with your next words: "look at this" and what it's about go together.
