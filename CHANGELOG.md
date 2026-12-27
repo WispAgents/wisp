@@ -9,6 +9,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - **`wisp` works in a task's own shell.** Every command there answered *HTTP 403*. An agent can now run what it's allowed to, and a
   command it may not run, like changing your settings, says why.
+- **Start a task from any app no longer closes the app.** On a Mac, switching it on crashed wisp while its place in the menu bar
+  was made.
 
 ## [1.0.0-alpha.52] - 2026-12-27
 
