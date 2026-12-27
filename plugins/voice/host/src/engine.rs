@@ -13,7 +13,7 @@ use wisp_proc::{ChildHandle, Proc, SpawnOpts, Stream};
 
 use crate::lock;
 
-/// The setting that says which speech model hears the user (ADR-0290).
+/// The setting that says which speech model hears the user (ADR-0292).
 pub const SETTING: &str = "voice.model";
 
 /// A speech model `wisp-voice` knows: its id there and in the setting, and a file that's there once it's downloaded.

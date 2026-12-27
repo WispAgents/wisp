@@ -5,7 +5,7 @@ name: native
 # nightly.yml call this for each system people download it for (ADR-0227) and the budgets, as the `ci:full` label does.
 on:
   pull_request:
-    types: [opened, synchronize, reopened, closed] # closed: cancels the run of a PR merged before it ended
+    types: [opened, synchronize, reopened, closed] # closed: cancels the run of a PR closed unmerged (ADR-0291)
     paths: ['apps/native/**', 'crates/wisp-view/**', 'crates/wisp-sync/**', 'crates/wisp-protocol/**', 'plugins/*/api/**', '.github/workflows/native.yml']
   workflow_call:
   workflow_dispatch:
@@ -14,9 +14,9 @@ permissions:
   contents: read
 
 concurrency:
-  # a run called by main.yml is its commit's result: only a PR's next push cancels one
+  # a run called by main.yml is its commit's result: only a PR's next push, or closing it unmerged, cancels one
   group: native-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ !github.event.pull_request.merged }}
 
 jobs:
   native:

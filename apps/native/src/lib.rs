@@ -11,6 +11,7 @@ pub mod apps;
 pub mod autos;
 pub mod ax;
 pub mod bar;
+pub mod begun;
 pub mod beside;
 pub mod bits;
 pub mod box_piece;
@@ -246,13 +247,6 @@ fn to_shell(s: &mut App, tx: &mut Tx) {
 
 #[allow(clippy::too_many_lines)] // one key after another
 pub(crate) fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
-    // the box over your other apps has only its own keys: none of the page's reach it
-    if tx.focused().is_some_and(|k| k.starts_with("anywhere")) {
-        if e.key == Key::Escape && !s.anywhere_unsays() {
-            s.anywhere_shut();
-        }
-        return e.key == Key::Escape;
-    }
     // the same key takes you to the shell and back
     if e.mods.ctrl && matches!(&e.key, Key::Text(t) if t == "`") {
         to_shell(s, tx);

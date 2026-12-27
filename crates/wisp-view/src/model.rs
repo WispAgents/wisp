@@ -517,6 +517,15 @@ impl Transcript {
         rows.iter().map(|r| one(&r.1)).collect()
     }
 
+    /// What waits first, as a turn's prompt with its files.
+    pub fn first_queued(&self) -> Option<Value> {
+        let rows = self.rows.iter().filter(|((e, _), _)| e == "queue_item").map(|(_, v)| merged(v));
+        let first = rows.min_by_key(|q| q.get("pos").and_then(Value::as_i64).unwrap_or(0));
+        let mut q = first.or_else(|| self.session().pointer("/queue/0").cloned())?;
+        q["prompt"] = q["text"].take();
+        Some(q)
+    }
+
     /// A turn's feed (ADR-0221): its stored steps through the reducer, closed by its end, and the rows the projection
     /// draws for `prefs`.
     pub fn feed(

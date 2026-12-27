@@ -85,6 +85,35 @@ fn last_run(t: &Value) -> Option<&Value> {
     t.get("workflowRuns")?.as_array()?.last()
 }
 
+fn of(app: &App, sec: Section) -> Vec<(&String, &Value)> {
+    app.list(sec).iter().filter_map(|id| Some((id, app.task(id)?))).collect()
+}
+
+/// What's at work. Pinned tasks are in the list whatever their state; here each stands with its like.
+#[must_use]
+pub fn working(app: &App) -> Vec<(&String, &Value)> {
+    let busy = of(app, Section::Pinned).into_iter().filter(|(_, t)| s(t, "state") == "running");
+    of(app, Section::Working).into_iter().chain(busy).collect()
+}
+
+/// What ended and asks nothing, the newest first: finished, or stopped by you.
+fn ended(app: &App) -> Vec<(&String, &Value)> {
+    let still = of(app, Section::Pinned).into_iter().filter(|(_, t)| s(t, "state") != "running" && !stuck(t));
+    let mut all: Vec<_> = of(app, Section::NeedsYou)
+        .into_iter()
+        .filter(|(_, t)| s(t, "state") == "review" && !stuck(t) && to_merge(t).is_none())
+        .chain(still)
+        .collect();
+    all.sort_by_key(|(_, t)| std::cmp::Reverse(wisp_view::model::updated(t)));
+    all
+}
+
+/// What finished, the newest first.
+#[must_use]
+pub fn finished(app: &App) -> Vec<(&String, &Value)> {
+    ended(app).into_iter().filter(|(_, t)| !halted_by_you(t)).collect()
+}
+
 pub fn view(app: &App, l: &Look) -> El {
     if app.change.asking {
         let c = col().w_full().child(words("line", "What should change?", theme::title(), l.t.ink)).child(super::change::ideas(l));
@@ -95,18 +124,9 @@ pub fn view(app: &App, l: &Look) -> El {
             l,
         ));
     }
-    let of = |sec: Section| app.list(sec).iter().filter_map(|id| Some((id, app.task(id)?))).collect::<Vec<_>>();
-    let ask = needs(app);
-    let mut work = of(Section::Working);
-    // pinned tasks are in the list whatever their state; here each stands with its like
-    let (busy, still): (Vec<_>, Vec<_>) = of(Section::Pinned).into_iter().partition(|(_, t)| s(t, "state") == "running");
-    work.extend(busy);
-    let mut done: Vec<(&String, &Value)> =
-        of(Section::NeedsYou).into_iter().filter(|(_, t)| s(t, "state") == "review" && !stuck(t) && to_merge(t).is_none()).collect();
-    done.extend(still.into_iter().filter(|(_, t)| !stuck(t)));
-    done.sort_by_key(|(_, t)| std::cmp::Reverse(wisp_view::model::updated(t)));
-    let (stop, done): (Vec<_>, Vec<_>) = done.into_iter().partition(|(_, t)| halted_by_you(t));
-    let wait: Vec<_> = of(Section::Scheduled).into_iter().filter(|(_, t)| to_merge(t).is_none()).collect();
+    let (ask, work) = (needs(app), working(app));
+    let (stop, done): (Vec<_>, Vec<_>) = ended(app).into_iter().partition(|(_, t)| halted_by_you(t));
+    let wait: Vec<_> = of(app, Section::Scheduled).into_iter().filter(|(_, t)| to_merge(t).is_none()).collect();
     let bare = app.loaded && ask.is_empty() && work.is_empty() && wait.is_empty() && done.is_empty() && stop.is_empty();
     let mut c = col().w_full();
     if app.loaded && app.tasks.rows.is_empty() {

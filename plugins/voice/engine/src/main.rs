@@ -59,7 +59,7 @@ const RELEASE: &str = "https://github.com/k2-fsa/sherpa-onnx/releases/download/a
 type File = (&'static str, &'static str, u64, bool);
 const VAD: File = ("silero_vad.onnx", "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6", 643_854, false);
 
-/// A speech model to pick (`voice.model`, ADR-0290). The first is the usual one.
+/// A speech model to pick (`voice.model`, ADR-0292). The first is the usual one.
 struct Model {
     id: &'static str,
     file: File,

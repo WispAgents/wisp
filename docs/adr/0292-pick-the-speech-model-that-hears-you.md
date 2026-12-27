@@ -1,4 +1,4 @@
-# ADR-0290: Pick the speech model that hears you
+# ADR-0292: Pick the speech model that hears you
 
 - Status: accepted
 - Date: 2026-12-27
