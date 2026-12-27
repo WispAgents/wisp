@@ -1430,7 +1430,6 @@ impl App {
             self.first_project();
             self.tell_app();
             self.open_forks();
-            self.open_begun();
             if self.loaded {
                 self.back_on();
             }
@@ -1439,6 +1438,7 @@ impl App {
                 self.link.cmd("crew.list", json!({}), For::Crew);
             }
         }
+        self.open_begun();
         self.read_runs();
         self.read_trace();
         self.look_calls();
