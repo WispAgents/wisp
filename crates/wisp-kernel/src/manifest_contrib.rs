@@ -207,7 +207,23 @@ fn ui(v: Option<&Value>, p: &mut Problems) {
         };
         unknown_keys(
             x,
-            &["id", "attachTo", "component", "html", "at", "height", "kit", "config", "if", "priority", "title", "icon", "card"],
+            &[
+                "id",
+                "attachTo",
+                "component",
+                "html",
+                "at",
+                "height",
+                "kit",
+                "config",
+                "if",
+                "priority",
+                "title",
+                "icon",
+                "card",
+                "actions",
+                "hears",
+            ],
             &at,
             p,
         );
@@ -226,6 +242,7 @@ fn ui(v: Option<&Value>, p: &mut Problems) {
         }
         drawn_as_html(x, &at, p);
         crate::look_box::button(x, &at, p);
+        crate::run_entry::check(x, &at, p);
         if x.get("if").is_some_and(|v| !v.is_string()) {
             p.add(format!("{at}.if"), "must be an expression string");
         }

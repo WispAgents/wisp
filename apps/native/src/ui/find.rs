@@ -62,7 +62,7 @@ pub fn view(app: &App, l: &Look) -> El {
                 To::Page(Page::Later) => ic(&icons::LATER, 16.0, l.t.mut_),
                 To::Page(Page::Settled) => ic(&icons::SETTLED, 16.0, l.t.mut_),
                 To::Page(Page::Stuff) | To::Thing(_) => ic(&icons::STUFF, 16.0, l.t.mut_),
-                To::Recipe(_) | To::Flow(_) | To::Trigger(_) | To::Factory(_) => ic(&icons::PLAY, 16.0, l.t.mut_),
+                To::Recipe(_) | To::Flow(_) | To::Trigger(_) | To::Factory(_) | To::Act(_) => ic(&icons::PLAY, 16.0, l.t.mut_),
                 To::Project(_) => ic(&icons::FOLDER, 16.0, l.t.mut_),
                 _ => ic(&icons::CHEV, 14.0, l.t.mut_),
             };

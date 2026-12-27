@@ -115,6 +115,9 @@ pub struct Piece {
     pub(crate) pressed: Option<Instant>,
     /// when its own page last opened something
     left: Option<Instant>,
+    /// its code is there, and what it was told before that
+    there: bool,
+    early: Vec<Value>,
     /// a button in the prompt box: which box it was pressed in, and what it may do there
     pub into: Option<crate::box_piece::Into>,
 }
@@ -192,8 +195,31 @@ impl Piece {
             wrong: String::new(),
             sent: BTreeMap::new(),
             pressed: None,
+            there: false,
+            early: Vec::new(),
             into: None,
         }
+    }
+
+    /// It's still this one, as wisp has it now.
+    pub(crate) fn same(&self, v: &Value, trying: bool) -> bool {
+        self.id == s(v, "id") && self.trying == trying && self.module == s(v, "module")
+    }
+
+    /// Something happened that it may answer. Before its code is there, it waits for it.
+    pub(crate) fn tell(&mut self, on: &str, value: &Value) {
+        let m = json!({ "t": "event", "on": on, "value": value });
+        if self.there {
+            self.post(&m);
+        } else if self.early.len() < 50 {
+            self.early.push(m);
+        }
+    }
+
+    /// What it's told once its page is there.
+    #[must_use]
+    pub fn early(&self) -> &[Value] {
+        &self.early
     }
 
     pub(crate) fn post(&self, m: &Value) {
@@ -333,16 +359,28 @@ impl App {
             }
             for m in p.web.take() {
                 drew = true;
-                self.piece_said(i, &m);
+                self.piece_said(false, i, &m);
+            }
+        }
+        for i in 0..self.ran.len() {
+            let waker = self.waker.clone();
+            let p = &mut self.ran[i];
+            if p.web.fill(waker).is_err() {
+                continue;
+            }
+            for m in p.web.take() {
+                drew = true;
+                self.piece_said(true, i, &m);
             }
         }
         drew
     }
 
-    fn piece_said(&mut self, i: usize, m: &Value) {
+    /// `ran`: it's one that runs with nothing to see.
+    fn piece_said(&mut self, ran: bool, i: usize, m: &Value) {
         // it may have gone with what was said just before
         let now = *self.now();
-        let Some(p) = self.pieces.get_mut(i) else { return };
+        let Some(p) = (if ran { &mut self.ran } else { &mut self.pieces }).get_mut(i) else { return };
         match s(m, "t") {
             "ready" => {
                 if let Some(h) = &p.html {
@@ -354,14 +392,22 @@ impl App {
                 if let Some(t) = &p.about {
                     p.post(&json!({ "t": "event", "on": "task", "value": t }));
                 }
+                p.there = true;
+                for m in std::mem::take(&mut p.early) {
+                    p.post(&m);
+                }
             }
             // one with no card has nowhere of its own to say it
-            "error" if p.silent() => {
+            "error" if ran || p.silent() => {
                 let said = format!("{} stopped: {}", p.title, s(m, "message").chars().take(200).collect::<String>());
                 self.toast(&said, None);
             }
             "error" => p.wrong = cut(s(m, "message")),
-            "box" => self.box_asked(i, m),
+            "box" if !ran => self.box_asked(i, m),
+            "act" => {
+                let id = p.id.clone();
+                self.act_asked(&id, m);
+            }
             "render" => {
                 p.tree = m.get("tree").and_then(clean);
                 let mut fields = Vec::new();
@@ -383,16 +429,16 @@ impl App {
             }
             "call" => {
                 let (Some(n), cmd) = (m.get("id").cloned(), s(m, "cmd").to_owned()) else { return };
-                let (id, plugin) = (p.id.clone(), p.plugin.clone());
+                let (id, plugin, trying) = (p.id.clone(), p.plugin.clone(), p.trying);
                 let then = Then::new(move |a: &mut Self, r| {
-                    let Some(p) = a.pieces.iter().find(|p| p.id == id) else { return };
+                    let Some(p) = a.pieces.iter().chain(&a.ran).find(|p| p.id == id) else { return };
                     p.post(&match r {
                         Ok(v) => json!({ "t": "result", "id": n, "ok": true, "value": v }),
                         Err(e) => json!({ "t": "result", "id": n, "ok": false, "error": e }),
                     });
                 });
                 let args = m.get("args").cloned().unwrap_or_else(|| json!({}));
-                if self.pieces[i].trying {
+                if trying {
                     self.on(&self.change.by).cmd("plugins.try", json!({ "id": plugin, "cmd": cmd, "args": args }), For::Then(then));
                 } else {
                     self.link.cmd_as(&plugin, &cmd, args, For::Then(then));

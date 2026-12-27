@@ -396,5 +396,91 @@
       "box.js": "// no card: the press runs this, and the words go where the cursor is\nwisp.box.insert('Before you say it is finished:\\n- the tests pass\\n- the docs say it\\n- nothing else changed\\n');\n",
       "count.js": "const say = (text, sub) => wisp.render({ c: 'Stack', p: { gap: '1' }, k: [\n  { c: 'Text', p: { weight: 'semibold' }, k: [text] },\n  { c: 'Text', p: { tone: 'muted', size: 'sm' }, k: [sub] },\n  { c: 'Button', p: { label: 'Count again' }, on: 'again' },\n] });\n// reading works only just after a press: the button's own, then Count again\nconst count = () => wisp.box.read().then(({ text, files }) => {\n  const n = text.split(/\\s+/).filter(Boolean).length;\n  say(`${n} ${n === 1 ? 'word' : 'words'}`, `${text.length} characters, ${files.length} ${files.length === 1 ? 'file' : 'files'} with it`);\n}, (e) => say('Not counted', e.message));\nwisp.on('again', count);\ncount();\n"
     }
+  },
+  {
+    "ask": "A key that writes my standup from what finished since yesterday",
+    "manifest": {
+      "wispPlugin": 1,
+      "id": "user.standup",
+      "name": "Standup",
+      "version": "1.0.0",
+      "api": "^1",
+      "description": "Puts what your tasks finished in the last day in the prompt box.",
+      "permissions": [
+        "runtime:list"
+      ],
+      "contributes": {
+        "ui": [
+          {
+            "id": "user.standup.run",
+            "attachTo": {
+              "id": "shell.run",
+              "input": "pane"
+            },
+            "component": "./run.js",
+            "title": "Standup",
+            "actions": [
+              {
+                "id": "write",
+                "title": "Write my standup",
+                "key": ";",
+                "words": "daily report yesterday finished"
+              },
+              {
+                "id": "copy",
+                "title": "Copy this task's title and branch",
+                "task": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "files": {
+      "run.js": "const DAY = 24 * 60 * 60 * 1000;\nwisp.on('action.write', async () => {\n  try {\n    const tasks = await wisp.call('runtime.list', {});\n    const done = tasks.filter((t) => t.status !== 'running' && Date.now() - t.updatedAt < DAY);\n    if (!done.length) return wisp.say('Nothing finished since yesterday');\n    await wisp.write(`Yesterday:\\n${done.map((t) => `- ${t.title}`).join('\\n')}\\n`);\n  } catch (e) {\n    wisp.say(e.message);\n  }\n});\nwisp.on('action.copy', ({ task }) => {\n  if (task) wisp.copy(`${task.title} (${task.branch || 'no branch'})`);\n});\n"
+    }
+  },
+  {
+    "ask": "Keep a tally of how my tasks end, and let me start a review with a form",
+    "manifest": {
+      "wispPlugin": 1,
+      "id": "user.tally",
+      "name": "Tally",
+      "version": "1.0.0",
+      "api": "^1",
+      "description": "Says how many tasks finished and failed today, and asks what to review.",
+      "permissions": [
+        "runtime:list"
+      ],
+      "contributes": {
+        "ui": [
+          {
+            "id": "user.tally.run",
+            "attachTo": {
+              "id": "shell.run",
+              "input": "pane"
+            },
+            "component": "./run.js",
+            "title": "Tally",
+            "hears": [
+              "task.done",
+              "task.failed"
+            ],
+            "actions": [
+              {
+                "id": "review",
+                "title": "Ask for a review",
+                "key": "w",
+                "task": true,
+                "words": "check security tests"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "files": {
+      "run.js": "let done = 0;\nlet failed = 0;\nconst tell = (t, how) => wisp.say(`${t.title} ${how}. ${done} finished, ${failed} failed since the app opened`);\nwisp.on('task.done', (t) => { done += 1; tell(t, 'finished'); });\nwisp.on('task.failed', (t) => { failed += 1; tell(t, 'failed'); });\nwisp.on('action.review', async () => {\n  const a = await wisp.ask({\n    title: 'What should it review?',\n    go: 'Write it',\n    fields: [\n      { id: 'what', name: 'Look at', kind: 'pick', value: 'bugs', options: [{ value: 'bugs', label: 'Bugs' }, { value: 'security', label: 'Security' }, { value: 'tests', label: 'Missing tests' }] },\n      { id: 'more', name: 'Anything else', kind: 'line' },\n    ],\n  });\n  if (a) await wisp.write(`Review your changes for ${a.what}. ${a.more || ''}`.trim());\n});\n"
+    }
   }
 ]

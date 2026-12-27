@@ -42,6 +42,11 @@ fn keyed(id: &str, name: &str, key: &str) -> PopupItem {
     }
 }
 
+/// A key as a menu writes it: `shift+r` for `R`.
+fn menu_key(k: &str) -> String {
+    if k.chars().count() == 1 && k.chars().all(char::is_uppercase) { format!("shift+{}", k.to_lowercase()) } else { k.to_lowercase() }
+}
+
 /// Whether a menu can show this key as people read it.
 fn tells(web: bool, key: &str) -> bool {
     !web || key.chars().count() == 1
@@ -114,8 +119,7 @@ impl App {
 
     /// The key, as a menu takes it: a capital is Shift and the letter.
     fn key_of(&self, x: crate::keys::Do) -> String {
-        let k = self.raw_key(x);
-        if k.chars().count() == 1 && k.chars().all(char::is_uppercase) { format!("shift+{}", k.to_lowercase()) } else { k.to_lowercase() }
+        menu_key(&self.raw_key(x))
     }
 
     fn shows(&self) -> PopupMenu {
@@ -133,6 +137,14 @@ impl App {
         if open { self.pieces_in("shell.toolbar").skip(self.change.fits.get()).collect() } else { Vec::new() }
     }
 
+    /// What plugins let you do with a task: their buttons that found no room, then their actions.
+    fn act_items(&self, mut m: PopupMenu, open: bool) -> PopupMenu {
+        for u in self.crowded_out(open) {
+            m = m.item(item(format!("piece-{}", s(u, "id")), s(u, "title")));
+        }
+        self.acts().into_iter().filter(|a| a.task).fold(m, |m, a| m.item(keyed(&format!("act-{}", a.id), &a.title, &menu_key(&a.key))))
+    }
+
     /// Whether its answers end with a report, to turn round.
     fn ending(&self, t: &Value) -> PopupItem {
         let ends = reports(t, !self.conf_is("settings.transcript", "off"));
@@ -147,9 +159,7 @@ impl App {
         let open = self.page == Page::Task(id.to_owned());
         let working = matches!(s(t, "state"), "running" | "starting" | "queued");
         let mut m = self.places(open).separator();
-        for u in self.crowded_out(open) {
-            m = m.item(item(format!("piece-{}", s(u, "id")), s(u, "title")));
-        }
+        m = self.act_items(m, open);
         if working {
             m = m.item(item("stop", "Stop"));
         }
@@ -265,6 +275,9 @@ impl App {
         }
         if let Some(p) = what.strip_prefix("piece-") {
             return self.press_piece(p, id);
+        }
+        if let Some(a) = what.strip_prefix("act-") {
+            return self.start_act(a, Some(id));
         }
         match what {
             "open" => self.go(Page::Task(id.to_owned())),
