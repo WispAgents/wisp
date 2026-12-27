@@ -141,6 +141,8 @@ pub struct Call {
     /// the crew member who was called; else empty
     pub member: String,
     pub(crate) link: Link,
+    /// what its agent speaks with, once it answered
+    pub voice: String,
     /// what comes before it's on: how much of the voice's download is here
     pub coming: Option<f64>,
     pub state: State,
@@ -214,6 +216,12 @@ impl Call {
             }
         });
         self.link.cmd("call.hold", json!({ "line": self.id, "on": on }), For::Then(then));
+    }
+
+    /// The wisp it's on, its line there, and the crew member whose voice it is; else empty.
+    #[must_use]
+    pub fn keeps_voice(&self) -> (Link, String, String) {
+        (self.link.clone(), self.id.clone(), self.member.clone())
     }
 
     /// What it said to your last words, as far as it's heard.
@@ -357,6 +365,7 @@ impl App {
         self.hold_call();
         // one microphone: what was being dictated stays as it is
         self.voice = None;
+        self.hush_voice();
         let (member, key, args) = self.whom();
         let link = match () {
             () if !member.is_empty() => &self.link,
@@ -376,6 +385,7 @@ impl App {
             key,
             task: String::new(),
             link: link.clone(),
+            voice: String::new(),
             coming: Some(0.0),
             state: State::Listening,
             muted: false,
@@ -441,6 +451,7 @@ impl App {
             (Some(c), Ok(v)) => {
                 s(&v, "line").clone_into(&mut c.id);
                 s(&v, "id").clone_into(&mut c.task);
+                s(&v, "voice").clone_into(&mut c.voice);
                 let _ = line.url.set(line.link.address(&format!("/api/call/{}", c.id)));
                 listen(line.clone(), 0);
                 if c.held {
@@ -500,6 +511,7 @@ impl App {
         }
         let Some(c) = self.call.as_mut().filter(|c| c.n == n) else { return };
         self.voice = None;
+        self.sampling = None;
         c.wait(false);
         #[cfg(target_arch = "wasm32")]
         c.hear_again();
@@ -567,6 +579,13 @@ impl App {
             self.go(to);
         }
         came
+    }
+
+    /// Where a voice tried on the call is heard, once the call is on.
+    #[must_use]
+    pub fn call_speaks(&self) -> Option<(Link, Speaker)> {
+        // on hold it plays nothing
+        self.call.as_ref().filter(|c| !c.held).map(|c| (c.link.clone(), c.speaker.clone()))
     }
 
     pub fn mute_call(&mut self) {
@@ -837,7 +856,7 @@ impl Line {
 }
 
 /// Base64 of signed 16-bit little endian, as samples.
-fn samples(b64: &str) -> Vec<f32> {
+pub(crate) fn samples(b64: &str) -> Vec<f32> {
     let bytes = crate::pins::from_base64(b64).unwrap_or_default();
     bytes.as_chunks::<2>().0.iter().map(|x| f32::from(i16::from_le_bytes(*x)) / 32_768.0).collect()
 }
@@ -1249,6 +1268,7 @@ impl App {
             key,
             task: task.to_owned(),
             link: self.link.clone(),
+            voice: String::new(),
             coming: Some(0.0),
             state: State::Listening,
             muted: false,
@@ -1440,7 +1460,9 @@ mod tests {
     /// Every call is a press away from the page of the one you're on, inside its edges, whatever the room.
     #[test]
     fn each_call_is_a_tab_and_fits() {
-        for (size, scale) in [((1440.0, 900.0), 1.0), ((900.0, 700.0), 1.0), ((390.0, 844.0), 1.0), ((320.0, 640.0), 1.0), ((390.0, 844.0), 2.0)] {
+        for (size, scale) in
+            [((1440.0, 900.0), 1.0), ((900.0, 700.0), 1.0), ((390.0, 844.0), 1.0), ((320.0, 640.0), 1.0), ((390.0, 844.0), 2.0)]
+        {
             for many in [2, 3, 5] {
                 let mut rt = rune::Runtime::new(App::with(Link::offline()), crate::ui::view, size, rune::Env::new(true, 2.0));
                 rt.set_system_text_scale(scale);
@@ -1466,7 +1488,9 @@ mod tests {
                 let tabs = u64::try_from(seen.len()).unwrap() - u64::from(more);
                 assert!(tabs == many || more && tabs < many, "{at}: {seen:?}");
                 let mut end = 0.0;
-                for r in seen.iter().map(|e| e.rect).chain(all.iter().filter(|e| matches!(e.key.as_deref(), Some("call-jobs" | "fold-call"))).map(|e| e.rect)) {
+                for r in seen.iter().map(|e| e.rect).chain(
+                    all.iter().filter(|e| matches!(e.key.as_deref(), Some("call-jobs" | "call-voice" | "fold-call"))).map(|e| e.rect),
+                ) {
                     assert!(r[0] >= end - 0.5 && r[2] >= 24.0 && r[0] + r[2] <= wide + 0.5, "{at}: {r:?} after {end}");
                     end = r[0] + r[2];
                 }

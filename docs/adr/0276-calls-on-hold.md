@@ -20,8 +20,8 @@ first, with what its agent knew of the talk so far.
    stops where it was and goes on from there; an answer that comes meanwhile, helpers' news and files wait, and are told as
    you come back. Its helpers go on, and its line stays open.
 3. **They are tabs at the top of the call's page**, in the order they began, so none moves as you switch: the live one with its
-   time, the others with *On hold*, or *Needs you* in the asking colour. What doesn't fit is behind *N held*: with one there a
-   press goes to it, with more it opens a menu. A phone has the live one and *N held*. With one call there are no tabs.
+   time, the others with *On hold*, or *Needs you* in the asking colour. What doesn't fit is behind *N held* (a phone's line has room for the mark and the number): with one there a
+   press goes to it, with more it opens a menu. A phone has the live one and that number. With one call there are no tabs.
 4. **In a small window** (the desktop's, the app's own, a phone's bar) a number says how many are on hold, and a press goes to
    the next: one that needs you first. You stay on the page you're on.
 5. **A held call's own page is its conversation**, with a line over the box: *On hold*, Resume, Hang up. Call there takes it up

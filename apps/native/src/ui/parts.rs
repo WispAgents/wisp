@@ -31,7 +31,7 @@ pub fn view(app: &App, p: Part, l: &Look) -> Vec<El> {
         Part::Privacy => vec![super::plugins::sends(app, l).mt(12.0)],
         Part::Setup => super::setup::view(app, l),
         Part::Keys => keys(app, l),
-        Part::Answers | Part::Notifications | Part::Tasks | Part::Pulls => Vec::new(),
+        Part::Answers | Part::Calls | Part::Notifications | Part::Tasks | Part::Pulls => Vec::new(),
     }
 }
 
@@ -130,7 +130,7 @@ impl App {
                 self.read("setup-kinds", "resources.kinds", json!({}));
                 self.read("setup", "resources.export", json!({}));
             }
-            Part::Look | Part::Answers | Part::Notifications | Part::Tasks | Part::Pulls | Part::Keys => {}
+            Part::Look | Part::Answers | Part::Calls | Part::Notifications | Part::Tasks | Part::Pulls | Part::Keys => {}
         }
     }
 

@@ -195,6 +195,30 @@ pub fn talk(to: Sender<Vec<i16>>, from: crate::speaker::Speaker) -> Result<Box<d
     Ok(Box::new(off))
 }
 
+/// Plays until what it gives back is dropped: a voice heard before it's picked. The microphone isn't asked for.
+pub fn play(from: crate::speaker::Speaker) -> Result<Box<dyn std::any::Any>, String> {
+    struct Off(crate::speaker::Speaker);
+    impl Drop for Off {
+        fn drop(&mut self) {
+            // a call that began meanwhile has its own there
+            let mut s = SPEAKS.lock().unwrap_or_else(PoisonError::into_inner);
+            let ours = s.as_ref().is_some_and(|s| s.same(&self.0));
+            if ours {
+                *s = None;
+            }
+            drop(s);
+            // nor is the next voice's sound this one's to end
+            if ours {
+                tell("say", &json!({ "on": false }));
+            }
+        }
+    }
+    *SPEAKS.lock().unwrap_or_else(PoisonError::into_inner) = Some(from.clone());
+    let off = Off(from);
+    ask("say", &json!({ "on": true }))?;
+    Ok(Box::new(off))
+}
+
 /// Listens until what it gives back is dropped. Waits while the phone asks whether it may.
 pub fn hear(to: Sender<Vec<i16>>) -> Result<Box<dyn std::any::Any>, String> {
     struct Off;

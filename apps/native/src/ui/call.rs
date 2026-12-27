@@ -27,7 +27,11 @@ fn end_it(c: &Call, key: &str, h: f32, l: &Look) -> El {
     let n = c.n;
     let r = row().key(key.to_owned()).role("button").label("Hang up").focusable(true).h(h).center_y().justify_center();
     let r = r.px(h * if tight(l) { 0.25 } else { 0.45 });
-    r.radius(h / 2.0).shrink_by(0.0).fill(l.t.bad).child(text("Hang up").font(theme::row_b()).color(l.t.bg).nowrap()).on_press(move |s: &mut App| s.hang_up_on(n))
+    r.radius(h / 2.0)
+        .shrink_by(0.0)
+        .fill(l.t.bad)
+        .child(text("Hang up").font(theme::row_b()).color(l.t.bg).nowrap())
+        .on_press(move |s: &mut App| s.hang_up_on(n))
 }
 
 /// What marks a call on hold; in the asking colour when it waits for your answer.
@@ -86,7 +90,7 @@ fn tab(app: &App, c: &Call, l: &Look) -> El {
 /// The calls there are, in the order they began; those there's no room for are behind the last.
 fn tabs(app: &App, l: &Look) -> El {
     let all = app.calls_in_turn();
-    let room = l.width - l.side - if l.phone { 160.0 } else { 280.0 };
+    let room = l.width - l.side - if l.phone { 204.0 } else { 380.0 };
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // a handful at most
     let fit = ((room / 170.0) as usize).max(1);
     let (mut held, over) = (0, all.len() > fit);
@@ -97,7 +101,7 @@ fn tabs(app: &App, l: &Look) -> El {
     let more = (!rest.is_empty()).then(|| {
         let asks = rest.iter().any(|c| c.needs().is_some());
         let one = if let [one] = &rest[..] { Some(one.n) } else { None };
-        let says = if l.width - l.side < 360.0 { rest.len().to_string() } else { format!("{} held", rest.len()) };
+        let says = if l.phone { rest.len().to_string() } else { format!("{} held", rest.len()) };
         let label = match &rest[..] {
             [one] => format!("Switch to {}", name(app, one)),
             all => format!("{} more calls on hold{}", all.len(), if asks { ", one needs your answer" } else { "" }),
@@ -136,6 +140,33 @@ fn mute(c: &Call, size: f32, l: &Look) -> El {
     let (fill, ink) = if c.muted { (l.t.ink, l.t.bg) } else { (l.t.up, l.t.mut_) };
     let b = row().key("mute").role("button").label(name).help(name).focusable(true).size(size, size).radius(size / 2.0);
     b.shrink_by(0.0).center_y().justify_center().fill(fill).child(ic(i, 18.0, ink)).on_press(App::mute_call)
+}
+
+/// What its agent speaks with, and the others: one picked is heard, and speaks from the next sentence on.
+fn voice(c: &Call, l: &Look) -> El {
+    let now = wisp_call_api::voice_of(&c.voice);
+    let says = format!("Voice: {}", crate::voices::name(now));
+    let b = row().key("call-voice").role("button").label(says.clone()).help(says).focusable(true).h(l.tall(32.0)).min_w(l.tall(32.0));
+    b.px(8.0)
+        .gap(8.0)
+        .center_y()
+        .justify_center()
+        .radius(theme::round(8.0))
+        .hover_fill(l.t.hov)
+        .child(ic(&icons::VOICE, 16.0, l.t.mut_))
+        .children((!l.phone).then(|| text(now.name).font(theme::row()).color(l.t.mut_).nowrap()))
+        .on_press(move |_: &mut App, tx: &mut rune::Tx| {
+            let list = |m: rune::PopupMenu, (id, name): (String, String)| {
+                let on = id == now.id;
+                m.item(rune::PopupItem::new(id, name).checked(on))
+            };
+            let m = crate::voices::all().into_iter().fold(rune::PopupMenu::new(), list);
+            tx.popup_menu(m, "call-voice", |s: &mut App, picked, _| {
+                if let Some(v) = picked {
+                    s.pick_call_voice(v);
+                }
+            });
+        })
 }
 
 /// A file or a picture for the call, picked: what a hand on a phone has in place of dropping it.
@@ -555,7 +586,9 @@ pub fn view(app: &App, c: &Call, l: &Look) -> El {
         // on a phone the call's name needs the room
         .children((!l.phone).then(|| text("Minimize").font(theme::row()).color(l.t.mut_).nowrap()))
         .on_press(App::fold_call);
-    let acts = lists(c, l).into_iter().chain([fold]).collect();
+    // on the narrowest line the names of your calls need the voice's room
+    let speaks = (app.on_hold.is_empty() || l.width - l.side >= 330.0).then(|| voice(c, l));
+    let acts = lists(c, l).into_iter().chain(speaks).chain([fold]).collect();
     let head = if app.on_hold.is_empty() {
         super::header(Some(&title), None, acts, l)
     } else {
@@ -1008,14 +1041,9 @@ pub fn on_row(app: &App, id: &str, l: &Look) -> Option<El> {
         () if c.needs().is_some() => text("Needs you").font(theme::small()).color(l.t.ask).nowrap().shrink_by(0.0),
         () => text("On hold").font(theme::small()).color(l.t.mut_).nowrap().shrink_by(0.0),
     };
-    Some(
-        row()
-            .gap(4.0)
-            .center_y()
-            .shrink_by(0.0)
-            .child(says)
-            .child(icon_button("end-row", &icons::X, "Hang up", l).size(l.tall(24.0), l.tall(24.0)).on_press(move |s: &mut App| s.hang_up_on(n))),
-    )
+    Some(row().gap(4.0).center_y().shrink_by(0.0).child(says).child(
+        icon_button("end-row", &icons::X, "Hang up", l).size(l.tall(24.0), l.tall(24.0)).on_press(move |s: &mut App| s.hang_up_on(n)),
+    ))
 }
 
 #[cfg(test)]

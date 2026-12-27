@@ -60,6 +60,12 @@ impl Speaker {
         Arc::strong_count(&self.0) > 1
     }
 
+    /// One and the same.
+    #[must_use]
+    pub fn same(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+
     /// The voice's own rate, said once it's ready.
     pub fn rate(&self, rate: u32) {
         #[allow(clippy::cast_precision_loss)]
