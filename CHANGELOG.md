@@ -8,9 +8,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Added
 
 - **A call stays with you in your other apps.** Its small window now leaves wisp and sits on your desktop, over your editor or
-  browser, with Mute, End and the way back. ✕ hides it and the call goes on; it's then inside wisp, with a button to put it back.
+  browser, with Mute, Hang up and the way back. ✕ hides it and the call goes on; it's then inside wisp, with a button to put it back.
   Drag it anywhere, or pull it taller to read what's said. On macOS, Windows and Linux with X11; on Wayland it stays inside the app.
   Settings, Calls, *Keep a call over your other apps* turns it off (ADR-0268).
+- **See who is at work for a call, any time.** A button at the top of the call's page says how many tasks the call has, or how many
+  need you. Press it for the list: every helper the agent started and every task of yours it messaged, with what each is doing
+  now. Press one to open it; the call goes on. In a wide window the list stands beside the rest of the call, on a phone it opens
+  over it (ADR-0273).
 - **Drop files and screenshots into a call.** While you talk, drop a file on the call, paste a screenshot, or press *Add files*
   (Photos, the camera or Files on a phone), and say what it's for: "look at this", "I dropped the log, have someone find the
   crash". The agent sees pictures and reads short files itself, and passes a file on with the work it hands to a helper, a task
@@ -35,6 +39,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **A call's red button says *Hang up*.** It said *End*. It's the same on the call's page, its line over the prompt box, its small
+  window, the phone's bar and its row in the list, and the bars now fit a 320 pt phone and large text.
 - **A call you hung up is a task like any other.** One you started from New task, or to a crew member, had no prompt box once it
   was over: you could only read it. Now you write to it as to any task. Its agent can work from then on, with New task's model or
   the crew member's, and it's told what was said on the call. Calls you made before get the box too (ADR-0267).

@@ -141,6 +141,8 @@ pub struct Call {
     pub lost: bool,
     /// it fills the page
     pub full: bool,
+    /// the list of who is at work for it is open
+    pub jobs: bool,
     pub since: Option<Instant>,
     /// your words, and whether you're still saying them
     pub yours: (String, bool),
@@ -309,6 +311,7 @@ impl App {
             muted: false,
             lost: false,
             full: true,
+            jobs: false,
             since: None,
             yours: (String::new(), false),
             said: Vec::new(),
@@ -524,6 +527,18 @@ impl App {
             a.say(e);
         });
         c.link.cmd("call.give", json!({ "line": c.id, "files": ids }), For::Then(then));
+    }
+
+    /// Opens the list of who is at work for the call, or shuts it.
+    pub fn list_jobs(&mut self) {
+        if let Some(c) = self.call.as_mut() {
+            c.jobs = !c.jobs;
+        }
+    }
+
+    /// Goes to a job's task; the one the call is in is under it.
+    pub fn open_job(&mut self, id: &str) {
+        if self.call.as_ref().is_some_and(|c| c.key == id) { self.fold_call() } else { self.go(Page::Task(id.to_owned())) }
     }
 
     /// Answers what a helper asks, on the page of the call.
@@ -1019,6 +1034,7 @@ impl App {
             muted: false,
             lost: false,
             full: true,
+            jobs: false,
             since: None,
             yours: (String::new(), false),
             said: Vec::new(),
@@ -1204,6 +1220,77 @@ mod tests {
         assert_eq!(at(Place::pulled(p, [-1, 0], [900.0, 0.0])).2, 264.0);
         let far = Place { right: 5_000.0, top: 5_000.0, w: 2_000.0, h: Some(3_000.0) };
         assert_eq!(at(far.within(984.0, 52.0, [1_000.0, 700.0])), (-8.0, 0.0, 984.0, Some(640.0)));
+    }
+
+    /// The choice between two calls keeps its buttons under its words, not past the card's edge.
+    #[test]
+    fn the_choice_between_calls_fits_its_card() {
+        for size in [(1280.0, 800.0), (320.0, 640.0)] {
+            let mut rt = rune::Runtime::new(App::with(Link::offline()), crate::ui::view, size, rune::Env::new(true, 2.0));
+            rt.update(|a, _| {
+                a.conf.insert("call.on".to_owned(), json!({ "value": true }));
+                a.go(Page::Task("t".to_owned()));
+                calling(a, "c");
+                a.go(Page::New);
+                a.ring();
+            });
+            for _ in 0..60 {
+                rt.frame(1.0 / 60.0);
+            }
+            let all = rt.elements();
+            let of = |k: &str| all.iter().find(|e| e.key.as_deref() == Some(k)).map(|e| e.rect);
+            let (why, no, yes) = (of("why"), of("ask-no"), of("ask-yes"));
+            let fits = why.zip(no).zip(yes).is_some_and(|((w, n), y)| n[0] >= w[0] && y[0] + y[2] <= size.0);
+            assert!(fits, "{size:?}: {why:?} {no:?} {yes:?}");
+        }
+    }
+
+    /// Hang up is whole, and nothing is under it, wherever the call shows and however little room there is.
+    #[test]
+    fn hang_up_fits_wherever_a_call_shows() {
+        let mut bad = Vec::new();
+        for (size, scale) in
+            [((1280.0, 800.0), 1.0), ((390.0, 844.0), 1.0), ((320.0, 640.0), 1.0), ((390.0, 844.0), 2.0), ((760.0, 500.0), 1.0)]
+        {
+            for (page, full, key) in [("t", true, "end-call"), ("t", false, "end-line"), ("u", false, "end-window")] {
+                for (muted, coming) in [(false, None), (true, None), (false, Some(0.45))] {
+                    let mut rt = rune::Runtime::new(App::with(Link::offline()), crate::ui::view, size, rune::Env::new(true, 2.0));
+                    rt.set_system_text_scale(scale);
+                    rt.update(move |a, _| {
+                        let t = |id: &str| json!({ "id": id, "state": "review", "title": "Fix the login", "createdAt": 1, "updatedAt": 2 });
+                        a.hear(vec![list(vec![t("t"), t("u")])]);
+                        a.conf.insert("call.on".to_owned(), json!({ "value": true }));
+                        a.go(Page::Task("t".to_owned()));
+                        // the window inside the app, not the desktop's
+                        a.conf.insert("call.desktop".to_owned(), json!({ "value": false }));
+                        calling(a, "c");
+                        if let Some(c) = &mut a.call {
+                            (c.full, c.muted, c.coming) = (full, muted, coming);
+                            c.since = Instant::now().checked_sub(std::time::Duration::from_secs(4_000));
+                        }
+                        a.go(Page::Task(page.to_owned()));
+                    });
+                    for _ in 0..60 {
+                        rt.frame(1.0 / 60.0);
+                    }
+                    let wide = size.0 / rt.state.drawn_at();
+                    let all = rt.elements();
+                    let of = |k: &str| all.iter().find(|e| e.key.as_deref() == Some(k) && !e.exiting).map(|e| e.rect);
+                    let (end, mute, words) = (of(key), of("mute"), of("stands"));
+                    let fits = end.zip(mute).zip(words).is_some_and(|((e, m), w)| {
+                        w[0] >= 0.0
+                            && w[2] >= 40.0
+                            && (w[0] + w[2] <= m[0] || w[1] + w[3] <= m[1])
+                            && m[0] + m[2] <= e[0]
+                            && e[0] + e[2] <= wide
+                    });
+                    if !fits {
+                        bad.push(format!("{key} at {size:?} ×{scale}, muted {muted}, {coming:?}: {words:?} {mute:?} {end:?}"));
+                    }
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{}", bad.join("\n"));
     }
 
     /// The agent says how the screen stands to its words; a wisp from before it could say stands it beside them.

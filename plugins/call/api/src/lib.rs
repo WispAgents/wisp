@@ -145,6 +145,10 @@ pub struct Helper {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub ask: Option<Question>,
+    /// one of the user's own tasks, that was there before and got a message from this call
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    pub theirs: bool,
 }
 
 /// A helper's question, or its permission to give (its options are then Allow, Always and Deny).
