@@ -96,7 +96,7 @@ body { background: var(--bg); }
 
 @media (max-width: 860px) { .home .v-code { grid-template-columns: 260px minmax(0, 1fr); } }
 @media (max-width: 700px) {
-  .home .top { position: relative; padding-top: 96px; } .home h1 { font-size: clamp(38px, 11.4vw, 56px); }
+  .home .top { position: relative; padding-top: 96px; } .home h1 { font-size: clamp(34px, 11.4vw, 56px); }
   .home .cta.only-phone .btn { flex: 1 1 100%; }
   .home .rim { padding: 0; } .home .see { margin-inline: 8px; } .home .see span { min-width: 64px; } .home .sits svg:nth-child(2n) { display: none; }
   .home .win { aspect-ratio: 390 / 640; } .home .desk, .home .v-code, .home .v-cli { border-radius: 20px; } .home .hand, .home .lights { display: none; }

@@ -75,7 +75,7 @@ const names = { start: 'Get started', concepts: 'Concepts', guides: 'Guides', in
 const index = [
   '# Wisp Agents',
   '',
-  '> Your coding agents, as code. Wisp Agents runs Claude Code, Codex, Cursor and every other coding agent from your repo, in parallel, on any of your computers or in the cloud, and keeps every task they did next to the code they wrote.',
+  '> The control room for your coding agents. Wisp Agents runs Claude Code, Codex, Cursor and every other coding agent from your repo, in parallel, on any of your computers or in the cloud, and keeps every task they did next to the code they wrote.',
   '',
   'Each page below is plain markdown. `llms-full.txt` has all of them in one file.',
   '',
