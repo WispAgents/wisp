@@ -7,6 +7,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Drop files and screenshots into a call.** While you talk, drop a file on the call, paste a screenshot, or press *Add files*
+  (Photos, the camera or Files on a phone), and say what it's for: "look at this", "I dropped the log, have someone find the
+  crash". The agent sees pictures and reads short files itself, and passes a file on with the work it hands to a helper, a task
+  or a crew member. What you added stands on the call's screen by name. In a browser, files dropped or pasted on any page now
+  reach the prompt box too (ADR-0269).
 - **Swipes in the phone app.** Drag right anywhere on a page for your tasks, and left on a task for its changes, shell or notes; drag
   back to close them. Pull a task to the right to settle it, or further to pin it; in Settled and For later the same pull brings it back.
   Menus go down with your finger. All of it follows the finger, and the buttons and menus are where they were.

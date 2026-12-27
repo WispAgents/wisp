@@ -123,7 +123,8 @@ pub fn tool(calls: Arc<Calls>) -> ToolContribution {
             "description": "Give a job to a helper: another agent, with all the tools you don't have. Returns at once; the helper's result comes to you later as a [helper NAME] message. Speak first, then call this, then end your turn.",
             "inputSchema": { "type": "object", "required": ["to", "job"], "properties": {
                 "to": { "type": "string", "description": "Who does it. \"task\": the agent of the task you're called about, for work that carries on what it is doing. A helper's name: that helper, to change or add to its job. The id of one of the user's own tasks (wisp_sessions finds it): that task, to tell it what the user says, ask it something or have it carry on. Any other short name (2 to 4 words for the job, as a person would say it: \"list query\"): a new helper, for a job apart from the rest." },
-                "job": { "type": "string", "description": "The whole job, in words an agent who can't hear this call can act on: what the user wants, what they said about how, and what to report back." }
+                "job": { "type": "string", "description": "The whole job, in words an agent who can't hear this call can act on: what the user wants, what they said about how, and what to report back." },
+                "files": { "type": "array", "items": { "type": "string" }, "description": "What the user put on the call that this job needs, each by its name in the [files] line. The helper has only those you name here." }
             } }
         }),
         audience: Audience::Named,
@@ -138,6 +139,8 @@ pub fn tool(calls: Arc<Calls>) -> ToolContribution {
                 if to.is_empty() || job.is_empty() {
                     return Ok(ToolText { text: None, error: Some("Say who (`to`) and the job (`job`).".into()) });
                 }
+                let files = tc.args.get("files").and_then(Value::as_array).into_iter().flatten();
+                let files = files.filter_map(Value::as_str).map(str::to_owned).collect();
                 let mut task = None;
                 if uuid(&to) {
                     task = match ctx.run::<rt::Get>(&ctx.root_call(), rt::IdArgs { id: SessionId(to.clone()) }).await {
@@ -153,7 +156,7 @@ pub fn tool(calls: Arc<Calls>) -> ToolContribution {
                     };
                 }
                 let (reply, answer) = oneshot::channel();
-                let sent = tc.session.as_deref().is_some_and(|s| calls.tell(s, || In::HandOff(HandOff { to, task, job, reply })));
+                let sent = tc.session.as_deref().is_some_and(|s| calls.tell(s, || In::HandOff(HandOff { to, task, job, files, reply })));
                 Ok(match answer.await {
                     Ok(Ok(t)) if sent => ToolText { text: Some(t), error: None },
                     Ok(Err(e)) => ToolText { text: None, error: Some(e) },

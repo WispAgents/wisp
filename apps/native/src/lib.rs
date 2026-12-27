@@ -65,6 +65,8 @@ pub mod outage;
 pub mod own;
 pub mod pairs;
 pub mod panel;
+#[cfg(target_arch = "wasm32")]
+mod pasted;
 pub mod pick;
 pub mod pics;
 pub mod piece;
@@ -497,6 +499,8 @@ fn spec() -> AppSpec<App> {
             s.link.waker(&waker);
             s.waker = Some(waker.clone());
             crate::native::wake_by(s.waker.clone());
+            #[cfg(target_arch = "wasm32")]
+            pasted::listen(waker.clone());
             let waker2 = waker.clone();
             #[cfg(not(phone))]
             let clicked = s.clicked.clone();

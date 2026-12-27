@@ -270,3 +270,19 @@ fn an_answer_kept_back_for_their_words_is_known_to_be_unheard() {
     let acts = asked(&mut f, "What about the cart");
     assert!(acts.contains(&send(f.turn(), "What about the cart", Some(""))), "{acts:?}");
 }
+
+/// Files put on the call with no word about them are told once nobody speaks or waits for an answer.
+#[test]
+fn it_is_free_only_between_answers() {
+    let mut f = Floor::default();
+    assert!(f.free());
+    asked(&mut f, "Go");
+    assert!(!f.free(), "it's answering");
+    f.on(500, say(1, "Done."));
+    f.on(600, E::Answered { turn: 1 });
+    assert!(!f.free(), "it's speaking");
+    f.on(900, E::Played);
+    assert!(f.free());
+    f.on(1000, E::Voice(true));
+    assert!(!f.free(), "they are");
+}

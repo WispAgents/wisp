@@ -166,9 +166,18 @@ fn setup_failed(s: &mut Session) -> Option<wisp_runtime_api::model::Held> {
 
 /// ADR-0242: a call's agent talks and nothing else, and its process stays up whatever the setting says: starting one takes
 /// longer than a person waits for an answer.
-fn only_talks(s: &Session, run: &mut HarnessRun) {
-    if s.talks() {
-        (run.talk, run.keep_running, run.plan_commands, run.mode) = (true, true, false, Mode::Plan);
+/// What's put on the call is in `uploads` (ADR-0269): its process has that folder from the start, as one more would need
+/// a new process, in the middle of the call.
+async fn only_talks(s: &Session, run: &mut HarnessRun, uploads: Option<std::path::PathBuf>) {
+    if !s.talks() {
+        return;
+    }
+    (run.talk, run.keep_running, run.plan_commands, run.mode) = (true, true, false, Mode::Plan);
+    if let Some(dir) = uploads {
+        if let Err(e) = tokio::fs::create_dir_all(&dir).await {
+            tracing::warn!(error = %e, "runtime: no folder for what's put on a call");
+        }
+        run.dirs.push(dir.to_string_lossy().into_owned());
     }
 }
 
@@ -299,7 +308,7 @@ impl Runtime {
         // ADR-0183: a task's own turn may leave its process up for the next one (never a side discussion's, a lean run
         // or a fork, whose process is a copy for this run alone)
         run.keep_running = self.keep_running() && !is_side(&s) && !run.lean && !run.fork;
-        only_talks(&s, &mut run);
+        only_talks(&s, &mut run, self.host.uploads()).await;
         // ADR-0217: and a follow-up may join it while it runs, on the same terms
         run.join = self.follow_up_joins() && !s.talks() && !is_side(&s) && !run.lean && !run.fork;
         // ADR-0221 §2: every harness that can streams its prose and thoughts as they are written

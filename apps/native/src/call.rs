@@ -10,11 +10,11 @@ use std::time::Duration;
 
 use rune::{Color, LiveShape};
 use serde_json::{Value, json};
-use wisp_call_api::{Down, Helper, HelperState, Layout, State};
+use wisp_call_api::{Down, Given, Helper, HelperState, Layout, State};
 use wisp_sync::sse::SseParser;
 use wisp_view::model::s;
 
-use crate::link::{For, Link, News, Then};
+use crate::link::{Bytes, For, Link, News, Then};
 use crate::menus;
 use crate::net::{self, Ask, Piece};
 use crate::speaker::{At, Speaker};
@@ -108,6 +108,17 @@ impl Place {
     }
 }
 
+/// A file on its way onto the call.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Coming {
+    pub n: u64,
+    pub name: String,
+    /// its upload, once it's up
+    id: String,
+    /// the call was given it
+    told: bool,
+}
+
 /// One going on.
 #[allow(clippy::struct_excessive_bools)] // each says a thing of its own
 pub struct Call {
@@ -122,7 +133,7 @@ pub struct Call {
     at: Page,
     /// the crew member who was called; else empty
     pub member: String,
-    link: Link,
+    pub(crate) link: Link,
     /// what comes before it's on: how much of the voice's download is here
     pub coming: Option<f64>,
     pub state: State,
@@ -140,6 +151,9 @@ pub struct Call {
     /// what the agent put on the screen, and whether you had it before you
     pub screen: Vec<Value>,
     pub layout: Layout,
+    /// what you put on the call, and what's on its way there
+    pub files: Vec<Given>,
+    pub adding: Vec<Coming>,
     pub seen: bool,
     pub wave: Arc<Wave>,
     speaker: Speaker,
@@ -300,6 +314,8 @@ impl App {
             helpers: Vec::new(),
             screen: Vec::new(),
             layout: Layout::default(),
+            files: Vec::new(),
+            adding: Vec::new(),
             seen: true,
             wave: wave.clone(),
             speaker: speaker.clone(),
@@ -347,6 +363,7 @@ impl App {
                 s(&v, "id").clone_into(&mut c.task);
                 let _ = line.url.set(line.link.address(&format!("/api/call/{}", c.id)));
                 listen(line.clone(), 0);
+                self.give_due();
             }
             (Some(_), Err(e)) => {
                 self.call = None;
@@ -435,6 +452,70 @@ impl App {
         self.back_to_call();
     }
 
+    /// The page is the call's, whole: what's dropped, pasted or picked goes on it, not in the box behind it.
+    #[must_use]
+    pub fn takes_files(&self) -> bool {
+        self.on_call().is_some_and(|c| c.full)
+    }
+
+    /// Puts a file on the call, where its agent and the helpers read it: the wisp the call is on.
+    pub fn put_on_call(&mut self, name: String, from: Bytes) {
+        self.files_made += 1;
+        let n = self.files_made;
+        let Some(c) = self.call.as_mut() else { return };
+        let (of, link, ty) = (c.n, c.link.clone(), crate::compose::mime(&name).to_owned());
+        c.adding.push(Coming { n, name: name.clone(), id: String::new(), told: false });
+        let up = move |a: &mut Self, r: Result<Value, String>| a.gone_up(of, n, r);
+        link.upload(name, ty, from, For::Then(Then::new(up)));
+    }
+
+    pub fn give_picked(&mut self, l: Vec<rune::FileHandle>) {
+        // over the page of another task nothing shows them: said instead
+        if !self.takes_files() && self.call.is_some() {
+            let what = if let [one] = &l[..] { one.name().to_owned() } else { format!("{} files", l.len()) };
+            self.say(format!("{what} on the call"));
+        }
+        for f in l {
+            self.put_on_call(f.name().to_owned(), Bytes::Picked(f));
+        }
+    }
+
+    fn gone_up(&mut self, of: u64, n: u64, r: Result<Value, String>) {
+        let Some(c) = self.call.as_mut().filter(|c| c.n == of) else { return };
+        match r {
+            Ok(v) => {
+                if let Some(f) = c.adding.iter_mut().find(|f| f.n == n) {
+                    s(&v, "id").clone_into(&mut f.id);
+                }
+                self.give_due();
+            }
+            Err(e) => {
+                c.adding.retain(|f| f.n != n);
+                self.say(e);
+            }
+        }
+    }
+
+    /// Gives the call what's up. One dropped before the call answered waits for its line.
+    fn give_due(&mut self) {
+        let Some(c) = self.call.as_mut().filter(|c| !c.id.is_empty()) else { return };
+        let mut ids = Vec::new();
+        for f in c.adding.iter_mut().filter(|f| !f.told && !f.id.is_empty()) {
+            f.told = true;
+            ids.push(f.id.clone());
+        }
+        if ids.is_empty() {
+            return;
+        }
+        let (of, gone) = (c.n, ids.clone());
+        let then = Then::new(move |a: &mut Self, r: Result<Value, String>| {
+            let (Err(e), Some(c)) = (r, a.call.as_mut().filter(|c| c.n == of)) else { return };
+            c.adding.retain(|f| !gone.contains(&f.id));
+            a.say(e);
+        });
+        c.link.cmd("call.give", json!({ "line": c.id, "files": ids }), For::Then(then));
+    }
+
     /// Answers what a helper asks, on the page of the call.
     pub fn answer_helper(&mut self, id: &str, text: &str) {
         let Some(c) = self.call.as_mut() else { return };
@@ -508,6 +589,10 @@ impl App {
                 if c.screen != blocks {
                     (c.screen, c.seen) = (blocks, false);
                 }
+            }
+            Down::Files { files } => {
+                c.adding.retain(|x| !files.iter().any(|f| f.id == x.id));
+                c.files = files;
             }
             Down::Ended { why } => {
                 if let Some(c) = self.call.take() {
@@ -924,6 +1009,8 @@ mod tests {
             helpers: Vec::new(),
             screen: Vec::new(),
             layout: Layout::default(),
+            files: Vec::new(),
+            adding: Vec::new(),
             seen: true,
             wave: Arc::new(Wave::default()),
             speaker: Speaker::new(tell),
@@ -1030,6 +1117,38 @@ mod tests {
         a.ring();
         a.hear(vec![said(Down::Ended { why: String::new() })]);
         assert!(a.ask.is_none() && a.call.is_none(), "over by itself: nothing to choose");
+    }
+
+    /// What you drop goes on the call when its page is the one you see, once it's up and the call has answered; the box
+    /// behind it gets nothing. Folded, the box is there again and gets it.
+    #[test]
+    fn a_file_dropped_on_a_call_goes_on_it() {
+        let mut a = App::with(Link::offline());
+        let t = json!({ "id": "t", "state": "review", "title": "T", "createdAt": 1, "updatedAt": 1 });
+        a.hear(vec![list(vec![t])]);
+        a.go(Page::Task("t".to_owned()));
+        calling(&mut a, "c");
+        let line = std::mem::take(&mut a.call.as_mut().unwrap().id);
+        let here = || Bytes::Here(vec![1]);
+        a.attach("shot.png".to_owned(), here());
+        assert!(a.files.is_empty());
+        let adding = |a: &App| a.call.as_ref().unwrap().adding.iter().map(|f| (f.name.clone(), f.told)).collect::<Vec<_>>();
+        let n = a.call.as_ref().unwrap().adding[0].n;
+        a.gone_up(1, n, Ok(json!({ "id": "up" })));
+        assert_eq!(adding(&a), [("shot.png".to_owned(), false)], "the call hasn't answered yet");
+        a.call.as_mut().unwrap().id = line;
+        a.give_due();
+        assert_eq!(adding(&a), [("shot.png".to_owned(), true)]);
+        let given = Given { id: "up".to_owned(), name: "shot.png".to_owned(), mime: "image/png".to_owned() };
+        a.hear(vec![said(Down::Files { files: vec![given.clone()] })]);
+        assert!(adding(&a).is_empty() && a.call.as_ref().unwrap().files == [given]);
+        a.attach("big.mov".to_owned(), here());
+        let n = a.call.as_ref().unwrap().adding[0].n;
+        a.gone_up(1, n, Err("file too large".to_owned()));
+        assert!(adding(&a).is_empty(), "it didn't go up: it isn't on the call");
+        a.fold_call();
+        a.attach("a.txt".to_owned(), here());
+        assert!(adding(&a).is_empty() && a.files["t"].len() == 1);
     }
 
     /// Its window goes where it's dragged, grows from the side that's pulled, and never leaves the app's.
