@@ -1989,6 +1989,14 @@
           ],
           "type": "string"
         },
+        "voice.model": {
+          "description": "The speech model that hears you, when you dictate and on calls: moonshine-base is fast and knows English, parakeet-v3 understands accents better, is slower and downloads ~490 MB the first time",
+          "enum": [
+            "moonshine-base",
+            "parakeet-v3"
+          ],
+          "type": "string"
+        },
         "worktrees.cleanup": {
           "description": "Idle worktrees go after this many days (unset: 7, counted from when wisp got it)",
           "enum": [
@@ -2001,7 +2009,7 @@
           "type": "string"
         },
         "worktrees.makeAhead": {
-          "description": "Make a new task's worktree while you type it, so Send starts at once (ADR-0198)",
+          "description": "Make a new task's worktree while you type it, so Send starts at once. One you don't send goes a few minutes later",
           "type": "boolean"
         },
         "worktrees.max": {

@@ -11,9 +11,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   (`wisp team secret <team> GITLAB_TOKEN`) and it clones, fetches and pushes with it, as its agents and sandboxes do; a clone
   that fails says which token is missing. Webhook triggers take GitLab's `X-Gitlab-Token` (`header: X-Gitlab-Token`). The
   secret for a server with a `-` in its name now has `__` there (`GITLAB_TOKEN_MY__GIT_ACME_COM`); the old name still works (ADR-0290).
+- **Pick the speech model that hears you.** Settings → Calls → *What hears you*: Accurate (Parakeet v3) makes half the mistakes of
+  Fast on English spoken with an accent, when you dictate and on calls. It's slower and downloads 490 MB the first time you talk.
+  Fast stays the default (ADR-0292).
 
 ### Fixed
 
+- **The box over your other apps answers you.** Esc closes it and keeps your words. Once you send a task, a line at the bottom of the
+  screen says it's starting, that it started, or why it didn't. In the menu bar wisp is its mark instead of its name, and its window
+  lists your newest finished tasks under what's working, each with its agent and how long ago. Esc closes that one too.
 - **A call hears you from the moment you press it.** What you said before the agent's hello was lost, or lost its beginning: the app
   threw your voice away until the voice had loaded. It's kept now (the last 10 seconds) and heard as soon as the call is picked up.
   A short sentence is no longer taken for a cough when the computer is busy, either.
@@ -21,6 +27,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   command it may not run, like changing your settings, says why.
 - **A new task no longer reads as finished while its worktree is made.** For those few seconds it sat in *Needs you* on every
   screen and phones got a "finished" notification just as it started. It's in *Working* from the start now.
+- **A new task's agent starts sooner.** Its worktree is made while you type, so Send doesn't wait for it. One you don't send is
+  removed 3 minutes after your last key, or as soon as you type for another project. Settings → Worktrees → *Make it while you
+  type* turns it off (ADR-0293).
+- **A task's folder is safe with *Make it while you type* on.** Clearing unused worktrees could remove one a task had taken.
 - **A new task opens right after you press Send.** With a worktree of its own it took 2 to 5 seconds, the time to make it. Its page is
   there at once now, with your prompt in it and *Getting ready* until the agent starts. On desktop, phones and web.
 - **Start a task from any app no longer closes the app.** On a Mac, switching it on crashed wisp while its place in the menu bar

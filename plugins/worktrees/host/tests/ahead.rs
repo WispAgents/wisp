@@ -1,6 +1,6 @@
 //! A worktree made ahead (ADR-0198) over real repos in temp folders and the real git service: Send takes it under the
 //! task's own branch, a base that moved since makes a fresh one instead (the spare goes), and spares a stopped server
-//! left behind go when the project's next is made.
+//! left behind go at the next start.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 use std::path::{Path, PathBuf};
@@ -71,6 +71,11 @@ fn task(root: &Path, id: &str) -> CreateArgs {
     CreateArgs { session_id: id.into(), cwd: root.to_string_lossy().into_owned(), title: "Fix the login".into(), ..CreateArgs::default() }
 }
 
+fn keep(st: &Ahead, cwd: &str, spare: ahead::Spare) {
+    st.typed(cwd, 1);
+    assert!(st.done(cwd, Some(spare)).is_none());
+}
+
 fn branches(root: &Path) -> String {
     git(root, &["branch", "--format=%(refname:short)"])
 }
@@ -85,13 +90,13 @@ async fn send_takes_the_worktree_made_ahead_under_its_own_branch() {
     // keyed as `warm` keys it (on Windows `join("src/app")` mixes separators)
     let cwd = wisp_worktrees::fsx::norm(&root.to_string_lossy()).await;
     let st = Arc::new(Ahead::default());
-    assert!(st.begin(&cwd));
+    assert!(st.typed(&cwd, 1));
     let spare = ahead::make(&e, &call, &cwd, "auto", None).await.expect("a spare");
     assert!(spare.wt.path.contains("-ahead-"), "{}", spare.wt.path);
     assert!(Path::new(&spare.wt.path).join("a.txt").exists());
-    st.done(&cwd, Some(spare.clone()));
+    keep(&st, &cwd, spare.clone());
 
-    let wt = ahead::claim(&e, &st, &call, &task(&root, "01a2b3c4d5e6"), None).await.expect("taken");
+    let wt = ahead::claim(&e, &st, &call, &task(&root, "01a2b3c4d5e6"), None).await.wt.expect("taken");
     assert_eq!(wt.path, spare.wt.path, "the folder made ahead");
     assert!(wt.branch.starts_with("wisp/fix-the-login-"), "{}", wt.branch);
     assert_eq!(git(Path::new(&wt.path), &["symbolic-ref", "--short", "HEAD"]), wt.branch, "checked out under its new name");
@@ -111,17 +116,19 @@ async fn a_spare_behind_its_base_goes() {
     let cwd = wisp_worktrees::fsx::norm(&root.to_string_lossy()).await;
     let st = Arc::new(Ahead::default());
     let spare = ahead::make(&e, &call, &cwd, "auto", None).await.expect("a spare");
-    st.done(&cwd, Some(spare.clone()));
+    keep(&st, &cwd, spare.clone());
     std::fs::write(root.join("b.txt"), "two\n").unwrap();
     git(&root, &["add", "-A"]);
     git(&root, &["commit", "-q", "-m", "more"]);
 
-    assert!(ahead::claim(&e, &st, &call, &task(&root, "01a2b3c4d5e7"), None).await.is_none());
+    let got = ahead::claim(&e, &st, &call, &task(&root, "01a2b3c4d5e7"), None).await;
+    assert!(got.wt.is_none());
+    ahead::drop_spare(&e, &call, &got.over.expect("the one to remove")).await;
     assert!(!Path::new(&spare.wt.path).exists(), "its folder went");
     assert!(!branches(&root).contains("wisp/ahead-"), "and its branch: {}", branches(&root));
 }
 
-/// A fork (or anything but a plain new task from its folder) never takes it, and the spare goes.
+/// A fork (or anything but a plain new task from its folder) never takes it, nor removes it.
 #[tokio::test]
 async fn a_fork_never_takes_the_spare() {
     let t = tmp("fork");
@@ -132,13 +139,14 @@ async fn a_fork_never_takes_the_spare() {
     let cwd = wisp_worktrees::fsx::norm(&root.to_string_lossy()).await;
     let st = Arc::new(Ahead::default());
     let spare = ahead::make(&e, &call, &cwd, "auto", None).await.expect("a spare");
-    st.done(&cwd, Some(spare.clone()));
+    keep(&st, &cwd, spare.clone());
     let fork = CreateArgs { from: Some(cwd.clone()), ..task(&root, "01a2b3c4d5e8") };
-    assert!(ahead::claim(&e, &st, &call, &fork, None).await.is_none());
-    assert!(!Path::new(&spare.wt.path).exists());
+    let got = ahead::claim(&e, &st, &call, &fork, None).await;
+    assert!(got.wt.is_none() && got.over.is_none());
+    assert!(st.take(&cwd).is_some() && Path::new(&spare.wt.path).exists(), "it's still there for the task being typed");
 }
 
-/// A spare a stopped server left (in no map) goes, folder and branch, when the project's next one is made.
+/// A spare a stopped server left (in no map) goes, folder and branch, at the next start.
 #[tokio::test]
 async fn a_spare_left_by_a_stopped_server_goes() {
     let t = tmp("left");
@@ -149,8 +157,49 @@ async fn a_spare_left_by_a_stopped_server_goes() {
     let cwd = wisp_worktrees::fsx::norm(&root.to_string_lossy()).await;
     let old = ahead::make(&e, &call, &cwd, "auto", None).await.expect("a spare");
     let task_wt = e.create(&call, &task(&root, "01a2b3c4d5e9"), None, &[]).await.unwrap().expect("a task's");
-    ahead::drop_left(&e, &call, &cwd, &[]).await;
+    ahead::drop_left(&e, &call, &cwd, 1_000_000).await;
+    assert!(Path::new(&old.wt.path).exists(), "one made since this server started stays");
+    ahead::drop_left(&e, &call, &cwd, i64::MAX).await;
     assert!(!Path::new(&old.wt.path).exists(), "the leftover spare went");
     assert!(!branches(&root).contains("wisp/ahead-"), "{}", branches(&root));
     assert!(Path::new(&task_wt.path).exists(), "a task's folder stays");
+}
+
+/// A task's folder keeps the spare's name once Send took it: clearing what a stopped server left never touches it.
+#[tokio::test]
+async fn a_spare_a_task_took_is_never_cleared() {
+    let t = tmp("taken");
+    let root = repo(&t);
+    let e = engine(&t);
+    let call = user();
+    let cwd = wisp_worktrees::fsx::norm(&root.to_string_lossy()).await;
+    let st = Arc::new(Ahead::default());
+    let spare = ahead::make(&e, &call, &cwd, "auto", None).await.expect("a spare");
+    keep(&st, &cwd, spare);
+    let wt = ahead::claim(&e, &st, &call, &task(&root, "01a2b3c4d5f0"), None).await.wt.expect("taken");
+    ahead::drop_left(&e, &call, &cwd, i64::MAX).await;
+    assert!(Path::new(&wt.path).join("a.txt").exists(), "the task's folder stays");
+}
+
+/// Sent before it's ready: Send waits for it rather than making a second one.
+#[tokio::test]
+async fn a_send_waits_for_the_one_being_made() {
+    let t = tmp("wait");
+    let root = repo(&t);
+    let e = engine(&t);
+    let call = user();
+    let cwd = wisp_worktrees::fsx::norm(&root.to_string_lossy()).await;
+    let st = Ahead::default();
+    assert!(st.typed(&cwd, 1));
+    let args = task(&root, "01a2b3c4d5f1");
+    let make = async {
+        let spare = ahead::make(&e, &call, &cwd, "auto", None).await.expect("a spare");
+        let path = spare.wt.path.clone();
+        // another project is typed for by now: a Send that waits still gets its own
+        st.typed("/other", 2);
+        assert!(st.done(&cwd, Some(spare)).is_none());
+        path
+    };
+    let (got, path) = tokio::join!(ahead::claim(&e, &st, &call, &args, None), make);
+    assert_eq!(got.wt.expect("taken").path, path);
 }
