@@ -1,5 +1,5 @@
 use rand::{Rng, SeedableRng, rngs::StdRng};
-use wisp_call_core::floor::{Act, Event as E, Floor, GO_ON_MS, JUDGE_MS, LEANS_MS, LONGEST_MS, State};
+use wisp_call_core::floor::{Act, Event as E, Floor, GO_ON_MS, JUDGE_MS, LEANS_MS, LONGEST_MS, READ_MS, State};
 
 fn words(w: &str) -> E {
     E::Words(w.to_owned())
@@ -75,10 +75,32 @@ fn a_sentence_whose_words_come_late_is_still_a_turn() {
     f.on(2000, E::Voice(true));
     f.on(2300, E::Voice(false));
     f.tick(2300 + JUDGE_MS);
+    f.on(2500, E::Judged(0.1));
     assert_eq!(f.tick(2300 + GO_ON_MS), [Act::Forget]);
     f.on(3000, words("Stop"));
     assert_eq!(f.tick(3000 + JUDGE_MS), [Act::Judge]);
     assert_eq!(f.tick(3000 + LONGEST_MS), [send(2, "Stop", None)]);
+}
+
+/// Found on a real call: said while it rang, the words came all at once and took longer to read than a cough is waited for.
+#[test]
+fn words_still_being_read_arent_a_cough() {
+    let mut f = Floor::default();
+    f.ring();
+    f.on(0, say(1, "Hi there."));
+    f.on(10, E::Voice(true));
+    f.on(20, E::Voice(false));
+    assert_eq!(f.tick(20 + JUDGE_MS), [Act::Judge]);
+    assert_eq!(f.tick(20 + GO_ON_MS), [], "nobody knows yet what it was");
+    assert_eq!(f.on(1_500, words("Say the word banana.")), [Act::Hush, Act::Interrupt]);
+    assert_eq!(f.on(1_510, E::Judged(0.95)), [send(3, "Say the word banana.", Some(""))]);
+    // a judge that never answers doesn't hold the voice for good
+    f.on(2_000, say(3, "Banana."));
+    f.on(2_100, E::Voice(true));
+    f.on(2_200, E::Voice(false));
+    f.tick(2_200 + JUDGE_MS);
+    assert_eq!(f.tick(2_199 + READ_MS), []);
+    assert_eq!(f.tick(2_200 + READ_MS), [Act::Forget, Act::Resume]);
 }
 
 #[test]
@@ -92,6 +114,7 @@ fn a_cough_or_an_mm_hm_only_holds_the_voice() {
         assert_eq!(f.on(660, say(1, "All of them.")), [], "not over them");
         f.on(700, E::Voice(false));
         assert_eq!(f.tick(700 + JUDGE_MS), [Act::Judge], "the last words may still be on their way");
+        f.on(900, E::Judged(0.95));
         assert_eq!(f.tick(700 + GO_ON_MS - 1), []);
         assert_eq!(f.tick(700 + GO_ON_MS), [Act::Forget, Act::Resume, Act::Speak("All of them.".into())], "{w}");
         assert_eq!(f.tick(10_000), [], "never sent");
@@ -138,6 +161,7 @@ fn helpers_wait_until_nobody_speaks_and_come_together() {
     f.on(540, E::News("b".into()));
     f.on(550, E::Voice(false));
     f.tick(550 + JUDGE_MS);
+    f.on(900, E::Judged(0.1));
     f.tick(550 + GO_ON_MS);
     assert_eq!(f.on(2000, E::Played), [Act::Tell { turn: 2, news: "a\n\nb".into() }]);
 }
