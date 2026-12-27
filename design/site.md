@@ -23,6 +23,7 @@ the seven-scene walk through the field (2026-12-21), which was too much.
 - **App, Code and CLI are one window.** Same tasks, same crew, same box: switching moves nothing. They're radios and CSS, so it
   works before any script. What they show is `scripts/site-demo.json`, `native-*` pictures and all, taken from one real wisp
   (fake agents): its `.wisp/` files and the command line's own output. Retake them together, or they stop agreeing.
+- **The order** (owner, 2026-12-27): the hero, the native app, calls, Declare / Run / Track, the team hub.
 - **Calls are one window too** (owner, 2026-12-27: "B but with builder examples", of `design/mockups/site-calls/`): Talk, Look, Choose
   and Switch, each on something a builder does. The pictures are the real app on calls played to it; retake them with
   `design/mockups/site-calls/take.mjs`.
