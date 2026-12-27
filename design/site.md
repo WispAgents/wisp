@@ -24,6 +24,10 @@ the seven-scene walk through the field (2026-12-21), which was too much.
   works before any script. What they show is `scripts/site-demo.json`, `native-*` pictures and all, taken from one real wisp
   (fake agents): its `.wisp/` files, the command line's own output, and `wisp tui`'s screen cell for cell (128×36, and 46×31 for
   phones; dark and light differ only in colour). Retake them together, or they stop agreeing.
+- **The order** (owner, 2026-12-27): the hero, the native app, Declare / Run / Track, calls, the team hub, where it runs.
+- **Calls are one window too** (owner, 2026-12-27: "B but with builder examples", of `design/mockups/site-calls/`): Talk, Look, Choose
+  and Switch, each on something a builder does. The pictures are the real app on calls played to it; retake them with
+  `design/mockups/site-calls/take.mjs`.
 - **The team hub has no screenshots** (owner, 2026-12-27: option C of `design/mockups/site-hub/`). One line per job: what
   starts it, who does it, what comes back. Every line is something `team-hubs.mdx` shows how to set up.
 - **Where it runs comes last** (owner, 2026-12-27: `design/mockups/site-anywhere/`). Agents on open ground, then each in a sandbox you

@@ -1,0 +1,30 @@
+<style>
+.home .cl-c .head { text-align: center; } .home .cl-c .lead { margin-inline: auto; }
+.cl-c .says { display: grid; margin: 64px auto 0; max-width: 820px; text-align: center; min-height: 3.6em; align-items: end; }
+.home .cl-c .says p { grid-area: 1 / 1; margin: 0; visibility: hidden; font-size: clamp(25px, 2.7vw, 36px); line-height: 1.2; letter-spacing: -.02em; font-weight: 600; font-stretch: 108%; text-wrap: balance; } .home .cl-c .says p.on { visibility: visible; }
+.cl-c .line { position: relative; margin-top: 24px; } .cl-c .crew { display: grid; grid-template-columns: repeat(5, 1fr); position: relative; z-index: 1; }
+.cl-c .crew button { border: 0; background: none; padding: 0; color: inherit; font: inherit; cursor: pointer; display: grid; justify-items: center; }
+.cl-c .crew .sp { height: 168px; display: flex; align-items: flex-end; } .cl-c .crew svg { display: block; width: 92px; height: auto; transform-origin: 50% 100%; transition: transform .35s cubic-bezier(.2, 1.3, .4, 1); }
+.cl-c .crew [aria-pressed=true] svg { transform: scale(1.62); }
+.cl-c .cl-wave { position: absolute; left: calc(50% - 50vw); width: 100vw; height: 120px; top: 108px; }
+.cl-c .crew .nm { margin-top: 48px; font-weight: 640; font-size: 20px; } .cl-c .crew .ro { color: var(--peat-soft); font-size: 16px; } .cl-c .crew button:hover .nm { text-decoration: underline; text-underline-offset: 5px; text-decoration-thickness: 2px; }
+@media (max-width: 700px) { .cl-c .crew svg { width: 50px; } .cl-c .crew .sp { height: 96px; } .cl-c .cl-wave { top: 60px; height: 72px; } .cl-c .crew .nm { font-size: 16px; margin-top: 32px; } .cl-c .crew .ro { display: none; } .cl-c .says { margin-top: 40px; min-height: 4.8em; } }
+</style>
+<section class="cl-c" aria-labelledby="calls-h">
+  <div class="head"><h2 id="calls-h">Your crew picks up.</h2>
+  <p class="lead">Call any of them. They know what they’re working on, answer in their own voice, and take new jobs while you talk.</p></div>
+  <div class="says" aria-live="polite"></div>
+  <div class="line"><svg class="cl-wave" viewBox="0 0 1000 120" preserveAspectRatio="none" aria-hidden="true"><path /></svg><div class="crew"></div></div>
+  <!--know-->
+</section>
+<script type="module">
+import { spiritSvg } from '/assets/field/spirits.js';
+const T = [['Ada', 'Builds issues', 'flame.teal.dots.smile.none', 'The login fix is in review. I can start on the export next, if you like.'], ['Ines', 'Reviews PRs', 'blob.sky.visor.flat.beanie', 'Two pull requests are good to go. The third one deletes a table, so look at it first.'], ['Remy', 'Writes docs', 'ghost.rose.wink.cat.headphones', 'The install guide is rewritten. I put it on your screen.'], ['Noor', 'Night checks', 'star.amber.happy.smile.halo', 'All quiet last night. One test was slow, and I’m finding out why.'], ['Bo', 'Ships releases', 'drop.violet.wide.o.antenna', 'The build is signed. It goes out when you press Allow.']];
+const s = document.querySelector('.cl-c'), says = s.querySelector('.says'), crew = s.querySelector('.crew'); let i = +(new URLSearchParams(location.search).get('t') || 1), loud = 1, n;
+says.innerHTML = T.map((t) => `<p>${CL.words(t[3])}</p>`).join('');
+crew.innerHTML = T.map((t) => `<button type="button"><span class="sp"><span class="ride">${spiritSvg(t[2]).replace(/id="g/, 'id="call-g').replace('url(#g', 'url(#call-g')}</span></span><span class="nm">${t[0]}</span><span class="ro">${t[1]}</span></button>`).join('');
+const show = (k) => { i = k; [...crew.children].forEach((b, j) => { b.setAttribute('aria-pressed', j === i); }); [...says.children].forEach((p, j) => p.classList.toggle('on', j === i)); CL.speak(says.children[i]); loud = 1; clearTimeout(n); n = setTimeout(() => { loud = .14; }, 2600); };
+[...crew.children].forEach((b, j) => { b.onclick = () => { clearInterval(auto); show(j); }; }); show(i);
+const wv = s.querySelector('.cl-wave'), at = [...crew.querySelectorAll('.ride')];
+CL.wave(wv, () => loud, (y) => { const w = innerWidth, h = wv.clientHeight; at.forEach((e) => { const b = e.parentElement.getBoundingClientRect(); e.style.transform = `translateY(${(y((b.left + b.width / 2) / w) * h).toFixed(1)}px)`; }); }); const auto = CL.still ? 0 : setInterval(() => show((i + 1) % 5), 6000);
+</script>
