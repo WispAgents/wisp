@@ -343,7 +343,7 @@ fn said(c: &Call, l: &Look) -> El {
 
 /// The same in a strip over what's shown: the line that moves, short, and beside it the one sentence that's heard now, or
 /// yours while you say it. It's as tall whatever is said, so nothing under it moves.
-fn strip(c: &Call, l: &Look) -> El {
+fn heard(c: &Call, l: &Look) -> El {
     let (yours, mine) = (c.yours.0.trim(), c.yours.1);
     let now = c.saying().filter(|_| !mine || yours.is_empty());
     let (words, ink) = now.map_or((yours, l.t.mut_), |x| (x, l.t.ink));
@@ -406,7 +406,7 @@ fn show(app: &App, c: &Call, l: &Look) -> El {
     let shown = shown.child(col().w_full().max_w(780.0).children(jobs(app, c, l)));
     let room = col().key(format!("shown-{}", c.nth)).w_full().flex_basis(0.0).grow(1.0).min_h(0.0).pt(12.0);
     let room = room.items_center().scroll(rune::ScrollSpec::default()).child(shown.max_w(wide));
-    let top = col().w_full().px(side).items_center().child(col().w_full().max_w(wide).child(strip(c, l)).children(asked));
+    let top = col().w_full().px(side).items_center().child(col().w_full().max_w(wide).child(heard(c, l)).children(asked));
     col().grow(1.0).w_full().min_h(0.0).child(top).child(room.px(side))
 }
 
@@ -546,6 +546,7 @@ pub fn afloat(app: &App, cx: &mut rune::Cx<App>) -> El {
         rows: app.shape.rows,
         width: w,
         col: w - 24.0,
+        most: Some((h - 120.0).max(120.0)),
         side: 0.0,
         lead: 0.0,
         trail: 0.0,

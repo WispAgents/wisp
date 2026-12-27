@@ -4,6 +4,8 @@
 
 use rune::{Env, Runtime};
 use serde_json::json;
+use wisp_call_api::Down;
+use wisp_native::call::Said;
 use wisp_native::link::{Link, News};
 use wisp_native::state::{App, Page};
 use wisp_native::ui;
@@ -65,6 +67,48 @@ fn a_call_that_is_over_has_a_box() {
                 rt.frame(1.0 / 60.0);
             }
             assert_eq!(find(&rt, "send").is_some(), has, "{call} under {lead:?} at {size:?}");
+        }
+    }
+}
+
+/// On a call, with these blocks on its screen.
+fn on_call(size: (f32, f32), blocks: Vec<serde_json::Value>) -> Runtime<App> {
+    let mut rt = open(size, Page::Task("t".to_owned()), true);
+    rt.update(move |s, _| {
+        s.pretend_call(1, "c");
+        let down = |d: Down| News::Call(1, Box::new(Said::Down(d)));
+        s.hear(vec![down(Down::Ready { rate: 24_000 }), down(Down::Screen { blocks })]);
+    });
+    for _ in 0..60 {
+        rt.frame(1.0 / 60.0);
+    }
+    rt
+}
+
+/// With something to look at, the words and the line that moves are one low strip at the top and what's shown is under it with
+/// the page's width, whatever it is and however wide the window: nothing is ever beside anything (ADR-0272).
+#[test]
+fn what_is_shown_on_a_call_is_under_the_words_and_has_the_room() {
+    let code = "let spot = 1;\n".repeat(80);
+    let walk = json!({ "type": "walk", "title": "Booking", "stops": [
+        { "title": "Who", "say": "Who asks.", "code": code, "line": 1, "lines": [2, 3] },
+        { "title": "Room", "say": "Is there room.", "code": code, "line": 1, "lines": [40, 42] }] });
+    let pick = json!({ "type": "question", "question": "Which one?", "options": [{ "label": "One" }, { "label": "Two" }] });
+    for size in [(1280.0, 800.0), (1920.0, 1080.0), (760.0, 520.0), (390.0, 844.0), (320.0, 568.0)] {
+        let alone = on_call(size, Vec::new());
+        let [_, _, _, before] = find(&alone, "wave").unwrap();
+        assert!(find(&alone, "call-strip").is_none());
+        for b in [&walk, &pick] {
+            let rt = on_call(size, vec![b.clone()]);
+            let strip = find(&rt, "call-strip").unwrap();
+            let (wave, room, bar) = (find(&rt, "wave").unwrap(), find(&rt, "shown-1").unwrap(), find(&rt, "call-bar").unwrap());
+            let what = &b["type"];
+            assert!(strip[3] <= 48.0 && wave[3] < before && wave[1] >= strip[1], "{what} at {size:?}: {strip:?} {wave:?}");
+            assert!(room[1] >= strip[1] + strip[3] - 0.5, "{what} at {size:?} is not under the words: {room:?} {strip:?}");
+            assert!(room[1] + room[3] <= bar[1] + 0.5, "{what} at {size:?} runs into the foot: {room:?} {bar:?}");
+            assert!(room[3] >= size.1 * 0.6, "{what} at {size:?} has {} of {} px", room[3], size.1);
+            let shown = find(&rt, "screen").unwrap();
+            assert!(shown[0] >= 0.0 && shown[0] + shown[2] <= size.0, "{what} at {size:?} is past the edge: {shown:?}");
         }
     }
 }

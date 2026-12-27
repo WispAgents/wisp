@@ -128,11 +128,11 @@ fn code(x: &Value, l: &Look) -> El {
     let (mut before, mut on, mut after) = (Vec::new(), Vec::new(), Vec::new());
     for (is, r) in rows {
         if is {
-            on.push(r)
+            on.push(r);
         } else if on.is_empty() {
-            before.push(r)
+            before.push(r);
         } else {
-            after.push(r)
+            after.push(r);
         }
     }
     let lit = (!on.is_empty()).then(|| col().key(LIT).w_full().fill(tone).children(on));
@@ -181,7 +181,7 @@ pub fn walk(app: &App, id: &str, b: &Value, aloud: bool, l: &Look) -> El {
     let frame = col().key("walk-frame").radius(theme::round(ROUND)).clip_rounded(ROUND).fill(l.t.up).child(head).child(body);
     let list = all.iter().enumerate().map(|(i, x)| {
         let on = i == at;
-        let where_ = lines(x).map(|(a, z)| if a == z { format!("line {a}") } else { format!("lines {a} to {z}") }).unwrap_or_default();
+        let where_ = lines(x).map_or_else(String::new, |(a, z)| if a == z { format!("line {a}") } else { format!("lines {a} to {z}") });
         let ink = if on { l.t.ink } else { l.t.mut_ };
         let font = if on { theme::row_b() } else { theme::row() };
         let title = if s(x, "title").is_empty() { s(x, "file") } else { s(x, "title") };
@@ -190,7 +190,7 @@ pub fn walk(app: &App, id: &str, b: &Value, aloud: bool, l: &Look) -> El {
             .min_h(l.tall(32.0))
             .gap(12.0)
             .center_y()
-            .child(text((i + 1).to_string()).font(font.clone()).color(ink).w(12.0).shrink_by(0.0))
+            .child(text((i + 1).to_string()).font(font).color(ink).w(12.0).shrink_by(0.0))
             .child(text(title.to_owned()).font(font).color(ink).truncate().grow(1.0).min_w(0.0))
             .child(text(where_.clone()).font(theme::small()).color(l.t.mut_).nowrap().shrink_by(0.0));
         let say = (on && !aloud && !s(x, "say").is_empty()).then(|| words("say", s(x, "say"), theme::body(), l.t.ink).pl(24.0).pb(8.0));

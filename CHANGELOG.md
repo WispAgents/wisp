@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **A call shows you more.** Ask to see something and the agent can put it on the call's screen: **a live page** you can scroll and
+  press, **before and after** (drag across two pictures of a page), **a walk through code** whose lines light up as they're
+  explained, and **a choice with pictures** you make by saying it or pressing it. All four work in ordinary answers too, on
+  desktop, web and phone, and as text in the TUI and CLI (ADR-0272).
 - **A call stays with you in your other apps.** Its small window now leaves wisp and sits on your desktop, over your editor or
   browser, with Mute, End and the way back. ✕ hides it and the call goes on; it's then inside wisp, with a button to put it back.
   Drag it anywhere, or pull it taller to read what's said. On macOS, Windows and Linux with X11; on Wayland it stays inside the app.
@@ -30,6 +34,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **What a call shows has the room.** Once something is on the screen, the words and the moving line shrink to a strip at the top and
+  everything else is for what's shown, on every size of window. Nothing stands beside the words any more (ADR-0272).
 - **A call you hung up is a task like any other.** One you started from New task, or to a crew member, had no prompt box once it
   was over: you could only read it. Now you write to it as to any task. Its agent can work from then on, with New task's model or
   the crew member's, and it's told what was said on the call. Calls you made before get the box too (ADR-0267).
