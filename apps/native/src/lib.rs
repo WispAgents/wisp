@@ -509,6 +509,7 @@ pub fn app() -> rune::App<App> {
                 s.link.try_now();
                 s.link.wake_in(3);
                 s.look_newer();
+                s.pocket_look();
             }
             if !seen {
                 s.keep_now();
@@ -558,6 +559,7 @@ fn spec() -> AppSpec<App> {
             });
             bar::heed(&s.told, &waker2);
             s.look_here();
+            s.pocket_look();
         }),
         poll: Some(|s, _, tx| {
             if let Some(url) = s.visit.take() {

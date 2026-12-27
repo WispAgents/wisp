@@ -94,3 +94,35 @@ async fn a_failing_setup_holds_the_turn_in_full_auto_and_an_untrusted_one_holds_
     assert!(Path::new(&wt).join("setup-ran").exists(), "Trust and start ran the setup in {wt}");
     drop(serve);
 }
+
+/// A new task read as finished (`review`) while its worktree was made and set up: phones said it was done as it started.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_task_is_working_while_its_worktree_is_made() {
+    let dir = temp("serve-wt-working");
+    let proj = dir.join("proj");
+    repo_with_setup(&proj, "sleep 1");
+    let (serve, port) = start_with(&dir, &[]);
+    let api = Api { http: reqwest::Client::new(), port, n: 0.into() };
+    let id = "0123456789abcdef0123456789abcdef";
+    let watch = async {
+        let mut seen = Vec::new();
+        loop {
+            let s = api.try_cmd("runtime.get", json!({ "id": id })).await["result"].take();
+            if s["ext"]["wisp.worktrees"].is_object() {
+                return seen;
+            }
+            if let Some(state) = s["state"].as_str() {
+                seen.push(state.to_owned());
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    };
+    let make =
+        api.cmd("runtime.create", json!({ "id": id, "prompt": "hi", "cwd": proj, "agent": "claude", "worktree": true, "mode": "auto" }));
+    let (made, seen) = tokio::time::timeout(std::time::Duration::from_secs(60), async { tokio::join!(make, watch) }).await.unwrap();
+    assert_eq!(made["id"], id, "{made}");
+    assert!(!seen.is_empty(), "it was seen while its worktree was made");
+    assert!(seen.iter().all(|s| s == "running"), "{seen:?}");
+    first(&api, id, "its turn ran", ended).await;
+    drop(serve);
+}
