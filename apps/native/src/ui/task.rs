@@ -142,7 +142,7 @@ pub fn middle(app: &App, id: &str, t: &Value, taken: f32, how: Stands, l: &Look)
     };
     let talk = col().grow(1.0).min_w(0.0).h_full();
     let talk = if crate::term::in_terminal(t) {
-        talk.child(super::shell::view(app, id, false, l))
+        talk.child(super::shell::view(app, id, 0, &crate::term::Place::Half(false), l))
     } else {
         talk.children(super::seek::view(app, l)).child(feed).children(latest(app, id, l)).child(foot)
     };

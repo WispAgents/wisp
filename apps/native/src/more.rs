@@ -57,7 +57,9 @@ impl App {
     /// Which of its kind is open now; the first when another kind is.
     #[must_use]
     pub fn nth(&self, tab: Tab) -> u32 {
-        self.shown_spots().find(|x| x.tab == tab).map_or(0, |x| x.nth)
+        let shown = self.shown_spots().find(|x| x.tab == tab).map(|x| x.nth);
+        let mine = self.tiles.part.as_deref().and_then(crate::tiles::part_of).is_some_and(|x| x.1.tab == tab);
+        shown.filter(|_| !mine).or_else(|| self.out_nth(tab)).unwrap_or(0)
     }
 
     /// The file that tab is.
@@ -141,10 +143,12 @@ impl App {
                 (self.preview, self.web) = (Preview::default(), None);
             }
         } else if tab == Tab::Shell {
+            self.tiles.shells.remove(&crate::tiles::part_id(&id, &gone));
             for x in [&mut self.shell, &mut self.shell_by] {
                 x.take_if(|t| t.task == id && t.nth == nth);
             }
         }
+        self.check_tiles();
         self.tidy_panel();
         self.panel.seen = Value::Null;
         self.settle_panel();

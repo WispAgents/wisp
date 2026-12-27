@@ -543,7 +543,7 @@ fn line(app: &App, i: usize, l: &Look) -> El {
             r = r.help(says.into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(". "));
             if app.page == Page::Task(id.clone()) {
                 r = r.fill(l.t.line).hover_fill(l.t.line);
-            } else if app.tiled() && app.tile(id) {
+            } else if app.tiled() && app.stands(id) {
                 r = r.fill(l.t.up);
             }
             let r = super::with_menu(r, id).on_press(move |s: &mut App| s.go(Page::Task(go.clone())));

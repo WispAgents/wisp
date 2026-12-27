@@ -126,7 +126,7 @@ pub const NEW: &str = if cfg!(target_arch = "wasm32") { "N" } else { "\u{2318}N"
 pub const SEARCH: &str = "\u{2318}K";
 
 /// The ones that are always the same.
-pub const FIXED: [(&str, &str); 20] = [
+pub const FIXED: [(&str, &str); 23] = [
     ("Search everything", SEARCH),
     ("Find in a task", "\u{2318}F"),
     ("Find or replace in its files", "\u{21e7}\u{2318}F"),
@@ -136,7 +136,10 @@ pub const FIXED: [(&str, &str); 20] = [
     ("Pick an answer it offers", "1 to 9"),
     ("Move a task up or down", "\u{2325}\u{2191} \u{2325}\u{2193}"),
     ("Move a project, on its heading", "\u{2325}\u{2191} \u{2325}\u{2193}"),
-    ("The task on that side, side by side", "\u{2325}\u{2318}\u{2190}\u{2192}\u{2191}\u{2193}"),
+    ("Side by side: one, by its place", "\u{2325}\u{2318}1 to \u{2325}\u{2318}9"),
+    ("The one on that side", "\u{2325}\u{2318}\u{2190}\u{2192}\u{2191}\u{2193}"),
+    ("It alone, or all of them", "\u{2325}\u{2318}\u{21a9}"),
+    ("Put it away", "\u{2325}\u{2318}X"),
     ("Delete a task", "\u{232b}"),
     (if cfg!(target_arch = "wasm32") { "New task" } else { "New task, while you type too" }, NEW),
     ("The sidebar, while you type too", "\u{2318}B"),

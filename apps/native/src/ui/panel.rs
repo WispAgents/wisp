@@ -113,6 +113,8 @@ pub fn places(app: &App, id: &str, phone: bool) -> Vec<Place> {
         };
         Place { unsaved, closes: true, ..place(&name, spot) }
     }));
+    // one that stands among the tasks isn't here too, unless it's what you were on with another
+    v.retain(|p| app.out(p.spot.tab, p.spot.nth).is_none() || app.shown_spots().any(|x| x == p.spot));
     if !phone {
         v.extend(app.pinned("task").iter().map(|it| place(s(it, "title"), Spot { tab: Tab::App, nth: 0, app: s(it, "id").to_owned() })));
     }
@@ -225,19 +227,26 @@ fn mark(l: &Look) -> El {
 }
 
 /// A tab in hand, whichever it is.
-struct Held;
+pub(crate) struct Held;
 
 /// Somewhere a tab can be let go: over it, `of` says where that would put it.
 fn lands(e: El, of: impl Fn(&rune::PointerEvent) -> Option<Land> + Clone + 'static) -> El {
     let on = of.clone();
-    e.accepts_payload(|_: &App, p: &rune::DragPayload| p.downcast_ref::<Held>().is_some())
-        .on_payload_hover(move |s: &mut App, p: &rune::PayloadHover, _: &mut rune::Tx| s.panel.over = p.point().and_then(|at| of(&at)))
-        .on_payload_drop(move |s: &mut App, _: &rune::DragPayload, at: rune::PointerEvent, _: &mut rune::Tx| {
-            s.panel.over = None;
-            if let (Some(held), Some(to)) = (s.panel.held.take(), on(&at)) {
-                s.land_tab(&held, &to);
+    // one that stands among the tasks comes back here by its title
+    let back = |p: &rune::DragPayload| p.downcast_ref::<super::tiles::Carried>().map(|x| x.0.clone());
+    e.accepts_payload(move |s: &App, p: &rune::DragPayload| {
+        p.downcast_ref::<Held>().is_some() || s.panel.held.is_some() && back(p).is_some_and(|id| id.contains('#'))
+    })
+    .on_payload_hover(move |s: &mut App, p: &rune::PayloadHover, _: &mut rune::Tx| s.panel.over = p.point().and_then(|at| of(&at)))
+    .on_payload_drop(move |s: &mut App, p: &rune::DragPayload, at: rune::PointerEvent, _: &mut rune::Tx| {
+        s.panel.over = None;
+        if let (Some(held), Some(to)) = (s.panel.held.take(), on(&at)) {
+            if let Some(id) = back(p) {
+                s.back_beside(&id);
             }
-        })
+            s.land_tab(&held, &to);
+        }
+    })
 }
 
 /// What a tab can do, without dragging it.
@@ -251,6 +260,9 @@ fn tab_menu(app: &App, p: &Place, at: rune::PointerPress, tx: &mut rune::Tx) {
             .item(item("join", "One view again")),
         None => m.item(item("below", "Split below")).item(item("beside", "Split to the right")),
     };
+    if app.tiles_on() && crate::tiles::stands(p.spot.tab) {
+        m = m.item(item("tile", "Put it among the tasks"));
+    }
     if p.closes {
         m = m.separator().item(item("close", "Close"));
     }
@@ -264,6 +276,7 @@ fn tab_menu(app: &App, p: &Place, at: rune::PointerPress, tx: &mut rune::Tx) {
         Some("join") => s.join_halves(),
         Some("below") => s.land_tab(&of, &Land::Edge { second: true, across: false }),
         Some("beside") => s.land_tab(&of, &Land::Edge { second: true, across: true }),
+        Some("tile") => s.stand_tab(&of),
         Some("close") => s.close_more(of.tab, of.nth),
         _ => {}
     });
@@ -412,11 +425,13 @@ fn half(app: &App, id: &str, h: Half, room: f32, l: &Look) -> El {
         bar = bar.window_drag();
     }
     let body = match tab {
+        _ if app.out(tab, on.nth).is_some() => out(&on, l),
+        Tab::Preview if !app.page_free(id, on.nth) => waits(move |s: &mut App| s.show_nth(Tab::Preview, on.nth), l),
         // a page of its own is over everything the app draws: it makes way for where the tab would go
         Tab::Preview | Tab::App | Tab::Piece if app.panel.held.is_some() => el().grow(1.0),
-        Tab::Review => super::review::view(app, id, l),
+        Tab::Review => super::review::view(app, id, w, l),
         Tab::Preview => super::preview::view(app, l),
-        Tab::Shell => super::shell::view(app, id, second, l),
+        Tab::Shell => super::shell::view(app, id, on.nth, &crate::term::Place::Half(second), l),
         Tab::Side => super::talks::view(app, id, l),
         Tab::Notes => super::notes::view(app, id, l),
         Tab::Uses => super::uses::view(app, id, l),
@@ -458,6 +473,27 @@ fn half(app: &App, id: &str, h: Half, room: f32, l: &Look) -> El {
     } else {
         c
     }
+}
+
+/// The tab you were on with another task: this one's stands among the tasks.
+fn out(on: &Spot, l: &Look) -> El {
+    let (name, spot) = (crate::tiles::name(on), on.clone());
+    let back = super::button("back-here", "Put it back here", false, l).on_press(move |s: &mut App| {
+        if let Some(id) = s.out(spot.tab, spot.nth) {
+            s.back_beside(&id);
+        }
+    });
+    says(format!("{name} stands among the tasks."), back, l)
+}
+
+/// One page is live at a time, and it's another one.
+pub fn waits(show: impl Fn(&mut App) + 'static, l: &Look) -> El {
+    says("Another page is open. One is live at a time.".to_owned(), super::button("page-here", "Show it here", false, l).on_press(show), l)
+}
+
+fn says(words: String, then: El, l: &Look) -> El {
+    let say = super::words("says", words, theme::row(), l.t.mut_).align(rune::Align::Center);
+    col().key("says").grow(1.0).w_full().px(20.0).center().gap(12.0).child(say).child(then)
 }
 
 /// While a tab is in hand: this half takes it, and shows where it would go.

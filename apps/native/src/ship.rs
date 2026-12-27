@@ -194,8 +194,10 @@ impl App {
         self.then(id, "ship.ship", a, move |s, r| match r {
             Ok(_) => {
                 s.say(if pr == 0 { "Pull request opened".to_owned() } else { format!("Pushed to #{pr}") });
-                s.panel.prs = None;
-                s.files_again();
+                if let Some(p) = s.panel_of(&me) {
+                    p.prs = None;
+                }
+                s.files_again_of(&me);
             }
             // its words come back, with what went wrong; elsewhere by now, only that is said
             Err(e) if s.draft_key() == me && s.sheet.is_none() => s.ship_form(&me, &v, &x, &e),

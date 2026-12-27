@@ -201,8 +201,7 @@ impl App {
         app.map_or_else(|| path.to_owned(), |p| format!("localhost:{p}{path}"))
     }
 
-    pub fn read_preview(&mut self, id: &str) {
-        let nth = self.nth(crate::panel::Tab::Preview);
+    pub fn read_preview(&mut self, id: &str, nth: u32) {
         self.turn_preview(id, nth);
         if self.preview.task != id {
             self.preview = self.fresh_preview(id, nth);
