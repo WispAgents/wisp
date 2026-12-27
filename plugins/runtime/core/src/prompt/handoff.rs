@@ -132,6 +132,8 @@ pub struct Handoff<'a> {
     pub forked_from: Option<ForkedFrom>,
     /// the user took the conversation back to before a message (ADR-0256): `turns` are the ones that stayed
     pub went_back: bool,
+    /// what came before was a voice call
+    pub called: bool,
     pub shared_from: Option<SharedFrom>,
     /// the task's goal while one is in progress (wisp.goal's slot)
     pub done_when: &'a str,
@@ -338,6 +340,9 @@ fn intro(h: &Handoff<'_>, missed: &[&PastTurn<'_>], others: &str, places: &str) 
             sh.title
         );
     }
+    if h.called {
+        return "This task began as a voice call between the user and an agent that could only talk and hand jobs to others. The call is over: the user writes to you now, and you do the work yourself. Below is what was said, transcribed, oldest first; what's asked there of the one on the phone isn't asked of you. Do what the follow-up asks.".to_owned();
+    }
     if h.went_back {
         return "The user took this conversation back to an earlier point to say something differently: you carry on from there in a new conversation. Below is what stays of it, oldest first. The folder may still hold work done after that point; read the files and `git diff` for where things stand, then do what the follow-up asks.".to_owned();
     }
@@ -421,6 +426,15 @@ mod tests {
     fn every_pattern_compiles() {
         assert!(RULES.iter().all(|r| r.get().is_some()));
         assert!(BULLET.get().is_some());
+    }
+
+    #[test]
+    fn a_call_that_is_over_is_told_as_one() {
+        let said = Turn { prompt: "[spoken] Fix the login".into(), status: TurnStatus::Done, ..Turn::default() };
+        let next = Turn { idx: 1, ..Turn::default() };
+        let past = [PastTurn { forked: true, ..PastTurn::new(&said, "Claude Code") }, PastTurn::new(&next, "Claude Code")];
+        let note = handoff_note(&Handoff { turns: &past, went_back: true, called: true, ..Handoff::default() }, Render::default());
+        assert!(note.contains("voice call") && note.contains("Fix the login") && !note.contains("took this conversation back"), "{note}");
     }
 
     #[test]

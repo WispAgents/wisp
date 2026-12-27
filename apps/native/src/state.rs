@@ -2128,7 +2128,7 @@ fn reread(o: &Transcript, turns: &mut Vec<Turn>, dirty: &mut Dirty) {
 fn read_turn(session: &Value, t: &Value) -> Turn {
     let pick = |k: &str| if s(t, k).is_empty() { s(session, k).to_owned() } else { s(t, k).to_owned() };
     let started = t.get("started_at").and_then(Value::as_i64).unwrap_or(0);
-    let call = session.pointer("/ext/wisp.runtime/talk").and_then(Value::as_bool) == Some(true);
+    let call = crate::sender::on_call(session, t);
     let (who, prompt) = if call { crate::sender::heard(s(t, "prompt")) } else { crate::sender::of(t) };
     Turn {
         id: s(t, "id").to_owned(),
