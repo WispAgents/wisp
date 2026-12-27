@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **A call stays with you in your other apps.** Its small window now leaves wisp and sits on your desktop, over your editor or
+  browser, with Mute, End and the way back. ✕ hides it and the call goes on; it's then inside wisp, with a button to put it back.
+  Drag it anywhere, or pull it taller to read what's said. On macOS, Windows and Linux with X11; on Wayland it stays inside the app.
+  Settings, Calls, *Keep a call over your other apps* turns it off (ADR-0268).
 - **Swipes in the phone app.** Drag right anywhere on a page for your tasks, and left on a task for its changes, shell or notes; drag
   back to close them. Pull a task to the right to settle it, or further to pin it; in Settled and For later the same pull brings it back.
   Menus go down with your finger. All of it follows the finger, and the buttons and menus are where they were.

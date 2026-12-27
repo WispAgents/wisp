@@ -71,7 +71,7 @@ impl Default for Place {
 
 impl Place {
     pub const LOW: f32 = 90.0;
-    const THIN: f32 = 264.0;
+    pub const THIN: f32 = 264.0;
 
     /// What a hand on it makes of `was`: its whole, or the sides it holds. The other sides stay where they are.
     #[must_use]
@@ -397,8 +397,10 @@ impl App {
     /// True when it just came to be.
     pub(crate) fn call_home(&mut self) -> bool {
         let shows = self.on_call().is_some();
+        // behind another app, what it puts there isn't before you yet
+        let sees = shows && !self.call_afloat();
         let Some(c) = self.call.as_mut() else { return false };
-        c.seen |= shows;
+        c.seen |= sees;
         if !c.key.is_empty() || c.task.is_empty() || !self.tasks.rows.contains_key(&c.task) {
             return false;
         }
@@ -884,34 +886,41 @@ fn points(level: f32, t: f32) -> Vec<[f32; 2]> {
         .collect()
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// A member's page calls them, never a task of that id; the crew's own page calls from New task, where it's seen.
-    #[test]
-    fn each_box_calls_the_one_it_writes_to() {
-        let mut a = App::with(Link::offline());
-        a.page = Page::Member("ada".to_owned());
-        assert_eq!(a.whom(), ("ada".to_owned(), String::new(), json!({ "member": "ada" })));
-        a.page = Page::Task("t".to_owned());
-        assert_eq!(a.whom(), (String::new(), "t".to_owned(), json!({ "task": "t" })));
-        a.page = Page::Crew;
-        let (member, key, args) = a.whom();
-        assert!(member.is_empty() && key.is_empty() && args.get("agent").is_some() && args.get("task").is_none());
-        assert_eq!(a.page, Page::New);
+#[cfg(any(test, debug_assertions))]
+impl App {
+    /// Such a call, in a task of this title, once its wisp said all this: `{ "title": …, "says": [Down, …] }`.
+    pub fn pretend_says(&mut self, what: &str) {
+        let v: Value = serde_json::from_str(what).unwrap_or_default();
+        let row = json!({ "id": "c", "agent": "claude", "state": "running", "title": s(&v, "title"), "createdAt": 1, "updatedAt": 2 });
+        self.hear(vec![News::Snapshot(
+            "list".to_owned(),
+            vec![wisp_protocol::Row { e: "session".to_owned(), id: "c".to_owned(), v: row }],
+        )]);
+        self.go(Page::Task("c".to_owned()));
+        let n = N.fetch_add(1, Relaxed);
+        self.pretend_call(n, "c");
+        for d in v.get("says").and_then(Value::as_array).into_iter().flatten() {
+            let Ok(d) = serde_json::from_value::<Down>(d.clone()) else { continue };
+            let began = if let Down::Say { n, .. } = &d { Some(*n) } else { None };
+            self.called(n, Said::Down(d));
+            if let Some(i) = began {
+                self.called(n, Said::Began(i));
+            }
+        }
     }
-    fn calling(a: &mut App, task: &str) {
+
+    /// A call with no voice and no microphone, for a test and the app's own check (`bar::obey`): it's on, and says nothing.
+    pub fn pretend_call(&mut self, n: u64, task: &str) {
         let (tell, _) = channel();
-        let (member, key, _) = a.whom();
-        a.call = Some(Call {
-            n: 1,
+        let (member, key, _) = self.whom();
+        self.call = Some(Call {
+            n,
             id: "line".to_owned(),
-            at: a.page.clone(),
+            at: self.page.clone(),
             member,
             key,
             task: task.to_owned(),
-            link: a.link.clone(),
+            link: self.link.clone(),
             coming: Some(0.0),
             state: State::Listening,
             muted: false,
@@ -929,6 +938,29 @@ mod tests {
             speaker: Speaker::new(tell),
             stop: Arc::new(AtomicU8::new(GOES)),
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A member's page calls them, never a task of that id; the crew's own page calls from New task, where it's seen.
+    #[test]
+    fn each_box_calls_the_one_it_writes_to() {
+        let mut a = App::with(Link::offline());
+        a.page = Page::Member("ada".to_owned());
+        assert_eq!(a.whom(), ("ada".to_owned(), String::new(), json!({ "member": "ada" })));
+        a.page = Page::Task("t".to_owned());
+        assert_eq!(a.whom(), (String::new(), "t".to_owned(), json!({ "task": "t" })));
+        a.page = Page::Crew;
+        let (member, key, args) = a.whom();
+        assert!(member.is_empty() && key.is_empty() && args.get("agent").is_some() && args.get("task").is_none());
+        assert_eq!(a.page, Page::New);
+    }
+
+    fn calling(a: &mut App, task: &str) {
+        a.pretend_call(1, task);
     }
 
     fn list(rows: Vec<Value>) -> News {

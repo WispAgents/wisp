@@ -119,7 +119,7 @@ export function targetDirCheck(env: string | undefined, fallback: string): Check
   const base = { id: 'target-dir', title: 'CARGO_TARGET_DIR' };
   return env
     ? { ...base, status: 'ok', detail: `${env} (shared by every checkout)` }
-    : { ...base, status: 'info', detail: `unset: builds go to ${fallback}, one per checkout`, fix: 'export CARGO_TARGET_DIR=~/.cargo-target in your shell profile (one shared dir per machine)' };
+    : { ...base, status: 'info', detail: `unset: builds go to ${fallback}, one per checkout`, fix: 'fine with mbx set up; without it, export CARGO_TARGET_DIR=~/.cargo-target in your shell profile (one shared dir per machine)' };
 }
 
 interface LockEntry {

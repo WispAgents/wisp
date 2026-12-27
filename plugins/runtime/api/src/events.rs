@@ -78,6 +78,7 @@ durable!(TurnFinished = "turn.finished", |e| subject: e.session_id.0.clone(), ke
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "runtime/")]
+#[allow(clippy::struct_excessive_bools)] // a wire shape: each says its own thing of how the turn ended
 pub struct TurnEnded {
     pub session_id: SessionId,
     pub turn_id: TurnId,
