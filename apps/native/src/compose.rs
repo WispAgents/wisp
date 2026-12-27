@@ -483,7 +483,7 @@ impl App {
         }
         let far = if let Place::Far(id) = &self.place { Some(id.clone()) } else { None };
         self.off("", text);
-        self.there().cmd("runtime.create", a, self.created());
+        self.begin_task(a);
         if let Some(id) = far {
             self.say(format!("Starting on {}", self.place_name(&id)));
         }

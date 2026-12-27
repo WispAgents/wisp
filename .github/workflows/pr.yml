@@ -1,8 +1,8 @@
 name: pr
 
 # Fast feedback on a pull request (ADR-0281): lint, clippy, the workspace's tests and the npm packages on Linux, Node
-# 22 and 24. The other systems, the server budgets, the spikes and the phone, web and installer builds run after the
-# merge (main.yml and each app's own workflow), and nightly.yml goes wider still. A change that may break Windows or
+# 22 and 24. The other systems, the server budgets, the spikes and the phone, web and installer builds run on a
+# release (main.yml and each app's own workflow, ADR-0291), and nightly.yml goes wider still. A change that may break Windows or
 # macOS (process launching, paths, shells, terminals) gets them here too: add the `ci:full` label.
 # One check, `ci`, says whether the suite passed (whatever its jobs are called): the one to require.
 #
@@ -10,7 +10,7 @@ name: pr
 # next to the full run's results, so tools/g14.ts can replay gate G14 (plan §9.4.5) over merged PRs.
 on:
   pull_request:
-    # closed: starts nothing, and cancels the run of a PR merged before it ended (main.yml tests the merge)
+    # closed: starts nothing, and cancels the run of a PR closed unmerged; a merged one's goes on to its end, as nothing tests the merge (ADR-0291)
     types: [opened, synchronize, reopened, labeled, closed]
 
 permissions:
@@ -19,7 +19,7 @@ permissions:
 concurrency:
   # A new push makes the old run moot; adding a label mustn't cancel the run a push started, nor another label's run.
   group: pr-${{ github.event.pull_request.number }}-${{ github.event.action == 'labeled' && format('label-{0}', github.event.label.name) || 'push' }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ !github.event.pull_request.merged }}
 
 jobs:
   quick:

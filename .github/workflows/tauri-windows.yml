@@ -8,13 +8,7 @@ name: tauri windows
 on:
   push: # to test a PR: `gh workflow run tauri-windows.yml --ref <branch>` (ADR-0281)
     branches: [main]
-    paths:
-      - 'desktop/**'
-      # what makes the app one of the computer's (the rest of it is native.yml's)
-      - 'apps/native/src/{bar,here,main,own}.rs'
-      - 'crates/wisp/src/serve.rs'
-      - 'qa/desktop-v2.mjs'
-      - '.github/workflows/tauri-windows.yml'
+    paths: [npm/wisp-agents/package.json] # a release's version bump (ADR-0291)
   workflow_dispatch:
 
 permissions:

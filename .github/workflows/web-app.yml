@@ -1,12 +1,9 @@
 name: web-app
 
 # What a browser gets: the app (apps/native) built for the web, and the page for a browser that can't run it (ADR-0229,
-# ADR-0266, tools/native-web.ts). A release calls this once and puts the same folder in the npm launcher and the desktop apps; a push to
-# main that touches the app builds it and holds its download to apps/native/budgets.json.
+# ADR-0266, tools/native-web.ts). A release calls this once and puts the same folder in the npm launcher and the desktop apps,
+# and holds its download to apps/native/budgets.json.
 on:
-  push:
-    branches: [main]
-    paths: ['apps/native/**', 'crates/wisp-view/**', 'tools/native-web.ts', 'tools/native-size.ts', '.github/workflows/web-app.yml']
   workflow_dispatch:
   workflow_call:
     inputs:

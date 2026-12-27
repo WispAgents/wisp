@@ -25,6 +25,8 @@ const BEAT: u64 = 20;
 /// What one request of sound holds: 100 ms, and never more than the wisp takes.
 const PART: usize = 1_600;
 const MOST: usize = 30_000;
+/// What's said while the call is still being picked up, kept until the wisp listens: its last 10 s.
+const EARLY: usize = 160_000;
 /// How long a lost line is asked for again: the wisp ends a call nobody is on after 20 s.
 const LOST: u64 = 18_000;
 /// No sound at all for this long: the system gives an app that isn't allowed silence.
@@ -1141,8 +1143,11 @@ impl Runs {
                 self.wait.clear();
             }
             Some(_) => {}
-            // nobody listens yet: what's said before isn't on the call
-            None => self.wait.clear(),
+            None if muted => self.wait.clear(),
+            None => {
+                let old = self.wait.len().saturating_sub(EARLY);
+                self.wait.drain(..old);
+            }
         }
         self.wave.draw(self.loud, self.line.speaker.loud(), self.began.elapsed().as_secs_f32());
         let secs = ms(self.began) / 1_000;
@@ -1673,6 +1678,82 @@ mod tests {
     fn an_older_wisps_screen_is_read() {
         let v = json!({ "type": "screen", "blocks": [{ "type": "markdown", "text": "hi" }], "layout": "full" });
         assert!(matches!(serde_json::from_value(v), Ok(Down::Screen { blocks }) if blocks.len() == 1));
+    }
+
+    /// A call that rings: what its microphone hears goes in the sender.
+    fn rings() -> (std::sync::mpsc::Sender<Vec<i16>>, Runs) {
+        let (hears, mic) = channel();
+        let (tell, at) = channel();
+        let line = Arc::new(Line {
+            n: 1,
+            link: Link::offline(),
+            url: OnceLock::new(),
+            ready: OnceLock::new(),
+            stop: Arc::new(AtomicU8::new(GOES)),
+            speaker: Speaker::new(tell),
+            played: AtomicU32::new(0),
+        });
+        let runs = Runs {
+            line,
+            mic,
+            at,
+            wave: Arc::new(Wave::default()),
+            posts: Posts::default(),
+            wait: Vec::new(),
+            loud: 0.0,
+            quiet: None,
+            last: Instant::now(),
+            told: 0,
+            began: Instant::now(),
+            left: None,
+        };
+        (hears, runs)
+    }
+
+    /// Said while it still rings, it's on the call: the wisp gets it, from its first word, the moment it listens.
+    #[test]
+    fn what_you_say_while_it_rings_is_heard() {
+        use std::io::{Read, Write};
+        let at_wisp = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        let (hears, mut runs) = rings();
+        let line = runs.line.clone();
+        let mut says = |x: Vec<i16>| {
+            hears.send(x).expect("it hears");
+            assert!(runs.turn());
+            runs.wait.len()
+        };
+        assert_eq!(says(vec![7; 2_000]), 2_000);
+        let _ = line.url.set(format!("http://{}", at_wisp.local_addr().expect("its address")));
+        assert_eq!(says(vec![8; 400]), 2_400, "its address is known, but nobody listens yet");
+        let _ = line.ready.set(());
+        assert_eq!(says(vec![9; 100]), 0);
+
+        let (mut from, _) = at_wisp.accept().expect("the sound comes");
+        let (mut got, mut buf) = (Vec::new(), [0; 8_192]);
+        let sound = loop {
+            let n = from.read(&mut buf).expect("the request");
+            got.extend_from_slice(&buf[..n]);
+            let head = got.windows(4).position(|w| w == b"\r\n\r\n").map(|i| i + 4);
+            if let Some(h) = head.filter(|h| got.len() - h >= 5_000 || n == 0) {
+                break got.split_off(h);
+            }
+        };
+        let _ = from.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\n{}");
+        let said: Vec<i16> = [vec![7; 2_000], vec![8; 400], vec![9; 100]].concat();
+        assert!(sound == said.iter().flat_map(|x: &i16| x.to_le_bytes()).collect::<Vec<u8>>(), "{} bytes", sound.len());
+    }
+
+    /// Muted while it rings, nothing said goes on it; and it never keeps more than the last seconds.
+    #[test]
+    fn what_is_kept_while_it_rings_has_an_end() {
+        let (hears, mut runs) = rings();
+        let wave = runs.wave.clone();
+        hears.send(vec![1; EARLY]).expect("it hears");
+        hears.send(vec![2; 500]).expect("it hears");
+        assert!(runs.turn());
+        assert!(runs.wait.len() == EARLY && runs.wait.ends_with(&[2; 500]));
+        wave.mute(true);
+        assert!(runs.turn() && runs.wait.is_empty());
     }
 
     /// The lines light up as their words are heard; a choice is pressed once, and a new screen begins again.

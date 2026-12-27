@@ -7,7 +7,7 @@ use crate::link::{For, Then};
 use crate::state::{App, Page};
 
 /// A new task's id, as wisp makes them: the time, then chance (UUID 7). None without chance: the wisp picks it.
-fn new_id(now: i64) -> Option<String> {
+pub fn new_id(now: i64) -> Option<String> {
     let mut b = [0u8; 16];
     getrandom::fill(&mut b).ok()?;
     b[..6].copy_from_slice(&now.to_be_bytes()[2..]);

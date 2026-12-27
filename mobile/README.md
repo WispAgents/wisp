@@ -135,13 +135,12 @@ themed icon). The store art is in `store/`: `icon.png` (512×512) and `feature-g
    keyPassword=…
    ```
 2. **Build and publish in CI:** `.github/workflows/android.yml` builds a signed
-   `wisp-android-<versionName>-<versionCode>.aab` on each push to main that touches the app (or
-   `gh workflow run android`) and keeps it as the run's artifact. It signs with the
+   `wisp-android-<versionName>-<versionCode>.aab` on each release (or `gh workflow run
+   android`) and keeps it as the run's artifact. It signs with the
    `ANDROID_UPLOAD_KEYSTORE` (the `.jks`, base64) and `ANDROID_UPLOAD_KEY_PASSWORD` secrets;
    versionCode is 100 + the run number and versionName is `package.json`'s version.
    With a `PLAY_SERVICE_ACCOUNT_JSON` secret it then publishes (`scripts/play.mjs`), as npm
-   releases do: only a release is published, the push that bumps `package.json`'s version (or a run
-   by hand); other pushes keep the bundle as the run's artifact, so a merge doesn't start a Play review.
+   releases do. A release is the push that bumps `package.json`'s version; other merges build nothing (ADR-0291).
    A release goes to *Internal testing* and the *Alpha* closed track (`PLAY_TESTERS_TRACK`), and a
    non-prerelease version also to *Production* (or the track in the `PLAY_PROMOTE_TRACK` repo variable, e.g.
    `alpha` for closed testing while production is locked). A prerelease version (`1.0.0-alpha.1`:
