@@ -43,7 +43,7 @@ pub fn after(app: &App, p: Part, l: &Look) -> Vec<El> {
 impl App {
     /// The choices of a setting whose list this computer has, and the one it's on.
     #[must_use]
-    pub fn list_for(&self, key: &str, now: &Value, _: &Look) -> Option<(Vec<(String, String)>, String)> {
+    pub fn list_for(&self, key: &str, now: &Value) -> Option<(Vec<(String, String)>, String)> {
         let mut list: Vec<(String, String)> = match key {
             "settings.editor" => crate::menus::EDITORS.iter().map(|(a, b, _)| ((*a).to_owned(), (*b).to_owned())).collect(),
             "terminal.terminal" => {
@@ -68,6 +68,15 @@ impl App {
                     let n = s(d, "name");
                     (n.to_owned(), n.to_owned())
                 }))
+                .collect(),
+            // each agent's own, by name: two may have one of the same name
+            "call.model" => std::iter::once((String::new(), "Picked for you".to_owned()))
+                .chain(
+                    self.agents
+                        .iter()
+                        .filter(|a| !a.out)
+                        .flat_map(|a| a.models.iter().filter(|m| !m.0.is_empty()).map(|m| (m.0.clone(), format!("{}, {}", a.name, m.1)))),
+                )
                 .collect(),
             "runtime.keepRunningMax" => {
                 let advised = self.settings.iter().find(|x| s(x, "key") == key)?.pointer("/decl/default").and_then(Value::as_u64);

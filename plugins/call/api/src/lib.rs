@@ -24,6 +24,10 @@ pub const PLUGIN_ID: &str = "wisp.call";
 pub const ENABLED: &str = "call.on";
 /// The model of the agent on the call; empty: the harness's fast one.
 pub const MODEL: &str = "call.model";
+/// Who does a short job: a helper, or [`ITSELF`] (ADR-0275).
+pub const JOBS: &str = "call.jobs";
+/// The agent on the call does short jobs itself.
+pub const ITSELF: &str = "itself";
 /// The voice of an agent on a call, one of [`VOICES`]; a crew member may have their own.
 pub const VOICE: &str = "call.voice";
 /// A voice an agent may speak with (Kyutai's, ADR-0246).

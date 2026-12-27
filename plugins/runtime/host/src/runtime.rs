@@ -114,11 +114,17 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 }
 
 /// Only the argument makes a task talk (ADR-0242): one a caller wrote in the slot itself is dropped.
-fn only_talks(talk: bool, s: &mut Session, own: &mut serde_json::Map<String, serde_json::Value>) {
+/// With `works` it keeps its mode, and does short jobs in it (ADR-0275).
+fn only_talks(talk: bool, works: bool, s: &mut Session, own: &mut serde_json::Map<String, serde_json::Value>) {
     own.remove("talk");
+    own.remove("works");
     if talk {
         own.insert("talk".into(), true.into());
-        s.mode = wisp_runtime_api::model::Mode::Plan;
+        if works {
+            own.insert("works".into(), true.into());
+        } else {
+            s.mode = wisp_runtime_api::model::Mode::Plan;
+        }
     }
 }
 
@@ -798,7 +804,7 @@ impl Runtime {
         if let Some(v) = self.variant_slot(&a, &s.agent)? {
             own.insert("variant".into(), v);
         }
-        only_talks(a.talk, &mut s, &mut own);
+        only_talks(a.talk, a.works, &mut s, &mut own);
         if a.terminal {
             own.insert("terminal".into(), serde_json::json!({ "prompt": a.prompt, "opened": false }));
         }
