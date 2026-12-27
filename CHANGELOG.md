@@ -67,6 +67,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **A pause no longer breaks your sentence.** Stop for a moment while dictating or on a call and the words after it are heard together
+  with those before: fewer wrong words, and fewer full stops in the middle of a sentence (ADR-0279).
 - **What a call shows has the room.** Once something is on the screen, the words and the moving line shrink to a strip at the top and
   everything else is for what's shown, on every size of window. Nothing stands beside the words any more (ADR-0272).
 - **A call's helpers are in its task, and it waits for them after you hang up.** They weren't shown there: the first job was a

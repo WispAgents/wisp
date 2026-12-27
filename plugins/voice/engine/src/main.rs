@@ -15,10 +15,11 @@
 //!
 //! and answers one JSON object a line: `{"id","partial"}` (all the words so far, while the user speaks) and
 //! `{"id","final","ms"}` (`ms`: stop → final words); a call also says `{"id","voice":bool}` as the user's voice comes and
-//! goes, `{"id","judged":0..1}`, and `{"id","next":true}` once a new turn began. Live words: each pause the VAD finds closes a segment, decoded once
-//! and kept; the open segment is decoded again as often as this machine can (1.2× the last decode, 80–200 ms of new
-//! audio) while a voice is in it, never over silence, so the words grow as you speak and a long dictation never costs
-//! more than its last sentence. A swing between two readings of the last words is held for a refresh ([`steady`]).
+//! goes, `{"id","judged":0..1}`, and `{"id","next":true}` once a new turn began. Live words: a phrase goes on over its
+//! short pauses (ADR-0279) and is decoded again as often as this machine can (1.2× the last decode, 80–200 ms of new
+//! audio) while a voice is in it, never over silence, so the words grow as you speak. What is over is decoded once and
+//! kept, so a long dictation never costs more than its last seconds. A swing between two readings of the last words is
+//! held for a refresh ([`steady`]).
 //!
 //! `wisp-voice fetch <models>`: downloads the models (checked by sha256), one `{"progress":0..1}` line at a time.
 
@@ -45,6 +46,11 @@ const REFRESH_MAX: i64 = 3_200;
 const TAIL: i64 = 1_600;
 /// silence after each decode's audio (300 ms)
 const PAD: usize = 4_800;
+/// a phrase goes on over its pauses until it's this long (6 s): words after a pause are heard with those before it, and
+/// change them ("send it to Alice… sorry, to Bob"). Then all but what follows its widest pause is kept as heard.
+const PHRASE: i64 = 96_000;
+/// this much quiet (1.5 s) ends a phrase however short
+const OVER: i64 = 24_000;
 const MOONSHINE: &str = "sherpa-onnx-moonshine-base-en-quantized-2026-02-27";
 /// the model that judges the end of a turn
 const TURN: &str = "smart-turn-v3.2-cpu.onnx";
@@ -138,12 +144,11 @@ fn vad(models: &Path, silence: f32) -> Result<VoiceActivityDetector, String> {
         silero_vad: SileroVadModelConfig {
             model: Some(models.join("silero_vad.onnx").to_string_lossy().into_owned()),
             threshold: 0.5,
-            // a pause this long closes a segment: short enough that the open one stays small (cheap to decode again),
-            // long enough that a breath mid-sentence doesn't split it
+            // a pause this long closes a segment: where a long phrase may be parted
             min_silence_duration: silence,
             min_speech_duration: 0.1,
             window_size: 512,
-            // a segment never grows past this: the decode of the open one stays bounded
+            // a segment never grows past this: the decode of the open phrase stays bounded
             max_speech_duration: 15.0,
         },
         sample_rate: RATE,
@@ -232,6 +237,12 @@ fn steady(shown: &str, prev: &str, cur: &str, held: bool) -> (String, bool) {
     (cur.to_owned(), false)
 }
 
+/// How many of a phrase's segments come before its widest pause. `next`: where the voice that goes on after them began.
+fn widest(segs: &[(i64, i64)], next: Option<i64>) -> usize {
+    let gap = |i: usize| segs.get(i).map(|x| x.0).or(next).map_or(0, |at| at - segs[i - 1].1);
+    (1..=segs.len()).max_by_key(|i| gap(*i)).unwrap_or(1)
+}
+
 fn join(a: &str, b: &str) -> String {
     match (a.is_empty(), b.is_empty()) {
         (true, _) => b.to_owned(),
@@ -274,14 +285,18 @@ impl Ear {
     }
 }
 
-/// One dictation: the words of its closed segments, and the audio since the last one closed.
+/// One dictation: the words of its phrases that are over, and the audio of the one that isn't.
 struct Session {
     vad: VoiceActivityDetector,
     kept: String,
-    /// audio since the last closed segment's end, and where it starts (in samples since the session began)
+    /// the audio of the phrase being said, and where it starts (in samples since the session began)
     open: Vec<f32>,
     open_at: i64,
-    /// samples fed so far, and at the last decode of the open segment
+    /// where each segment the VAD closed in it starts and ends
+    segs: Vec<(i64, i64)>,
+    /// where the voice that's on now began, about
+    voice_at: i64,
+    /// samples fed so far, and at the last decode of the open phrase
     fed: i64,
     decoded_at: i64,
     said: String,
@@ -304,6 +319,8 @@ impl Session {
             kept: String::new(),
             open: Vec::new(),
             open_at: 0,
+            segs: Vec::new(),
+            voice_at: 0,
             fed: 0,
             decoded_at: 0,
             said: String::new(),
@@ -317,10 +334,14 @@ impl Session {
     }
 
     fn feed(&mut self, samples: &[f32]) {
+        let on = self.vad.detected();
         self.vad.accept_waveform(samples);
+        if !on && self.vad.detected() {
+            self.voice_at = self.fed;
+        }
         // the quiet before a voice isn't kept, but for its last half second (Silero starts a segment a little after the
         // speech does): with ten seconds of it ahead of a sentence, the model hears nothing at all
-        if self.vad.is_empty() && !self.vad.detected() {
+        if self.segs.is_empty() && self.vad.is_empty() && !self.vad.detected() {
             let extra = self.open.len().saturating_sub(BEFORE_VOICE);
             self.open.drain(..extra);
             self.open_at += extra as i64;
@@ -344,31 +365,49 @@ impl Session {
         }
         self.vad.flush();
         self.close(r);
-        // what the VAD still holds as speech (a flush closes it; this is the rest, if any)
-        let rest = if self.vad.detected() { decode(r, &self.open) } else { String::new() };
-        join(&self.kept, &rest)
+        let end = if self.vad.detected() { self.fed } else { self.segs.last().map_or(self.open_at, |x| x.1) };
+        join(&self.kept, &decode(r, self.until(end)))
     }
 
-    /// Decodes each segment the VAD closed, keeps its words and drops its audio. True when some closed.
+    /// The open audio up to a moment.
+    fn until(&self, end: i64) -> &[f32] {
+        &self.open[..usize::try_from((end - self.open_at).max(0)).unwrap_or(0).min(self.open.len())]
+    }
+
+    /// Takes the segments the VAD closed into the phrase, and keeps the words of what is over: all of it after a long
+    /// quiet, the part before its widest pause once it's long. True when anything closed.
     fn close(&mut self, r: &OfflineRecognizer) -> bool {
         let mut any = false;
         while let Some(seg) = self.vad.front() {
-            let end = seg.start() + i64::from(seg.n());
-            let drop = usize::try_from((end - self.open_at).max(0)).unwrap_or(0).min(self.open.len());
-            // the open audio up to the segment's end, not the VAD's own samples: Silero starts a segment a little
-            // after the speech does, and its first word went missing (bench: "Fix the login…" → "The login…")
-            let words = decode(r, &self.open[..drop]);
+            self.segs.push((seg.start(), seg.start() + i64::from(seg.n())));
+            self.vad.pop();
+            any = true;
+        }
+        let speaking = self.vad.detected();
+        while let Some(&(_, last)) = self.segs.last() {
+            let now = if speaking { self.fed } else { last };
+            let n = if !speaking && self.fed - last >= OVER {
+                self.segs.len()
+            } else if now - self.open_at >= PHRASE {
+                widest(&self.segs, speaking.then_some(self.voice_at))
+            } else {
+                break;
+            };
+            // the audio up to the segment's end, not the VAD's own samples: Silero starts a segment a little after the
+            // speech does, and its first word went missing (bench: "Fix the login…" → "The login…")
+            let end = self.segs[n - 1].1;
+            let part = self.until(end);
+            let (words, drop) = (decode(r, part), part.len());
             self.kept = join(&self.kept, &words);
             self.open.drain(..drop);
             self.open_at += drop as i64;
-            self.vad.pop();
+            self.segs.drain(..n);
             any = true;
         }
         any
     }
 
-    /// All the words so far: the kept ones, then the open segment's (decoded again only while speech is in it).
-    /// Whether the open segment is due a decode: it just started or closed, or enough new audio came while a voice was
+    /// Whether the open phrase is due a decode: a voice just started or paused, or enough new audio came while one was
     /// in it (and the last decode hasn't heard past it yet).
     fn due(&self, closed: bool, started: bool) -> bool {
         closed || started || (self.fed - self.decoded_at >= self.refresh && self.decoded_at < self.loud_until + TAIL)
@@ -385,9 +424,10 @@ impl Session {
     }
 
     fn words(&mut self, r: &OfflineRecognizer) -> String {
-        if self.vad.detected() {
+        let end = if self.vad.detected() { Some(self.fed) } else { self.segs.last().map(|x| x.1) };
+        if let Some(end) = end {
             let t = Instant::now();
-            self.said = join(&self.kept, &decode(r, &self.open));
+            self.said = join(&self.kept, &decode(r, self.until(end)));
             let ms = i64::try_from(t.elapsed().as_millis()).unwrap_or(i64::MAX);
             self.refresh = (ms.saturating_mul(16) * 6 / 5).clamp(REFRESH_MIN, REFRESH_MAX); // 1.2 × ms, in samples
         } else {
@@ -633,7 +673,7 @@ fn fetch(models: &Path, files: &[File]) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{steady, unloop};
+    use super::{steady, unloop, widest};
 
     #[test]
     fn a_loop_the_model_invents_is_cut_at_its_first_time() {
@@ -681,6 +721,15 @@ mod tests {
     #[test]
     fn no_more_than_five_words_a_second() {
         assert_eq!(unloop("one two three four five six seven eight nine ten", 1.0), "one two three four five six seven");
+    }
+
+    #[test]
+    fn a_long_phrase_is_parted_at_its_widest_pause() {
+        let segs = [(0, 10), (14, 30), (39, 50)];
+        assert_eq!(widest(&segs, None), 2);
+        assert_eq!(widest(&segs, Some(52)), 2);
+        assert_eq!(widest(&segs, Some(70)), 3, "the one before the voice that goes on");
+        assert_eq!(widest(&segs[..1], None), 1, "no pause in it: all of it");
     }
 
     #[test]

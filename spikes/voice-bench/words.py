@@ -22,11 +22,26 @@ SETS = {
         "The list on the phone jumps when a new message comes in. Find out why, write a test that fails, and fix it.",
         "Run the tests.",
     ],
+    # [[slnc N]]: N ms of quiet
+    "pauses": [
+        "Send the report to Alice, [[slnc 600]] sorry, to Bob before lunch.",
+        "Move the button to the [[slnc 600]] left side of the bar.",
+        "The page takes a few [[slnc 700]] seconds to load, not a minute.",
+        "Use the red [[slnc 500]] no, the blue icon for the [[slnc 800]] archive button.",
+        "Check why the build fails on Linux, [[slnc 900]] and then [[slnc 600]] open a new branch with the fix.",
+        "When the phone wakes up the list is empty for a second, [[slnc 600]] so look at the cache first, "
+        "[[slnc 500]] then at the network, [[slnc 700]] and write down [[slnc 600]] what you find in the task notes.",
+    ],
 }
 
 
 def norm(t):
-    return re.sub(r"[^a-z0-9' ]", " ", t.lower()).split()
+    return re.sub(r"\[\[.*?\]\]|[^a-z0-9' ]", " ", t.lower()).split()
+
+
+def stops(t):
+    """Sentences: a stop in the middle of one is an error `errors` doesn't see."""
+    return len(re.findall(r"[.?!](?=\s|$)", re.sub(r"\[\[.*?\]\]", "", t).rstrip(" .?!"))) + 1
 
 
 def errors(a, b):
@@ -104,7 +119,8 @@ def main():
                 final, flips = hear(exe, models, own)
                 bad = [(errors(norm(c[1]), norm(final[i])), c, final[i]) for i, c in enumerate(own)]
                 wrong, total = sum(b[0] for b in bad), sum(len(norm(c[1])) for c in own)
-                print(f"{exe} {name}: {wrong}/{total} words wrong ({100 * wrong / total:.1f}%), {flips} rewritten on screen")
+                extra = sum(max(0, stops(final[i]) - stops(c[1])) for i, c in enumerate(own))
+                print(f"{exe} {name}: {wrong}/{total} words wrong ({100 * wrong / total:.1f}%), {extra} stops too many, {flips} rewritten on screen")
                 for n, c, got in bad:
                     if n:
                         print(f"   {n} {c[2]}: {c[1]}\n      -> {got}")
