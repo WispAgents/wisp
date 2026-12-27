@@ -944,17 +944,7 @@ impl Line {
             }
             In::Report { name, text } => self.on(Event::News(prompt::helper(&name, &text))),
             In::Changed { session } => self.look(&session),
-            // no news for the agent: it's the one waiting
-            In::Asks { session, ask } if session == self.set.id => {
-                let again = std::mem::take(&mut self.own.0) == Look::Again;
-                if self.own.1 != ask {
-                    self.own.1 = ask;
-                    self.helpers_changed();
-                }
-                if again {
-                    self.look(&session);
-                }
-            }
+            In::Asks { session, ask } if session == self.set.id => self.own_ask(ask),
             In::Asks { session, ask } => {
                 let Some(h) = self.helpers.iter_mut().find(|h| h.id == session) else { return };
                 let again = std::mem::take(&mut h.look) == Look::Again;
@@ -1267,6 +1257,18 @@ impl Line {
                 tracing::warn!("call: its task wasn't named: {}", e.message);
             }
         });
+    }
+
+    /// What the call's own agent asks the user now. No news for it: it's the one waiting.
+    fn own_ask(&mut self, ask: Option<Question>) {
+        let again = std::mem::take(&mut self.own.0) == Look::Again;
+        if self.own.1 != ask {
+            self.own.1 = ask;
+            self.helpers_changed();
+        }
+        if again {
+            self.look(&self.set.id.clone());
+        }
     }
 
     /// Reads what a helper asks, one read at a time: a change while one is on its way is looked at after it.
