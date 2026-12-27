@@ -39,6 +39,10 @@ pub struct CatalogueArgs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub wake: Option<String>,
+    /// also the commands you may not run, so naming one is refused with its reason and never read as a prompt
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub all: Option<bool>,
 }
 
 /// How the terminal draws: its width, whether it takes colour (not under `NO_COLOR` or a pipe),

@@ -994,6 +994,36 @@ async fn raw_cmd(a: &Agent, cmd: &str, args: Value) -> Value {
     serde_json::from_slice(&r.bytes().await.unwrap()).unwrap_or(Value::Null)
 }
 
+/// `wisp …` in a task's shell sent the run's token and never named the task, so every command read "HTTP 403". It runs what
+/// the agent may, and says why it may not change the user's settings (ADR-0112). The user's completions stay theirs.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_cli_in_a_tasks_shell_speaks_for_that_task() {
+    let a = Agent::start("cli-in-a-task").await;
+    let wisp = |args: &[&str]| {
+        let o = std::process::Command::new(env!("CARGO_BIN_EXE_wisp"))
+            .args(args)
+            .env("WISP_HOME", a.dir.join("home"))
+            .env("WISP_PORT", a.port.to_string())
+            .env("WISP_TOKEN", &a.token)
+            .env("WISP_TASK", &a.id)
+            .env("NO_COLOR", "1")
+            .current_dir(a.dir.join("proj"))
+            .stdin(std::process::Stdio::null())
+            .output()
+            .unwrap();
+        (o.status.success(), format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr)))
+    };
+    let (ok, said) = wisp(&["runtime", "get", &a.id, "--json"]);
+    assert!(ok && said.contains(&a.id), "{said}");
+    assert!(!a.dir.join("home/cli-catalogue.json").exists(), "an agent's list is never kept as the user's");
+    let tasks = a.api.cmd("runtime.list", json!({})).await.as_array().unwrap().len();
+    let (ok, said) = wisp(&["settings", "set", "runtime.anywhere", "true"]);
+    assert!(!ok && said.contains("may not settings:write"), "{said}");
+    assert_eq!(a.api.cmd("runtime.list", json!({})).await.as_array().unwrap().len(), tasks, "never a task: {said}");
+    assert_ne!(a.api.cmd("settings.get", json!({ "key": "runtime.anywhere" })).await, json!(true));
+    a.serve.stop();
+}
+
 /// Review r194 round 2 #4: a parent's channel cap travels to the task it starts.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_capped_parents_cap_travels_to_its_child() {

@@ -20,10 +20,12 @@ impl Plugin for CliPlugin {
         s.command::<Catalogue, _, _>(|ctx, call, args| {
             // `wake`: a command about to run, whose lazy plugin is woken so its entry has its argument type
             let wake = args.get("wake").and_then(serde_json::Value::as_str).map(str::to_owned);
+            let all = args.get("all").and_then(serde_json::Value::as_bool) == Some(true);
             let caller = call.caller().clone();
             async move {
                 Ok(match wake {
                     Some(id) => ctx.catalogue_waking(&caller, &id).await,
+                    None if all => ctx.catalogue(&wisp_kernel::Caller::user()),
                     None => ctx.catalogue(&caller),
                 })
             }
