@@ -77,6 +77,8 @@ pub enum In {
         ask: Option<Question>,
     },
     HandOff(HandOff),
+    /// the voice from the next sentence on
+    Voice(String),
     /// files the user put on the call
     Give(Vec<Upload>),
     /// blocks for the call's screen
@@ -273,6 +275,8 @@ pub struct Setup {
     pub helper: rt::StartArgs,
     /// the crew member who was called: each job is one of theirs
     pub who: Option<Who>,
+    /// the voice it speaks with, one of `wisp_call_api::VOICES`
+    pub voice: String,
     /// from New task: what the first job's task starts with
     pub agent: Option<String>,
     pub cwd: Option<String>,
@@ -778,17 +782,10 @@ impl Line {
         prompt::hello_member(&prompt::Member { name: &m.name, role: &m.role, brief: &m.brief, notebook: &notebook, at_work: &at_work })
     }
 
-    fn voice_of(&self) -> &str {
-        self.set.who.as_ref().map_or("", |w| w.member.voice.as_str())
-    }
-
     /// A voice other than the usual one loads with its first sentence: while the agent starts, not on its first words.
     fn warm(&self) {
-        let v = self.voice_of();
-        if !v.is_empty() {
-            let mut rx = self.voice.speak("Hi.".to_owned(), v);
-            self.ctx.spawn(async move { while rx.recv().await.is_some() {} });
-        }
+        let mut rx = self.voice.speak("Hi.".to_owned(), &self.set.voice);
+        self.ctx.spawn(async move { while rx.recv().await.is_some() {} });
     }
 
     /// The call, until something ends it: why.
@@ -856,6 +853,7 @@ impl Line {
     fn take(&mut self, i: In) {
         match i {
             In::Prose { turn, more, end } => self.wrote(&turn, &more, end),
+            In::Voice(v) => self.set.voice = v,
             In::Started { session, turn } if session == self.set.id => self.live = turn,
             In::Started { session, .. } => self.helper_state(&session, HelperState::Working),
             // whichever turn it is: words said to a held one wait behind it, and it is the older one that's held again
@@ -1080,7 +1078,7 @@ impl Line {
             && let Some((n, text)) = self.to_say.pop_front()
         {
             self.down(&Down::Say { n, text: text.clone() });
-            self.saying = Some((n, self.voice.speak(text, self.voice_of())));
+            self.saying = Some((n, self.voice.speak(text, &self.set.voice)));
         }
     }
 
@@ -1663,6 +1661,9 @@ mod tests {
     /// Nobody speaks; it's only there.
     struct Silent(Mutex<Vec<mpsc::Sender<Heard>>>);
     impl VoiceService for Silent {
+        fn sample(&self, _: String, _: &str) -> wisp_kernel::BoxFuture<'static, Result<Vec<u8>>> {
+            Box::pin(async { Ok(Vec::new()) })
+        }
         fn prepare(&self, _progress: mpsc::Sender<f64>) -> wisp_kernel::BoxFuture<'static, Result<()>> {
             Box::pin(async { Ok(()) })
         }
@@ -1693,6 +1694,7 @@ mod tests {
             let calls = Arc::new(Calls::default());
             let rx = calls.open("c", "line");
             let set = Setup {
+                voice: "marius".into(),
                 id: "c".into(),
                 main: about.map(|t| (t.to_owned(), false)),
                 helper: rt::StartArgs::default(),

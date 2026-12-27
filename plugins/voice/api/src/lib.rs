@@ -53,6 +53,9 @@ pub trait VoiceService: Send + Sync + 'static {
     fn close(&self, id: &str);
     /// Says one sentence in `voice` (its id; '' the usual one): its sound in pieces as it's made ([`SPOKEN_RATE`]). Dropping the receiver stops it.
     fn speak(&self, text: String, voice: &str) -> mpsc::Receiver<Vec<u8>>;
+    /// The whole of one sentence in `voice`, with no call on: to hear a voice before it's picked. Unlike [`Self::speak`] no
+    /// other voice stands in for one that can't be had.
+    fn sample(&self, text: String, voice: &str) -> BoxFuture<'static, Result<Vec<u8>>>;
 }
 
 /// The contract id `voice.service`, major 1.

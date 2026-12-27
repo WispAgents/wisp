@@ -211,22 +211,6 @@ fn name_fits(_: &App, v: &Value) -> String {
     }
 }
 
-/// The voices to pick from, with how each sounds. The usual one is kept as none, so it stays the usual one.
-fn voices() -> Vec<(String, String)> {
-    let one = |(i, v): (usize, &wisp_call_api::Voice)| (if i == 0 { String::new() } else { v.id.to_owned() }, voice_name(v));
-    wisp_call_api::VOICES.iter().enumerate().map(one).collect()
-}
-
-fn voice_name(v: &wisp_call_api::Voice) -> String {
-    format!("{}, {}", v.name, v.sounds)
-}
-
-/// The voice of a member, by its name.
-#[must_use]
-pub fn voice_said(id: &str) -> String {
-    voice_name(wisp_call_api::VOICES.iter().find(|v| v.id == id).unwrap_or(&wisp_call_api::VOICES[0]))
-}
-
 impl App {
     /// A change to a member: theirs on screen at once, then on the wisp.
     pub fn change_member(&mut self, id: &str, body: Value) {
@@ -257,7 +241,7 @@ impl App {
         let mut v = vec![
             field("name", "Name", Kind::Line).must().hint("Ada").is(s(m, "name")),
             field("role", "What they do", Kind::Line).hint("Reviews every pull request").is(s(m, "role")),
-            field("voice", "Voice on a call", Kind::Pick(voices())).is(s(m, "voice")),
+            field("voice", "Voice on a call", Kind::Pick(self.voices_of_member())).is(s(m, "voice")),
             field("brief", "Brief, in every job", Kind::Area)
                 .hint("What they look after, how you like it done, and what they should never do")
                 .is(s(m, "brief")),

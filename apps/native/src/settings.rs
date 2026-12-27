@@ -13,6 +13,7 @@ pub enum Part {
     General,
     Look,
     Answers,
+    Calls,
     Notifications,
     Privacy,
     Agents,
@@ -39,6 +40,7 @@ pub const PARTS: [&[(Part, &str)]; 5] = [
         (Part::General, "General"),
         (Part::Look, "Look"),
         (Part::Answers, "Answers"),
+        (Part::Calls, "Calls"),
         (Part::Notifications, "Notifications"),
         (Part::Privacy, "Privacy"),
     ],
@@ -149,13 +151,13 @@ const KNOWN: &[Known] = &[
     k("git.cloneDir", Part::Pulls, "Clone into", "The folder a new clone lands in"),
     k(
         "call.on",
-        Part::General,
+        Part::Calls,
         "Call an agent",
         "A button beside the prompt. One agent is always free to talk while others do the work. Its voice runs on the computer wisp runs on, and downloads the first time (350 MB)",
     ),
     k(
         "call.desktop",
-        Part::General,
+        Part::Calls,
         "Keep a call over your other apps",
         if cfg!(target_os = "macos") {
             "Its small window stays on your desktop when you leave the app or the call. \u{2325}C hides it and brings it back"
@@ -163,13 +165,14 @@ const KNOWN: &[Known] = &[
             "Its small window stays on your desktop when you leave the app or the call"
         },
     ),
+    k("call.voice", Part::Calls, "Voice on a call", "How the agent sounds. A crew member can have their own, in Edit"),
+    k("call.model", Part::Calls, "Who talks", "The model on the call. The work is done by the task's own"),
     k(
         "runtime.anywhere",
         Part::General,
         "Start a task from any app",
         "\u{2325}W opens a box over the app you're in, with a picture of its window. Hold it to talk. wisp is in the menu bar too",
     ),
-    k("call.model", Part::General, "Who talks", "The model on the call. The work is done by the task's own"),
     k("worktrees.worktree", Part::Worktrees, "A worktree for each new task", "Your own files stay as they are"),
     k("worktrees.makeAhead", Part::Worktrees, "Make it while you type", "So the task starts at once"),
     k("worktrees.onDone", Part::Worktrees, "When you settle a task", "What becomes of its worktree"),
@@ -199,7 +202,7 @@ const GROUPS: &[(&str, &[&str])] = &[
     ("Opening things", &["settings.editor", "terminal.terminal", "terminal.command"]),
     ("Time", &["settings.timeFormat", "settings.timeZone"]),
     ("From any app", &["runtime.anywhere"]),
-    ("Calls", &["call.on", "call.desktop", "call.model"]),
+    ("Talking with an agent", &["call.on", "call.voice", "call.desktop", "call.model"]),
     ("While it works", &["settings.chatFeed", "settings.chatThinking"]),
     ("How they read", &["settings.chatWidth", "settings.transcript", "runtime.blocks", "runtime.apps"]),
     ("What an agent sees", &["runtime.contextPeek"]),
@@ -250,6 +253,7 @@ pub fn needs(key: &str) -> Option<(&'static str, &'static str)> {
         "runtime.followUpJoins" => Some(("runtime.followUp", "interrupt")),
         "sandbox.defaultDestination" => Some(("sandbox.byoc", "true")),
         "channels.project" => Some(("channels.acceptChannels", "true")),
+        "call.voice" => Some(("call.on", "true")),
         "gitlab.hosts" => Some(("gitlab.enabled", "true")),
         _ => None,
     }

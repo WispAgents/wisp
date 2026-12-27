@@ -82,6 +82,7 @@ pub mod used;
 pub mod uses;
 pub mod vault;
 pub mod versus;
+pub mod voices;
 pub mod watch;
 mod ways;
 pub mod work;
