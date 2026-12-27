@@ -1902,7 +1902,10 @@
             "dracula",
             "tokyo-night",
             "catppuccin",
-            "gruvbox"
+            "gruvbox",
+            "glass",
+            "horizon",
+            "fern"
           ],
           "type": "string"
         },

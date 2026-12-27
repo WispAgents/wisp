@@ -100,7 +100,8 @@ fn board(app: &App, page: &str, size: [f32; 2], panel: bool, l: &Look) -> El {
             el().key(key(&t.id))
                 .absolute(t.x, t.y)
                 .size(t.w, t.h)
-                .fill(l.t.bg)
+                // several slide over each other; one alone leaves what the page is made of in sight
+                .fill(if many { l.t.bg } else { rune::Color::TRANSPARENT })
                 .clip_rounded(0.0)
                 .animated_changes()
                 .motion(MOVES)

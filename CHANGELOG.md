@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Three more themes.** *Glass* is see-through on a Mac: your desktop shows blurred through the window, more in the sidebar than in
+  the page. On other computers, phones, in the browser and the terminal it's the same greys, solid. *Horizon* is one quiet gradient
+  across the window, night blue to plum in dark and pale blue to peach in light. *Fern* is greens. Pick them in Settings → Look
+  (ADR-0298).
 - **Call an agent from any app.** With *Start a task from any app* on, ⌥C on a Mac starts a call over the app you're in, and ⌥W's box
   and wisp's menu bar window have a Call button. From the box, the picture of your window goes on the call. During a call ⌥C hides its
   window and brings it back, as before.
