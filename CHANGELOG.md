@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **A team's hub works on GitLab repos**, on gitlab.com and your own server. Give it an access token
+  (`wisp team secret <team> GITLAB_TOKEN`) and it clones, fetches and pushes with it, as its agents and sandboxes do; a clone
+  that fails says which token is missing. Webhook triggers take GitLab's `X-Gitlab-Token` (`header: X-Gitlab-Token`). The
+  secret for a server with a `-` in its name now has `__` there (`GITLAB_TOKEN_MY__GIT_ACME_COM`); the old name still works (ADR-0290).
 - **Pick the speech model that hears you.** Settings → Calls → *What hears you*: Accurate (Parakeet v3) makes half the mistakes of
   Fast on English spoken with an accent, when you dictate and on calls. It's slower and downloads 490 MB the first time you talk.
   Fast stays the default (ADR-0292).

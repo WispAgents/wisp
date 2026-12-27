@@ -15,7 +15,8 @@ pub struct Written {
 
 const PROJECT: &str = r"wisp: 1
 # A repo the hub's agents work in. The hub clones it with the grid's GitHub App (wisp team github <team> connect)
-# or its GH_TOKEN secret (wisp team secret <team> GH_TOKEN), and fetches it before each task.
+# or its GH_TOKEN secret (wisp team secret <team> GH_TOKEN), and fetches it before each task. A repo on GitLab: its
+# https:// address, and a GITLAB_TOKEN secret.
 projects:
   app:
     repo: <owner>/<repo>   # yours: acme/app, or its URL. The plan refuses this placeholder.
