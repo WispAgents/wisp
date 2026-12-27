@@ -615,7 +615,7 @@
           "type": "boolean"
         },
         "header": {
-          "description": "webhook: the header that signs each call (`X-Hub-Signature-256`, `Sentry-Hook-Signature`, `Linear-Signature`,\n`X-PagerDuty-Signature`): an HMAC-SHA256 of the body under the secret, hex, with or without `sha256=`/`v1=`.\nWith it the secret is never sent, only checked (v1 hooks.js `hmacOk`).",
+          "description": "webhook: the header that signs each call (`X-Hub-Signature-256`, `Sentry-Hook-Signature`, `Linear-Signature`,\n`X-PagerDuty-Signature`): an HMAC-SHA256 of the body under the secret, hex, with or without `sha256=`/`v1=`.\nWith it the secret is never sent, only checked (v1 hooks.js `hmacOk`). `X-Gitlab-Token` is GitLab's: the secret itself.",
           "type": "string"
         },
         "if": {
@@ -1790,6 +1790,10 @@
         "runtime.setupAnswerSets": {
           "description": "The API keys' capability sets (custom:<name>) you let answer an agent's setup cards (ADR-0113): none unless you list them"
         },
+        "runtime.sideBySide": {
+          "description": "Tasks side by side: in the app, drag a task from the list onto the page to have several on screen, each as wide and as tall as you make it",
+          "type": "boolean"
+        },
         "runtime.subagentModel": {
           "description": "The model Claude Code's subagents run on (task: the task's own)",
           "enum": [
@@ -1801,10 +1805,6 @@
         },
         "runtime.subagents": {
           "description": "The team new tasks start with: [{ name, agent, model?, effort?, use? }] (New task pre-fills it; a task's own team wins)"
-        },
-        "runtime.sideBySide": {
-          "description": "Tasks side by side: in the app, drag a task from the list onto the page to have several on screen, each as wide and as tall as you make it",
-          "type": "boolean"
         },
         "runtime.taskMessages": {
           "description": "Messages between tasks: an agent may leave a message for another of your tasks (wisp_message); it waits in that task's queue, marked as from the task that sent it",
@@ -2343,7 +2343,7 @@
           "type": "boolean"
         },
         "header": {
-          "description": "webhook: the header that signs each call (`X-Hub-Signature-256`, `Sentry-Hook-Signature`, `Linear-Signature`,\n`X-PagerDuty-Signature`): an HMAC-SHA256 of the body under the secret, hex, with or without `sha256=`/`v1=`.\nWith it the secret is never sent, only checked (v1 hooks.js `hmacOk`).",
+          "description": "webhook: the header that signs each call (`X-Hub-Signature-256`, `Sentry-Hook-Signature`, `Linear-Signature`,\n`X-PagerDuty-Signature`): an HMAC-SHA256 of the body under the secret, hex, with or without `sha256=`/`v1=`.\nWith it the secret is never sent, only checked (v1 hooks.js `hmacOk`). `X-Gitlab-Token` is GitLab's: the secret itself.",
           "type": "string"
         },
         "if": {
