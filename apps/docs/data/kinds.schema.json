@@ -2001,7 +2001,7 @@
           "type": "string"
         },
         "worktrees.makeAhead": {
-          "description": "Make a new task's worktree while you type it, so Send starts at once (ADR-0198)",
+          "description": "Make a new task's worktree while you type it, so Send starts at once. One you don't send goes a few minutes later",
           "type": "boolean"
         },
         "worktrees.max": {
