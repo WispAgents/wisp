@@ -1,0 +1,42 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dictation: words that may still change, and a way out (mocks)</title>
+<style>
+/* ?v=a|b &s=live|dropped &theme=dark ; colours from apps/native/src/theme.rs, icons from icons.rs */
+:root{--bg:#fff;--side:#f7f7f6;--up:#f3f3f2;--hov:#ececea;--line:#e6e6e4;--ink:#1b1b1b;--mut:#666;--fin:#147a4e;--main:#1b1b1b;--onmain:#fff}
+[data-theme=dark]{--bg:#111;--side:#0c0c0c;--up:#1b1b1b;--hov:#1e1e1e;--line:#262626;--ink:#ededed;--mut:#a0a0a0;--fin:#5fc99a;--main:#ededed;--onmain:#111}
+*{box-sizing:border-box}html,body{height:100%}body{margin:0;background:var(--bg);color:var(--ink);font:400 14px/20px Inter,-apple-system,BlinkMacSystemFont,sans-serif;display:flex;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;display:flex;align-items:center;gap:8px;white-space:nowrap;flex:none}
+svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+b{font-weight:600}.m{color:var(--mut)}.one{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}.sp{flex:1;min-width:0}
+nav{width:272px;background:var(--side);padding:54px 8px;flex:none}nav div{height:34px;display:flex;gap:12px;align-items:center;padding:0 12px;border-radius:8px}nav .on{background:var(--hov)}nav p{margin:20px 12px 6px;color:var(--mut)}
+main{flex:1;min-width:0;display:flex;flex-direction:column}
+.talk{flex:1;min-height:0;overflow:hidden;width:100%;max-width:768px;margin:0 auto;padding:0 32px;display:flex;flex-direction:column;justify-content:flex-end;gap:12px}.talk p{margin:0}.talk .me{align-self:flex-end;background:var(--up);border-radius:14px;padding:8px 14px}
+.dock{width:100%;max-width:768px;margin:0 auto;padding:24px 24px 16px}
+.over{display:flex;align-items:center;gap:8px;height:32px;padding:0 8px;margin-bottom:4px}
+.box{background:var(--up);border-radius:16px;padding:12px 8px 8px;display:flex;flex-direction:column;gap:4px}
+.words{padding:0 8px;min-height:44px;font-size:15px;line-height:22px}.soon{color:var(--mut)}.caret{display:inline-block;width:1.5px;height:18px;background:var(--ink);vertical-align:-3px;margin-left:1px}
+.bar{height:32px;display:flex;align-items:center;gap:4px}.sq{width:32px;height:32px;justify-content:center;border-radius:8px}.pick{height:32px;padding:0 8px;border-radius:8px}
+.time{font-size:13px;font-variant-numeric:tabular-nums;margin:0 4px 0 8px}.wave{display:flex;align-items:center;gap:2px;height:20px;flex:none}.wave i{width:2px;border-radius:1px;background:var(--ink)}.wave .q{background:var(--mut);opacity:.5}
+.send{width:32px;height:32px;border-radius:16px;background:var(--main);color:var(--onmain);justify-content:center}.off{opacity:.35}
+.key{font-size:12px;line-height:18px;border:1px solid var(--line);border-radius:5px;padding:0 5px;color:var(--mut)}
+.fill{flex:1;min-width:0;overflow:hidden;justify-content:flex-end}.done{height:32px;padding:0 12px;border-radius:10px;background:var(--main);color:var(--onmain);font-weight:600}
+@media(max-width:359px){.ph .pick.m[class]{display:none}}
+.ph .talk{padding:0 16px}.ph .dock{padding:16px 12px}.ph .words{font-size:16px;line-height:23px}.ph .bar{height:40px}.ph .sq,.ph .send{width:40px;height:40px;border-radius:20px}.ph .done{height:40px;border-radius:20px}.ph .key{display:none}
+</style></head><body><script>
+const q=new URLSearchParams(location.search),v=q.get('v')||'a',s=q.get('s')||'live',ph=innerWidth<720;if(q.get('theme')=='dark')document.documentElement.dataset.theme='dark';
+const P={mic:'M12 4a2.7 2.7 0 0 1 2.7 2.7v4.6a2.7 2.7 0 0 1-5.4 0V6.7A2.7 2.7 0 0 1 12 4zM6.500 11.300a5.500 5.500 0 0 0 11 0M12 16.800V20',stop:'M7 7h10v10H7z',x:'M6 6l12 12M18 6L6 18',plus:'M12 5v14M5 12h14',shield:'M12 3.500l7 2.500v6c0 4-3 7-7 8.500-4-1.500-7-4.500-7-8.500V6z',call:'M6.200 4.500h3l1.500 4-2 1.500a11 11 0 0 0 5.300 5.300l1.500-2 4 1.500v3a1.700 1.700 0 0 1-1.900 1.700A15 15 0 0 1 4.500 6.400a1.700 1.700 0 0 1 1.700-1.900z',up:'M12 19V5M6 11l6-6 6 6',pc:'M5 5h14v10H5zM2.500 19h19',pen:'M4 20l1-4L16 5l3 3L8 19z',find:'M11 5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM15.500 15.500L20 20',check:'M5 12.500l4.500 4.500L19 7.500',ai:'M12 4v16M4 12h16M6.500 6.500l11 11M17.500 6.500l-11 11'};
+const ic=(n,c='')=>`<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></svg>`;
+const bt=(n,l,c='m')=>`<button class="sq ${c}" aria-label="${l}">${ic(n)}</button>`;
+const wave=(n,quiet)=>`<div class="wave ${quiet?'fill':''}">${Array.from({length:n},(_,i)=>{const h=i<n*.12?0:Math.abs(Math.sin(i*.9)*Math.sin(i*.31+1))**.8;return `<i class="${h<.08?'q':''}" style="height:${(2+16*h).toFixed(1)}px"></i>`}).join('')}</div>`;
+const live=s=='live',typed='Also check the phone. ';
+const words=live?`${typed}The list in prompt.rs jumps when a new message comes in, so find out why and <span class="soon">write a test that fails</span><span class="caret"></span>`:`${typed}<span class="caret"></span>`;
+const picks=`${bt('plus','Add')}<button class="pick">${ic('ai')}${ph?'':'Claude Code, Opus 5.6'}</button><button class="pick m">${ic('shield')}${ph?'':'Full auto'}</button><span class="sp"></span>`;
+const send=c=>`<button class="send ${c||''}" aria-label="Send">${ic('up')}</button>`;
+const idle=`${picks}${bt('mic','Dictate')}${bt('call','Call')}${send()}`;
+const bars={
+ a:`${picks}${ph?'':wave(28)}<span class="time m">0:09</span>${bt('x','Cancel: take these words out')}${bt('stop','Stop: keep them','')}${send()}`,
+ b:`<button class="pick" aria-label="Cancel">${ic('x')}Cancel<span class="key">esc</span></button>${wave(ph?60:150,1)}<span class="time m">0:09</span><button class="done">${ic('check')}Done</button>`};
+const over=live?`<span class="m" style="display:flex;gap:8px;align-items:center">${ic('pc')}This computer</span>`:`${ic('mic','m')}<span class="one">Took out what you said</span><button><b>Undo</b></button>${ph?'':'<span class="key">⌘Z</span>'}`;
+document.body.insertAdjacentHTML('beforeend',`${ph?'':`<nav><div>${ic('pen')}New task</div><div>${ic('find')}Search</div><p>wisp</p><div class="on">${ic('check')}<span class="one">Scroll jumps on a follow-up</span></div><div>${ic('check')}<span class="one">Rate limit on /login</span></div></nav>`}
+<main class="${ph?'ph':''}"><div class="talk"><p class="me">Does the desktop list still jump?</p><p>No. A row that grows keeps the one you read in place, and the test for it passes. I haven’t looked at the phone.</p></div>
+<div class="dock"><div class="over">${over}</div><div class="box"><div class="words">${words}</div><div class="bar">${live?bars[v]:idle}</div></div></div></main>`);
+</script></body></html>

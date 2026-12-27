@@ -3,14 +3,13 @@
 use rune::{El, Icon, col, el, row, text, text_input};
 use wisp_view::model::s;
 
-use super::{Look, ic, icon_button};
+use super::{Look, dictate, ic, icon_button};
 use crate::box_shape::Hint;
 use crate::compose::Place;
 use crate::icons;
 use crate::scene::On;
 use crate::state::{App, Page, Pop};
 use crate::theme;
-use crate::voice::Phase;
 
 pub const MODES: [(&str, &str, &str); 3] = [
     ("plan", "Plan", "Reads and plans, changes nothing"),
@@ -121,20 +120,10 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
             Some(if steering { c.child(steers(app, id, l)) } else { c })
         }
     };
-    // with nothing written the button stops the run: Stop is nowhere else on the page. The list knows a task runs
-    // before its conversation is here
-    let runs = |id: &str| app.wants.contains_key(id) || app.task(id).is_some_and(|t| s(t, "state") == "running");
-    let stop = empty && (working || id.is_some_and(runs));
-    let go = send_button(app, stop, empty, l);
-    let bar = bar.children(voice(app, l)).children(super::call::press(app, l)).child(match (stop, id) {
-        (true, Some(id)) => {
-            let id = id.to_owned();
-            go.on_press(move |s: &mut App| s.ask_stop(&id))
-        }
-        _ => go.on_press(|s: &mut App, tx: &mut rune::Tx| s.send(tx)),
-    });
-    let dock = dock(l).children(stood(app, above, l)).children(at.filter(|_| !l.tight()));
-    row().key("dock").w_full().justify_center().child(dock.child(inside(app, field, bar, l)))
+    let bar = bar.children(dictate::mic(app, l)).children(super::call::press(app, l)).child(send_or_stop(app, id, empty, working, l));
+    let at = dictate::took(app, app.draft_key(), l).or(at.filter(|_| !l.tight()));
+    let dock = dock(l).children(stood(app, above, l)).children(at);
+    row().key("dock").w_full().justify_center().child(dock.child(inside(app, field, bar, has, l)))
 }
 
 /// The line over a task's box: where it's done, its pull request and its helpers, each in a word.
@@ -271,7 +260,7 @@ fn field(app: &App, hint: &str, crowded: bool, l: &Look) -> Option<El> {
             "prompt-box",
             most,
             el().w_full().children(rest).child(
-                text_input(d, font)
+                dictate::heard(text_input(d, font), app, app.draft_key(), l)
                     .key("prompt")
                     .spellcheck(app.spells)
                     .label(hint.clone())
@@ -285,6 +274,7 @@ fn field(app: &App, hint: &str, crowded: bool, l: &Look) -> Option<El> {
                     .on_input_change(|s: &mut App, _: &mut rune::Tx| s.suggest())
                     .on_input_paste(|s: &mut App, c: &rune::ClipboardContent, _: &mut rune::Tx| s.pasted(c))
                     .on_input_key(|s: &mut App, e: &rune::KeyEvent, tx: &mut rune::Tx| match &e.key {
+                        _ if e.is_command('z') && !e.mods.shift => s.untake_here(),
                         _ if s.suggest.is_some() || (e.mods.cmd && e.key != rune::Key::Enter) || e.mods.alt || e.mods.ctrl => false,
                         rune::Key::Enter => s.enter(e.mods.cmd, e.mods.shift, tx),
                         rune::Key::Up if !e.mods.shift => s.recall(true),
@@ -301,41 +291,6 @@ fn field(app: &App, hint: &str, crowded: bool, l: &Look) -> Option<El> {
                     .on_submit(|s: &mut App, tx: &mut rune::Tx| s.send(tx)),
             ),
         )
-    })
-}
-
-/// The microphone, and while it listens how long, how loud and its stop.
-fn voice(app: &App, l: &Look) -> Option<El> {
-    if !app.mic {
-        return None;
-    }
-    let t = &l.t;
-    let say = |w: String| text(w).font(theme::small()).color(t.mut_).nowrap();
-    let press = |i: &'static Icon, name: &str| icon_button("mic", i, name, l).on_press(App::dictate);
-    let r = row().key("voice").gap(8.0).center_y().shrink_by(0.0);
-    Some(match app.listening().map(|v| (&v.phase, v)) {
-        None => r.child(press(&icons::MIC, "Dictate")),
-        Some((Phase::Coming(p), _)) if *p > 0.0 => {
-            let part = (p * 100.0).round();
-            r.child(say(format!("Getting the voice, {part}%"))).child(press(&icons::X, "Don't dictate"))
-        }
-        Some((Phase::Coming(_), _)) => r.child(say("Starting".to_owned())).child(press(&icons::X, "Don't dictate")),
-        Some((Phase::Listening, v)) => {
-            let secs = v.since.elapsed().as_secs();
-            // the newest at the end: a quiet room is a row of dots
-            let quiet = std::iter::repeat_n(0.0, crate::voice::BARS - v.loud.len().min(crate::voice::BARS));
-            let bars = quiet
-                .chain(v.loud.iter().copied())
-                .map(|x| el().w(2.0).h(2.0 + 16.0 * x).radius(1.0).fill(if x < 0.08 { t.mut_.alpha(0.5) } else { t.ink }));
-            r.children((!l.phone).then(|| row().key("wave").h(20.0).gap(2.0).center_y().children(bars)))
-                .child(say(format!("{}:{:02}", secs / 60, secs % 60)))
-                .child(press(&icons::STOP, "Stop dictating"))
-        }
-        Some((Phase::Ending, _)) => r.child(say("Finishing".to_owned())).child(press(&icons::X, "Keep it as it is")),
-        Some((Phase::Cleaning(by), _)) => r
-            .help(format!("{by} tidies what you said"))
-            .child(say("Cleaning up".to_owned()))
-            .child(press(&icons::X, "Keep it as you said it")),
     })
 }
 
@@ -376,6 +331,21 @@ fn steers(app: &App, id: &str, l: &Look) -> El {
         .gap(2.0)
         .child(one("steer", "Steer", "It takes this in now, and goes on from there", false))
         .child(one("queue", "Queue", "It reads this once it has finished what it's doing", true))
+}
+
+/// With nothing written the button stops the run: Stop is nowhere else on the page.
+fn send_or_stop(app: &App, id: Option<&str>, empty: bool, working: bool, l: &Look) -> El {
+    // the list knows a task runs before its conversation is here
+    let runs = |id: &str| app.wants.contains_key(id) || app.task(id).is_some_and(|t| s(t, "state") == "running");
+    let stop = empty && (working || id.is_some_and(runs));
+    let go = send_button(app, stop, empty, l);
+    match (stop, id) {
+        (true, Some(id)) => {
+            let id = id.to_owned();
+            go.on_press(move |s: &mut App| s.ask_stop(&id))
+        }
+        _ => go.on_press(|s: &mut App, tx: &mut rune::Tx| s.send(tx)),
+    }
 }
 
 fn send_button(app: &App, stop: bool, empty: bool, l: &Look) -> El {
@@ -471,7 +441,9 @@ fn shell(app: &App, key: &'static str, l: &Look) -> El {
 }
 
 /// The box itself: what you type, what goes with it, and the bar.
-fn inside(app: &App, field: Option<El>, bar: El, l: &Look) -> El {
+/// `has`: the width its bar has.
+fn inside(app: &App, field: Option<El>, bar: El, has: f32, l: &Look) -> El {
+    let bar = dictate::bar(app, app.draft_key(), has, false, l).unwrap_or(bar);
     shell(app, "box", l)
         .children(field.map(|f| row().w_full().px(8.0).child(f)))
         .children(with_it(app, l).into_iter().map(|x| row().w_full().px(8.0).child(x)))
@@ -598,15 +570,11 @@ fn for_member(app: &App, id: &str, over: Vec<El>, l: &Look) -> El {
         .child(fixed((&icons::SHIELD, l.t.mut_), mode.to_owned()))
         .children(theirs)
         .child(el().grow(1.0))
-        .children(voice(app, l))
+        .children(dictate::mic(app, l))
         .children(super::call::press(app, l))
         .child(send_button(app, false, empty(app), l).on_press(|s: &mut App, tx: &mut rune::Tx| s.send(tx)));
-    row().key("dock").w_full().justify_center().child(dock(l).children(stood(app, over, l)).children(on_way(app, l)).child(inside(
-        app,
-        Some(field),
-        bar,
-        l,
-    )))
+    let over = dock(l).children(stood(app, over, l)).children(on_way(app, l)).children(dictate::took(app, app.draft_key(), l));
+    row().key("dock").w_full().justify_center().child(over.child(inside(app, Some(field), bar, box_room(app, None, l), l)))
 }
 
 /// One thing that goes with the prompt, and its way out.

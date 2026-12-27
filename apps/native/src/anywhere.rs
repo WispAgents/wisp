@@ -374,6 +374,17 @@ impl App {
         }
     }
 
+    /// Esc while it listens: what you said goes, nothing starts, and the box stays. Whether it listened.
+    pub fn anywhere_unsays(&mut self) -> bool {
+        let on = self.voice.as_ref().is_some_and(|v| v.key == KEY);
+        if on {
+            // the key may still be down: it's done for this time
+            (self.anywhere.down, self.anywhere.talks) = (None, false);
+            self.undictate();
+        }
+        on
+    }
+
     pub fn anywhere_shut(&mut self) {
         let w = self.anywhere.window.take();
         self.anywhere_closed();
@@ -523,6 +534,37 @@ mod tests {
         a.detach_in(KEY, n);
         assert!(a.files[KEY].is_empty(), "yours to take off");
         assert_eq!(a.draft().unwrap().text, "half written");
+    }
+
+    #[test]
+    fn esc_while_it_listens_takes_the_words_out_and_starts_nothing() {
+        let mut rt = rune::Runtime::new(app(), crate::ui::anywhere::view, SIZE, rune::Env::new(true, 2.0));
+        rt.update(|a, _| {
+            a.drafts.insert(KEY.to_owned(), TextEdit::new("Hi."));
+            a.voice = Some(crate::voice::Voice::test(KEY));
+            (a.anywhere.down, a.anywhere.talks) = (Some(Instant::now()), true);
+            a.dictated(1, crate::voice::Heard::Words("fix the login".to_owned(), 0));
+        });
+        let find =
+            |rt: &rune::Runtime<App>, k: &str| rt.elements().iter().find(|e| e.key.as_deref() == Some(k) && !e.exiting).map(|e| e.rect);
+        for _ in 0..30 {
+            rt.frame(1.0 / 60.0);
+        }
+        let (bar, wave) = (find(&rt, "dictating").unwrap(), find(&rt, "dictating-wave").unwrap());
+        assert!(wave[2] > 40.0 && bar[0] + bar[2] <= SIZE.0 - 15.0, "{bar:?} {wave:?}");
+        assert!(find(&rt, "dictated").is_none(), "letting the key go is Done");
+        rt.update(|a, _| {
+            assert_eq!(a.anywhere_words(), "Hi. fix the login");
+            assert!(a.anywhere_unsays() && !a.anywhere_unsays(), "the next one closes the box");
+            a.anywhere_beat();
+            assert!(!a.anywhere.goes() && !a.anywhere.talks() && a.voice.is_none());
+            assert_eq!(a.anywhere_words(), "Hi.");
+        });
+        for _ in 0..30 {
+            rt.frame(1.0 / 60.0);
+        }
+        assert!(find(&rt, "untake").is_some());
+        rt.update(|a, _| assert!(a.untake(KEY) && a.anywhere_words() == "Hi. fix the login"));
     }
 
     #[test]

@@ -40,7 +40,7 @@ impl Calls {
 pub fn heard(ev: Ev) -> Option<Heard> {
     Some(match ev {
         Ev::Voice(on) => Heard::Voice(on),
-        Ev::Partial(t) => Heard::Words(t),
+        Ev::Partial(t, _) => Heard::Words(t),
         Ev::Judged(p) => Heard::Judged(p),
         Ev::Error(e) => Heard::Gone(e),
         Ev::Loading(_) | Ev::Ready | Ev::Final(..) | Ev::Next => return None,
@@ -191,7 +191,7 @@ impl VoiceService for Calls {
                         match ev {
                             Ev::Next => *n -= 1,
                             // a word of the last turn would be sent again as a turn of its own
-                            Ev::Partial(_) | Ev::Judged(_) => continue,
+                            Ev::Partial(..) | Ev::Judged(_) => continue,
                             _ => {}
                         }
                     }
