@@ -197,6 +197,24 @@ fn who_works_on_a_call_and_its_model_are_picked() {
     }
 }
 
+/// The speech model is in Settings, by what each one is good at.
+#[test]
+fn what_hears_you_is_picked_in_settings() {
+    for size in [(1280.0, 800.0), (390.0, 844.0), (320.0, 640.0)] {
+        let mut rt = open(size, Page::Settings(wisp_native::settings::Part::Calls), true);
+        rt.update(|s, _| {
+            s.settings = vec![
+                json!({ "key": "voice.model", "value": "moonshine-base", "decl": { "type": "enum", "values": ["moonshine-base", "parakeet-v3"], "title": "Speech" } }),
+            ];
+        });
+        for _ in 0..60 {
+            rt.frame(1.0 / 60.0);
+        }
+        let r = find(&rt, "set-voice.model").unwrap_or_else(|| panic!("no picker at {size:?}"));
+        assert!(r[0] >= 0.0 && r[0] + r[2] <= size.0 + 0.5, "{r:?} is past the edge at {size:?}");
+    }
+}
+
 /// Who works for a call is in its task, as a subagent is in its lead's: while it goes on and after, on a desktop and a phone.
 /// A crew member's job is their own task, and one from before is the task the first job began.
 #[test]

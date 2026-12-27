@@ -1790,6 +1790,10 @@
         "runtime.setupAnswerSets": {
           "description": "The API keys' capability sets (custom:<name>) you let answer an agent's setup cards (ADR-0113): none unless you list them"
         },
+        "runtime.sideBySide": {
+          "description": "Tasks side by side: in the app, drag a task from the list onto the page to have several on screen, each as wide and as tall as you make it",
+          "type": "boolean"
+        },
         "runtime.subagentModel": {
           "description": "The model Claude Code's subagents run on (task: the task's own)",
           "enum": [
@@ -1801,10 +1805,6 @@
         },
         "runtime.subagents": {
           "description": "The team new tasks start with: [{ name, agent, model?, effort?, use? }] (New task pre-fills it; a task's own team wins)"
-        },
-        "runtime.sideBySide": {
-          "description": "Tasks side by side: in the app, drag a task from the list onto the page to have several on screen, each as wide and as tall as you make it",
-          "type": "boolean"
         },
         "runtime.taskMessages": {
           "description": "Messages between tasks: an agent may leave a message for another of your tasks (wisp_message); it waits in that task's queue, marked as from the task that sent it",
@@ -1989,6 +1989,14 @@
           ],
           "type": "string"
         },
+        "voice.model": {
+          "description": "The speech model that hears you, when you dictate and on calls: moonshine-base is fast and knows English, parakeet-v3 understands accents better, is slower and downloads ~490 MB the first time",
+          "enum": [
+            "moonshine-base",
+            "parakeet-v3"
+          ],
+          "type": "string"
+        },
         "worktrees.cleanup": {
           "description": "Idle worktrees go after this many days (unset: 7, counted from when wisp got it)",
           "enum": [
@@ -2001,7 +2009,7 @@
           "type": "string"
         },
         "worktrees.makeAhead": {
-          "description": "Make a new task's worktree while you type it, so Send starts at once (ADR-0198)",
+          "description": "Make a new task's worktree while you type it, so Send starts at once. One you don't send goes a few minutes later",
           "type": "boolean"
         },
         "worktrees.max": {

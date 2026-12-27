@@ -1,4 +1,4 @@
-# ADR-0292: All your calls can be on hold
+# ADR-0294: All your calls can be on hold
 
 - Status: accepted
 - Date: 2026-12-27

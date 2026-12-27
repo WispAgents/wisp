@@ -85,10 +85,10 @@ pub fn models_dir(home: &Path) -> PathBuf {
     home.join("voice").join("models")
 }
 
-/// Whether the model is downloaded (the engine's own check: the files land under their names only once verified).
-pub fn model_ready(home: &Path) -> bool {
+/// Whether `model` is downloaded (the engine's own check: the files land under their names only once verified).
+pub fn model_ready(home: &Path, model: &engine::Model) -> bool {
     let m = models_dir(home);
-    m.join("silero_vad.onnx").is_file() && m.join(engine::MODEL).join("encoder_model.ort").is_file()
+    m.join("silero_vad.onnx").is_file() && m.join(model.file).is_file()
 }
 
 impl State {
@@ -99,20 +99,33 @@ impl State {
         engine_bin(&self.home, exe.as_deref(), env.as_deref(), path.as_deref())
     }
 
+    /// The speech model the user picked.
+    fn model(&self) -> &'static engine::Model {
+        engine::model(self.ctx.setting(engine::SETTING).as_ref())
+    }
+
     async fn status(&self) -> VoiceStatus {
         let running = self.engine.lock().await.as_ref().is_some_and(|e| e.running());
-        VoiceStatus { engine: self.bin().is_some(), model: model_ready(&self.home), running, downloading: *lock(&self.downloading) }
+        VoiceStatus {
+            engine: self.bin().is_some(),
+            model: model_ready(&self.home, self.model()),
+            running,
+            downloading: *lock(&self.downloading),
+        }
     }
 
     /// Downloads the model when it's missing (`wisp-voice fetch`), its progress to `progress`.
-    async fn fetch(&self, progress: Option<&mpsc::Sender<Ev>>) -> Result<()> {
-        let bin = self.ensure_bin(progress).await?;
+    async fn fetch(&self, model: &'static engine::Model, progress: Option<&mpsc::Sender<Ev>>) -> Result<()> {
+        self.ensure_bin(progress).await?;
+        // an engine an older wisp downloaded may not know this model
+        self.current_engine().await?;
+        let bin = self.bin().ok_or_else(no_engine)?;
         let _one = self.fetching.lock().await;
-        if model_ready(&self.home) {
+        if model_ready(&self.home, model) {
             return Ok(());
         }
         *lock(&self.downloading) = Some(0.0);
-        let r = engine::fetch(&self.proc, &self.ctx, &bin, "fetch", &models_dir(&self.home), |p| {
+        let r = engine::fetch(&self.proc, &self.ctx, &bin, "fetch", &models_dir(&self.home), model, |p| {
             *lock(&self.downloading) = Some(p);
             if let Some(tx) = progress {
                 let _ = tx.try_send(Ev::Loading(p));
@@ -145,10 +158,16 @@ impl State {
     /// The running engine, or a fresh one (the engine and its model downloaded first when they're missing).
     async fn engine(self: &Arc<Self>, progress: &mpsc::Sender<Ev>) -> Result<Arc<engine::Engine>> {
         self.ensure_bin(Some(progress)).await?;
-        if !model_ready(&self.home) {
-            self.fetch(Some(progress)).await?;
+        let model = self.model();
+        if !model_ready(&self.home, model) {
+            self.fetch(model, Some(progress)).await?;
         }
         let mut slot = self.engine.lock().await;
+        // another model was picked: it's loaded once nobody talks to this one
+        let old = slot.take_if(|e| e.model != model && e.free());
+        if let Some(e) = old {
+            e.stop().await;
+        }
         if let Some(e) = slot.as_ref().filter(|e| e.running()) {
             // under the slot's lock: the idle stop, which takes it too, sees this use
             e.touch();
@@ -156,7 +175,7 @@ impl State {
         }
         let _ = progress.try_send(Ev::Loading(1.0));
         let bin = self.bin().ok_or_else(no_engine)?;
-        let e = engine::Engine::start(&self.proc, &self.ctx, &bin, &models_dir(&self.home)).await?;
+        let e = engine::Engine::start(&self.proc, &self.ctx, &bin, &models_dir(&self.home), model).await?;
         *slot = Some(e.clone());
         drop(slot);
         // the idle stop: checked each minute, so the engine goes between IDLE and IDLE + 1 min after its last use
@@ -380,7 +399,7 @@ impl Plugin for VoicePlugin {
             let sl = sl.clone();
             async move {
                 let st = state(&sl)?;
-                st.fetch(None).await?;
+                st.fetch(st.model(), None).await?;
                 Ok(st.status().await)
             }
         });
