@@ -128,7 +128,6 @@ export function homeBody(data, { REPO, DL, GRID, OS_ICON, SEND_ICON, esc, shot, 
     </ul>
     <p class="get"><a href="/app.html" data-cta="app-mac">macOS</a><a href="/app.html" data-cta="app-windows">Windows</a><a href="/app.html" data-cta="app-linux">Linux</a><a href="/app.html#iphone" data-cta="app-iphone">iPhone</a><a href="/app.html#android" data-cta="app-android">Android</a><a href="${GRID}/" data-cta="app-browser">Browser</a></p>
   </section>
-  ${calls({ shot, DESK })}
   <section id="how" aria-label="How it works">
     <ul class="rows">
       ${line('Declare', '<a href="/agents-as-code.html">Agents as code</a>: they live in a file in your repo.', '<i>fixer</i>: { harness: claude }', '/docs/guides/declare/presets/')}
@@ -138,5 +137,6 @@ export function homeBody(data, { REPO, DL, GRID, OS_ICON, SEND_ICON, esc, shot, 
     </ul>
     <p class="more"><a class="btn" href="/docs/" data-cta="docs-home">Go to docs</a></p>
   </section>
+  ${calls({ shot, DESK })}
 </div>`;
 }
