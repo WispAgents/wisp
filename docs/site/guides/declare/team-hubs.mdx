@@ -208,9 +208,10 @@ GRID_GITHUB_APP_CLIENT_SECRET=…  GRID_GITHUB_APP_PRIVATE_KEY_FILE=/etc/wisp/ap
 
 ### Repos on GitLab
 
-A hub works on repos on gitlab.com and on your own GitLab server. Make an access token for the project or group
-(**Settings → Access tokens**), with the **Developer** role and the scopes `api` and `write_repository`, and give it to
-the hub:
+A hub works on repos on gitlab.com and on your own GitLab server. Make an access token for the project
+(**Settings → Access tokens**), with the scopes `api` and `write_repository`, and give it to the hub. The **Developer**
+role is enough to push branches and open merge requests; to merge into a protected branch, as `main` is by default, it
+needs **Maintainer**. One token for a whole group needs GitLab Premium.
 
 ```sh
 wisp team secret acme GITLAB_TOKEN                 # gitlab.com; asked for, not shown
@@ -364,7 +365,7 @@ then plans each pull request, with the plan as a comment, and deploys each merge
 
 Save the key as the CI/CD variable `WISP_HUB_KEY` (**Settings → CI/CD → Variables**, masked). A variable marked
 **Protected** reaches protected branches only, so leave that off if merge requests should plan too. Better: give them a
-plan-only key in a variable of its own.
+plan-only key in a variable of its own. On gitlab.com, a new account has to verify its identity before any pipeline runs.
 
 ```yaml title=".gitlab-ci.yml"
 wisp-hub:
