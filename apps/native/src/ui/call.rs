@@ -101,7 +101,8 @@ pub fn tabs(app: &App, l: &Look) -> El {
     let (shown, rest): (Vec<&Call>, Vec<&Call>) = all.into_iter().partition(|c| {
         held += usize::from(c.held);
         // a phone has room for whom to call and one press to the rest
-        !(picks && l.phone) && (!c.held || !over || held < fit)
+        let behind = c.held && over && held >= fit;
+        !behind && !(picks && l.phone)
     });
     let more = (!rest.is_empty()).then(|| {
         let asks = rest.iter().any(|c| c.needs().is_some());
