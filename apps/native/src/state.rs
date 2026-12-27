@@ -563,6 +563,10 @@ pub struct App {
     pub dark: Option<bool>,
     /// the theme it wears: the wisp's, or the last it had while it hasn't said
     pub theme: String,
+    /// the window lets what's behind it through
+    pub clear: bool,
+    /// and is light or dark whatever the system is
+    pub clear_dark: Option<bool>,
     /// the microphone is in the prompt box
     pub mic: bool,
     /// how large everything is drawn, in percent
@@ -993,6 +997,8 @@ impl App {
             slide: crate::ui::slide::Slide::default(),
             dark: None,
             theme: wisp_view::themes::OWN.to_owned(),
+            clear: false,
+            clear_dark: None,
             mic: false,
             size: 100,
             spells: true,

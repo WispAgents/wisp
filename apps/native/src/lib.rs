@@ -341,6 +341,10 @@ pub(crate) fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
         s.go(Page::Settings(settings::Part::General));
         return true;
     }
+    if e.is_command('p') && e.mods.shift && s.pad_on() {
+        s.go(Page::Pad);
+        return true;
+    }
     if e.is_command('p') {
         s.open_projects(tx);
         return true;
@@ -608,6 +612,9 @@ fn spec() -> AppSpec<App> {
             }
             s.copy_due(tx);
             s.app_here();
+            let cleared = s.clear;
+            s.clear_window(tx);
+            let cleared = cleared != s.clear;
             s.told_address(tx);
             s.go_for_newer(tx);
             let asked = bar::obey(s, tx);
@@ -623,7 +630,7 @@ fn spec() -> AppSpec<App> {
             // after the answers are in
             let found = s.seek_late(tx);
             s.post();
-            s.anywhere_beat() || s.float_call(tx) || asked || drew || found || swiped
+            s.anywhere_beat() || s.float_call(tx) || asked || drew || found || swiped || cleared
         }),
         ..AppSpec::new("wisp", (1280.0, 820.0), App::start, ui::view)
     }

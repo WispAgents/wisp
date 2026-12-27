@@ -34,6 +34,8 @@ const TURN_WAIT: Duration = Duration::from_millis(600);
 const QUIET: Duration = Duration::from_secs(20);
 /// How long after a lost connection another one is tried.
 const AGAIN: Duration = Duration::from_secs(5);
+/// The same, when the account has opened all it may in a minute.
+const MINUTE: Duration = Duration::from_secs(60);
 
 /// What the user's side sends.
 pub enum In {
@@ -57,6 +59,7 @@ pub fn trouble(s: &Service, why: &Why) -> String {
     match why {
         Why::Key => format!("{} didn't accept the key", s.name),
         Why::Money => format!("Your {} account is out of credit", s.name),
+        Why::Often => format!("Your {} account allows no more connections this minute", s.name),
         Why::Lost => format!("{} didn't answer", s.name),
     }
 }
@@ -127,7 +130,12 @@ pub fn beside(
                         mix.there_said(s)
                     }
                     Got::Stopped(why) => {
-                        (line, again) = (None, (why == Why::Lost).then(|| Instant::now() + AGAIN));
+                        line = None;
+                        again = match why {
+                            Why::Lost => Some(Instant::now() + AGAIN),
+                            Why::Often => Some(Instant::now() + MINUTE),
+                            Why::Key | Why::Money => None,
+                        };
                         rest.clear();
                         if !mix.over() {
                             tell(Some(why));

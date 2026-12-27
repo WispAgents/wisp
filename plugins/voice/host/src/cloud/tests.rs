@@ -192,7 +192,7 @@ fn assemblyai_is_spoken_to_as_its_docs_say() {
     let bad = |e: &str| read(&serde_json::json!({ "error": e }).to_string());
     assert_eq!(bad("Unauthorized Connection: Invalid API key"), Some(Got::Stopped(Why::Key)));
     assert_eq!(bad("Unauthorized Connection: Insufficient funds"), Some(Got::Stopped(Why::Money)));
-    assert_eq!(bad("Unauthorized Connection: Too many concurrent sessions"), Some(Got::Stopped(Why::Lost)));
+    assert_eq!(bad("Unauthorized Connection: Too many concurrent sessions"), Some(Got::Stopped(Why::Often)));
     assert_eq!(Service::closed(1008, "Unauthorized Connection: Invalid API key"), Why::Key);
     assert_eq!(Service::closed(1006, ""), Why::Lost);
 }

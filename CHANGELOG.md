@@ -7,9 +7,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Three more themes.** *Glass* is see-through on a Mac: your desktop shows blurred through the window, more in the sidebar than in
+  the page. On other computers, phones, in the browser and the terminal it's the same greys, solid. *Horizon* is one quiet gradient
+  across the window, night blue to plum in dark and pale blue to peach in light. *Fern* is greens. Pick them in Settings → Look
+  (ADR-0298).
+- **Call an agent from any app.** With *Start a task from any app* on, ⌥C on a Mac starts a call over the app you're in, and ⌥W's box
+  and wisp's menu bar window have a Call button. From the box, the picture of your window goes on the call. During a call ⌥C hides its
+  window and brings it back, as before.
 - **A service in the cloud can be what hears you, with your own key.** Settings → Calls → *What hears you* → Cloud, then AssemblyAI
   or ElevenLabs and your key, for when the models on your computer don't get your accent. Your voice goes to the service you
   pick, and it bills you. When it doesn't answer, this computer hears you and wisp says why. Off until you pick it (ADR-0296).
+  Some accounts may open only a few connections a minute, and each dictation is one.
 - **A team's hub works on GitLab repos**, on gitlab.com and your own server. Give it an access token
   (`wisp team secret <team> GITLAB_TOKEN`) and it clones, fetches and pushes with it, as its agents and sandboxes do; a clone
   that fails says which token is missing. Webhook triggers take GitLab's `X-Gitlab-Token` (`header: X-Gitlab-Token`). The
@@ -100,7 +108,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   Needs you and Done: drag a card to Working to start it. Select words to ask an agent about them, run them, break them into
   tasks or have them said clearer. Paste a list and it shows where each line would go (a new task, a follow-up to one you have, already
   merged) before anything starts. Agents can suggest lines, for you to keep or drop. ⌥W's box has *Keep on Pad* (⌥↵), and
-  `wisp pad` works in a terminal. Off by default: Settings → Tasks → *Pad* (ADR-0278).
+  `wisp pad` works in a terminal. ⇧⌘P opens it, while you type too. Off by default: Settings → Tasks → *Pad* (ADR-0278).
+- **The Pad listens: voice notes, and notes of a call.** Press **Listen** and speak, or have it hear a call in Google Meet, Zoom,
+  Teams, Slack or any other app, with no guest joining. An agent reads what was said, and it becomes a line with what it was
+  about and what there is to do. Open it to read who said what; right-click it to run what's to do, make a plan, ask about it,
+  write the message to send afterwards, or copy it. wisp offers to listen when you're on a call, and never starts by itself. The
+  sound isn't kept. Calls are heard on macOS, Windows and Linux; phones and browsers take voice notes. Off by default: Settings →
+  Tasks → *Listen on the Pad* (ADR-0299).
 - **Pick who does quick jobs on a call.** Settings, Calls, *Quick jobs on a call*: a subagent, as until now, so the agent you talk with
   stays free, or the same agent, which does it and then answers. It works in the task's folder and mode, asks you on the call's screen
   where the task would ask, and still gives long jobs to a subagent. The model you talk with is now a list to pick from, under *Model

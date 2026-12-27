@@ -124,9 +124,10 @@ pub const KNOWN: [Known; 24] = [
 /// A browser keeps ⌘N to itself: there it's the letter alone.
 pub const NEW: &str = if cfg!(target_arch = "wasm32") { "N" } else { "\u{2318}N" };
 pub const SEARCH: &str = "\u{2318}K";
+pub const PAD: &str = "\u{21e7}\u{2318}P";
 
 /// The ones that are always the same.
-pub const FIXED: [(&str, &str); 23] = [
+pub const FIXED: [(&str, &str); 24] = [
     ("Search everything", SEARCH),
     ("Find in a task", "\u{2318}F"),
     ("Find or replace in its files", "\u{21e7}\u{2318}F"),
@@ -143,6 +144,7 @@ pub const FIXED: [(&str, &str); 23] = [
     ("Delete a task", "\u{232b}"),
     (if cfg!(target_arch = "wasm32") { "New task" } else { "New task, while you type too" }, NEW),
     ("The sidebar, while you type too", "\u{2318}B"),
+    ("Pad, while you type too", PAD),
     ("Larger, smaller", "\u{2318}+ \u{2318}\u{2212}"),
     ("The size it came with", "\u{2318}0"),
     ("The shell, there and back", "\u{2303}`"),
@@ -490,7 +492,7 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use super::{Do, KNOWN, Then, does, fit, size_by};
-    use crate::state::App;
+    use crate::state::{App, Page};
 
     /// The app stood still between the two: the second is seen before the first one's wait was found over.
     #[test]
@@ -542,5 +544,36 @@ mod tests {
         assert!(does(&mine, "e").is_none());
         mine.insert("side".to_owned(), String::new());
         assert!(does(&mine, "[").is_none());
+    }
+
+    #[test]
+    fn the_pad_opens_while_you_write_and_the_projects_keep_their_key() {
+        let mut rt =
+            rune::Runtime::new(App::with(crate::link::Link::offline()), crate::ui::view, (1280.0, 800.0), rune::Env::new(true, 2.0));
+        rt.update(|s, _| {
+            s.hear(vec![crate::link::News::Snapshot("list".to_owned(), Vec::new())]);
+        });
+        let press = |rt: &mut rune::Runtime<App>, shift: bool| {
+            rt.update(|s, tx| {
+                s.find = None;
+                s.go(Page::New);
+                tx.focus("prompt", false);
+            });
+            for _ in 0..10 {
+                rt.frame(0.02);
+            }
+            let mods = rune::Mods { cmd: true, shift, ..rune::Mods::default() };
+            rt.update(move |s, tx| {
+                assert!(tx.text_focused());
+                assert!(crate::on_key(s, &rune::KeyEvent { key: rune::Key::Command('p'), mods }, tx));
+            });
+            (rt.state.page == Page::Pad, rt.state.find.as_ref().is_some_and(|f| f.projects))
+        };
+        assert_eq!(press(&mut rt, true), (false, true), "with no Pad it's the projects' too");
+        rt.update(|s, _| {
+            s.conf.insert(crate::pad::SHOW.to_owned(), serde_json::json!(true));
+        });
+        assert_eq!(press(&mut rt, true), (true, false));
+        assert_eq!(press(&mut rt, false), (false, true));
     }
 }
