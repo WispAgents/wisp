@@ -42,6 +42,7 @@ from one to another.
 |---|---|
 | Held before its wisp answered | held as it answers; its hello waits for you |
 | Hold and back again at once | the two commands may land in either order: the last thing you did is said again |
+| Sound still on its way as a call goes on hold | the wisp drops it: it was said to another call |
 | The line of a held call breaks | it's asked for again as ever, and the call is still on hold |
 | A held call ends by itself | it says so with its name, and the one you're on goes on |
 | Two calls have the same helper | each says what it asks; the answer is one |

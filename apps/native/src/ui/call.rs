@@ -795,6 +795,8 @@ pub fn line(app: &App, l: &Look) -> Vec<El> {
         return v;
     }
     let near = tight(l);
+    // the others are a press away, in place of the time as in its window
+    let on = (room >= 300.0).then(|| hop(app, l.tall(32.0), l)).flatten();
     let state = if near { stands(c, l).truncate().shrink().min_w(0.0) } else { stands(c, l) };
     let words = row().center_y().shrink_by(if near { 1.0 } else { 0.0 }).min_w(0.0).child(state).children(
         (!help.is_empty() && !c.muted && !c.lost && c.coming.is_none() && c.needs().is_none())
@@ -813,7 +815,7 @@ pub fn line(app: &App, l: &Look) -> Vec<El> {
             .child(icon_button("unfold-call", &icons::GROW, "Expand the call", l).on_press(App::unfold_call))
             .child(words)
             .child(if near { el().grow(1.0) } else { wave(c, 28.0, l).grow(1.0).min_w(24.0) })
-            .children((room >= 300.0).then(|| time(c, l)))
+            .children(on.or_else(|| (room >= 300.0).then(|| time(c, l))))
             .child(mute(c, l.tall(32.0), l).fill(if c.muted { l.t.ink } else { rune::Color::TRANSPARENT }))
             .child(end_it(c, "end-line", 32.0, l)),
     ));
