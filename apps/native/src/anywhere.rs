@@ -32,6 +32,7 @@ pub struct Anywhere {
     /// the system lets the app see no other app's window
     blind: bool,
     /// another app has the key: said once
+    #[cfg(target_os = "macos")]
     taken: bool,
     /// since when the key is down
     down: Option<Instant>,
@@ -43,6 +44,7 @@ pub struct Anywhere {
     #[cfg(target_os = "macos")]
     item: Option<wisp_mac::status::Item>,
     /// what the menu bar says now
+    #[cfg(target_os = "macos")]
     said: String,
     /// the menu bar's own window
     tray: Option<rune::WindowHandle>,
@@ -302,9 +304,11 @@ impl App {
     }
 
     /// Takes a picture where nothing waits for it, and puts it in the box.
-    #[cfg(not(target_arch = "wasm32"))]
     pub fn take_shot(&mut self, shot: Shot) {
         let turn = self.anywhere.turn;
+        #[cfg(target_arch = "wasm32")]
+        let _ = (turn, told(shot, name(shot)));
+        #[cfg(not(target_arch = "wasm32"))]
         std::thread::spawn(move || {
             let at = std::env::temp_dir().join(format!("wisp-{}-{}.png", std::process::id(), crate::state::now_ms()));
             let _ = std::process::Command::new("/usr/sbin/screencapture").args(told(shot, &at.to_string_lossy())).status();
@@ -317,6 +321,7 @@ impl App {
         });
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     fn shot_came(&mut self, turn: u64, name: &str, png: Vec<u8>) -> bool {
         let fits = turn == self.anywhere.turn;
         if fits {
@@ -421,13 +426,10 @@ impl App {
     /// What else can go with it.
     pub fn anywhere_add(&mut self, tx: &mut Tx) {
         let m = PopupMenu::new().item(PopupItem::new("area", "Part of the screen")).item(PopupItem::new("screen", "Whole screen"));
-        tx.popup_menu(m, "anywhere-add", |s: &mut Self, picked, _| {
-            #[cfg(not(target_arch = "wasm32"))]
-            match picked {
-                Some("area") => s.take_shot(Shot::Area),
-                Some("screen") => s.take_shot(Shot::Screen),
-                _ => {}
-            }
+        tx.popup_menu(m, "anywhere-add", |s: &mut Self, picked, _| match picked {
+            Some("area") => s.take_shot(Shot::Area),
+            Some("screen") => s.take_shot(Shot::Screen),
+            _ => {}
         });
     }
 
