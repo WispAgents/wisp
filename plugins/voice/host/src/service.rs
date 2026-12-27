@@ -17,9 +17,6 @@ const TRIES: Duration = Duration::from_secs(60);
 /// The longest a sample is waited for; the voice's first download goes on after it.
 const SAMPLE_WAIT: Duration = Duration::from_secs(45);
 
-/// The file beside a downloaded engine that says which wisp it came with.
-const STAMP: &str = "wisp-voice.version";
-
 pub struct Calls {
     slot: Slot,
     /// per call, the new turns asked for that the engine hasn't begun: until it has, what it says is of the last one
@@ -50,24 +47,32 @@ pub fn heard(ev: Ev) -> Option<Heard> {
     })
 }
 
+/// Whether the engine at `bin` is one that another wisp downloaded into `dir`.
+async fn outdated(dir: &std::path::Path, bin: &std::path::Path) -> bool {
+    let of = tokio::fs::read_to_string(dir.join(install::STAMP)).await.unwrap_or_default();
+    bin.starts_with(dir) && of.trim() != env!("CARGO_PKG_VERSION")
+}
+
 impl State {
-    /// An engine an older wisp downloaded doesn't know calls: this wisp's own replaces it. One beside wisp's own binary
-    /// (a release's) or named by `WISP_VOICE_BIN` is always the right one.
-    async fn current_engine(&self) -> Result<()> {
+    /// An engine an older wisp downloaded doesn't know calls, and hears worse: this wisp's own replaces it. One beside
+    /// wisp's own binary (a release's) or named by `WISP_VOICE_BIN` is always the right one.
+    pub(crate) async fn current_engine(&self) -> Result<()> {
         let dir = self.home.join("voice").join("bin");
         let bin = self.ensure_bin(None).await?;
-        let stamp = dir.join(STAMP);
-        if !bin.starts_with(&dir) || tokio::fs::read_to_string(&stamp).await.is_ok_and(|v| v.trim() == env!("CARGO_PKG_VERSION")) {
+        if !outdated(&dir, &bin).await {
             return Ok(());
         }
         let _one = self.fetching.lock().await;
+        // another one may have replaced it while this waited
+        if !outdated(&dir, &bin).await {
+            return Ok(());
+        }
         // a dictation's engine may be running from that file: it goes first (Windows can't replace a running program)
         let old = self.engine.lock().await.take();
         if let Some(e) = old {
             e.stop().await;
         }
-        install::install(&self.ctx, &self.proc, &dir).await?;
-        tokio::fs::write(&stamp, env!("CARGO_PKG_VERSION")).await.map_err(|e| WireError::unavailable(e.to_string()))
+        install::install(&self.ctx, &self.proc, &dir).await
     }
 
     async fn prepare(self: &Arc<Self>, progress: mpsc::Sender<f64>) -> Result<()> {
@@ -270,9 +275,25 @@ impl VoiceService for Calls {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
     use crate::engine::{Line, parse_line};
+
+    #[tokio::test]
+    async fn only_an_engine_another_wisp_downloaded_is_outdated() {
+        let dir = std::env::temp_dir().join(format!("wisp-voice-stamp-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let stamp = |v: &str| std::fs::write(dir.join(install::STAMP), v).unwrap();
+        let bin = dir.join("wisp-voice");
+        assert!(outdated(&dir, &bin).await, "one from before there were stamps");
+        stamp("1.0.0-alpha.1");
+        assert!(outdated(&dir, &bin).await);
+        assert!(!outdated(&dir, std::path::Path::new("/opt/wisp/wisp-voice")).await, "not ours to replace");
+        stamp(env!("CARGO_PKG_VERSION"));
+        assert!(!outdated(&dir, &bin).await);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn the_engines_lines_are_what_a_call_hears() {

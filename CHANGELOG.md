@@ -79,6 +79,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Repeating yourself no longer loses what you say next.** While dictating or on a call, "I am, I am sure the header is wrong" came
+  out as "I am,": a natural repeat was taken for a loop the speech model makes up, and the words after it were dropped. Dictation
+  also moves to a newer wisp's speech engine by itself now; until now only a call did that.
 - **A pull request isn't said to have no checks right after a push.** An agent waiting on one was told its repo likely runs no CI
   when a commit was pushed during the wait and GitHub hadn't listed its checks yet. Each new commit's checks get their time to show.
 - **Three settings that never showed in the app.** *How many stay running* (Agents), the project for tasks from a message, and

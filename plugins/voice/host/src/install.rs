@@ -51,6 +51,9 @@ fn hex(bytes: &[u8]) -> String {
     })
 }
 
+/// The file beside a downloaded engine that says which wisp it came with.
+pub const STAMP: &str = "wisp-voice.version";
+
 /// Downloads this platform's engine from the release wisp came from, checks it against the release's SHA256SUMS.txt,
 /// and unpacks it into `bin_dir` (with the system's `tar`, on every platform wisp's voice runs on).
 pub async fn install(ctx: &Ctx, proc: &Proc, bin_dir: &Path) -> Result<()> {
@@ -90,7 +93,8 @@ pub async fn install(ctx: &Ctx, proc: &Proc, bin_dir: &Path) -> Result<()> {
     tokio::fs::create_dir_all(&tmp).await.map_err(|e| WireError::unavailable(e.to_string()))?;
     let r = unpack(proc, &tmp, &r.body, bin_dir).await;
     let _ = tokio::fs::remove_dir_all(&tmp).await;
-    r
+    r?;
+    tokio::fs::write(bin_dir.join(STAMP), env!("CARGO_PKG_VERSION")).await.map_err(|e| WireError::unavailable(e.to_string()))
 }
 
 async fn unpack(proc: &Proc, tmp: &Path, archive: &[u8], bin_dir: &Path) -> Result<()> {
