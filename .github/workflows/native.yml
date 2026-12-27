@@ -1,25 +1,30 @@
 name: native
 
-# The native app (apps/native, ADR-0226) is a cargo workspace of its own, so the suite never builds it: here, when it
-# or what it reads changes, it's formatted, linted and its tests pass, on each system people download it for (ADR-0227).
+# The native app (apps/native, ADR-0226) is a cargo workspace of its own, so the suite never builds it: here it's
+# formatted, linted and its tests pass. A PR that changes it or what it reads gets Linux (ADR-0281); main.yml and
+# nightly.yml call this for each system people download it for (ADR-0227) and the budgets, as the `ci:full` label does.
 on:
   pull_request:
-    paths: ['apps/native/**', 'crates/wisp-view/**', '.github/workflows/native.yml']
+    types: [opened, synchronize, reopened, closed] # closed: cancels the run of a PR merged before it ended
+    paths: ['apps/native/**', 'crates/wisp-view/**', 'crates/wisp-sync/**', 'crates/wisp-protocol/**', 'plugins/*/api/**', '.github/workflows/native.yml']
+  workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: native-${{ github.ref }}
+  # a run called by main.yml is its commit's result: only a PR's next push cancels one
+  group: native-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:
   native:
+    if: github.event.action != 'closed'
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, ubuntu-22.04, windows-latest]
+        os: ${{ fromJSON((github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:full')) && '["macos-15", "ubuntu-22.04", "windows-latest"]' || '["ubuntu-22.04"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     defaults:
@@ -35,18 +40,18 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxkbcommon-dev libwayland-dev mesa-vulkan-drivers libvulkan1
       - run: rustup toolchain install
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            apps/native/target
-          key: native-${{ runner.os }}-${{ hashFiles('apps/native/Cargo.lock') }}
-          restore-keys: native-${{ runner.os }}-
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          workspaces: apps/native
       - if: runner.os == 'Linux'
         run: cargo fmt --check
-      - run: cargo clippy --locked --all-targets -- -D warnings
-      - run: cargo test -p wisp-native --lib --locked
+      - run: cargo clippy --workspace --locked --all-targets -- -D warnings
+      # Linux runs every test of the workspace, the phone's and the Mac's crates too
+      - if: runner.os == 'Linux'
+        run: cargo test --workspace --locked
+      - if: runner.os != 'Linux'
+        run: cargo test -p wisp-native --lib --locked
       # every page read aloud and pressed, without a window
       - if: runner.os == 'macOS'
         run: cargo test -p wisp-native --test aloud --locked
@@ -57,6 +62,7 @@ jobs:
   # The budgets of ADR-0226 and ADR-0229: the app's own work to a frame, a desktop window's and a phone's, without a GPU.
   # A shared runner's clock is noisy, so each has three times its room here.
   speed:
+    if: github.event.action != 'closed' && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:full'))
     runs-on: ubuntu-22.04 # nothing here needs a Mac, and one can take an hour to come
     timeout-minutes: 60
     defaults:
@@ -67,13 +73,10 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxkbcommon-dev libwayland-dev
         working-directory: .
       - run: rustup toolchain install
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            apps/native/target
-          key: native-speed-${{ runner.os }}-${{ hashFiles('apps/native/Cargo.lock') }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          workspaces: apps/native
       - run: cargo build --release --locked --example speed
       - run: WISP_SPEED_ROOM=3 target/release/examples/speed | tee -a "$GITHUB_STEP_SUMMARY"
         shell: bash # -o pipefail: a budget missed fails the step

@@ -7,6 +7,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **trywisp.dev shows team hubs.** The home page ends with what a team's hub does: what starts each job, which agent or workflow does
+  it, and what comes back.
+- **Dictation shows which words may still change, and you can cancel it.** Words the ear hasn't settled on are grey and turn black
+  once they stay. While you talk the prompt box's bar is *Cancel*, the wave and *Done*. *Cancel*, or Esc, takes out what you said and
+  leaves what you had typed, with *Undo* (⌘Z) to bring it back; until now Esc kept the words. The same in ⌥W's box, on desktop, web
+  and phones (ADR-0282).
 - **The Pad: a place to write things down, whose lines run as tasks.** One list per project, written like notes: Enter for the
   next line, ⇧↵ to stay in the same one, Tab for a subtask, markdown as you type. Press *Run* (⌘↵) and the line is a task; it
   says how the task stands, opens it, and is done when its pull request merges. *Board* shows the same lines as To do, Working,
@@ -67,6 +73,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **trywisp.dev has a new headline: "The control room for your coding agents."** Agents as code is now one of the three things under it,
+  next to running them anywhere and tracking every line they write.
 - **Dictation leaves out the ums and knows your files.** "Um, fix the, uh, bug in sync dot rs" is typed "Fix the bug in sync.rs": the ums
   go as you speak, and a file of the project you're in is written by its name. It happens on your own computer, with no agent
   (ADR-0280).

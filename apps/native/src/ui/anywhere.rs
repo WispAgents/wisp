@@ -88,7 +88,8 @@ pub fn view(app: &App, cx: &mut rune::Cx<App>) -> El {
         .window_drag()
         .child(with_it(app, l))
         .child(col().w_full().grow(1.0).min_h(0.0).scroll(rune::ScrollSpec::default()).children(field(app, l)))
-        .child(under(app, l))
+        .children(super::dictate::took(app, KEY, l))
+        .child(super::dictate::bar(app, KEY, l.col, true, l).unwrap_or_else(|| under(app, l)))
 }
 
 fn with_it(app: &App, l: &Look) -> El {
@@ -117,7 +118,7 @@ fn with_it(app: &App, l: &Look) -> El {
 
 fn field(app: &App, l: &Look) -> Option<El> {
     app.drafts.get(KEY).map(|d| {
-        text_input(d, theme::body())
+        super::dictate::heard(text_input(d, theme::body()), app, KEY, l)
             .key(FIELD)
             .spellcheck(app.spells)
             .label("What should get done?")
@@ -128,6 +129,7 @@ fn field(app: &App, l: &Look) -> Option<El> {
             .on_edit_opt(|s: &mut App| s.drafts.get_mut(KEY))
             .on_input_paste(|s: &mut App, c: &rune::ClipboardContent, _: &mut rune::Tx| s.pasted_in(KEY, c))
             .on_input_key(|s: &mut App, e: &rune::KeyEvent, _: &mut rune::Tx| match &e.key {
+                _ if e.is_command('z') && !e.mods.shift => s.untake(KEY),
                 Key::Enter if e.mods.alt && s.pad_on() => {
                     s.anywhere_keep();
                     true
@@ -149,7 +151,6 @@ fn under(app: &App, l: &Look) -> El {
     let now = match () {
         () if app.anywhere.goes() && app.anywhere.keeps() => "Keeping it",
         () if app.anywhere.goes() => "Starting",
-        () if app.anywhere.talks() => "Listening. Let go to start",
         () => "",
     };
     let pick = row()

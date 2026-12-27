@@ -306,3 +306,61 @@ fn where_it_works_is_asked_only_where_there_is_a_choice() {
     settle(&mut rt);
     assert!(find(&rt, "trees").is_none() && rt.state.new_args("x").get("worktree").is_none(), "no project, no folder");
 }
+
+#[test]
+fn while_you_dictate_the_bar_is_cancel_the_wave_and_done_at_every_size() {
+    for size in SIZES {
+        for text in [1.0, 2.0] {
+            for page in [Page::New, Page::Task("t".to_owned())] {
+                let mut rt = open(size, text, &json!({}), vec![button(0, "Checklist")], page.clone());
+                let said = format!("{page:?} at {size:?}, text {text}");
+                let was = at(&rt, "box");
+                rt.update(|s, _| {
+                    let key = s.draft_key().to_owned();
+                    s.mic = true;
+                    s.voice = Some(wisp_native::voice::Voice::test(&key));
+                });
+                settle(&mut rt);
+                let (b, bar) = (at(&rt, "box"), at(&rt, "dictating"));
+                assert_eq!(b, was, "{said}: nothing moves");
+                let (no, wave, yes) = (at(&rt, "undictate"), at(&rt, "dictating-wave"), at(&rt, "dictated"));
+                assert!(inside(no, b) && inside(yes, b), "{said}: {no:?} {yes:?} in {b:?}");
+                assert!(no[0] + no[2] <= wave[0] + 1.0 && wave[0] + wave[2] <= yes[0] + 1.0, "{said}: {no:?} {wave:?} {yes:?}");
+                assert!((yes[0] + yes[2] - bar[0] - bar[2]).abs() < 1.0, "{said}: Done at the end, {yes:?} {bar:?}");
+                for gone in ["plus", "pick-agent", "pick-mode", "mic", "send"] {
+                    assert!(find(&rt, gone).is_none(), "{said}: {gone}");
+                }
+                rt.update(|s, _| s.dictated(1, wisp_native::voice::Heard::Words("fix the login".to_owned(), 1)));
+                settle(&mut rt);
+                rt.update(|s, _| s.undictate());
+                settle(&mut rt);
+                assert!(find(&rt, "dictating").is_none() && find(&rt, "send").is_some(), "{said}");
+                let undo = at(&rt, "untake");
+                assert!(inside(undo, at(&rt, "page")) && undo[1] + undo[3] <= at(&rt, "box")[1] + 1.0, "{said}: {undo:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn undo_in_the_box_brings_back_what_a_cancel_took_out() {
+    let mut rt = open(SIZES[0], 1.0, &json!({}), Vec::new(), Page::New);
+    rt.update(|s, tx| {
+        s.write("Hi.");
+        let key = s.draft_key().to_owned();
+        s.voice = Some(wisp_native::voice::Voice::test(&key));
+        s.dictated(1, wisp_native::voice::Heard::Words("fix the login".to_owned(), 1));
+        tx.focus("prompt", false);
+    });
+    settle(&mut rt);
+    let text = |rt: &mut Runtime<App>| rt.state.draft().unwrap().text.clone();
+    rt.update(|s, tx| {
+        s.undictate();
+        tx.focus("prompt", false);
+    });
+    settle(&mut rt);
+    assert_eq!(text(&mut rt), "Hi.");
+    rt.key(rune::KeyEvent { key: rune::Key::Command('z'), mods: rune::Mods { cmd: true, ..rune::Mods::default() } });
+    settle(&mut rt);
+    assert_eq!(text(&mut rt), "Hi. fix the login");
+}

@@ -13,8 +13,8 @@
 //! N <id>\n                       it was: the next words are a new turn's
 //! ```
 //!
-//! and answers one JSON object a line: `{"id","partial"}` (all the words so far, while the user speaks) and
-//! `{"id","final","ms"}` (`ms`: stop → final words); a call also says `{"id","voice":bool}` as the user's voice comes and
+//! and answers one JSON object a line: `{"id","partial","settled"}` (all the words so far, while the user speaks, and how
+//! many of them, from the first, aren't expected to change: [`settled`], ADR-0282) and `{"id","final","ms"}` (`ms`: stop → final words); a call also says `{"id","voice":bool}` as the user's voice comes and
 //! goes, `{"id","judged":0..1}`, and `{"id","next":true}` once a new turn began. Live words: a phrase goes on over its
 //! short pauses (ADR-0279) and is decoded again as often as this machine can (1.2× the last decode, 80–200 ms of new
 //! audio) while a voice is in it, never over silence, so the words grow as you speak. What is over is decoded once and
@@ -237,6 +237,27 @@ fn steady(shown: &str, prev: &str, cur: &str, held: bool) -> (String, bool) {
     (cur.to_owned(), false)
 }
 
+/// How many words at the end of a reading are still open, however often they were heard: the sound after them is what
+/// changes them.
+const OPEN: usize = 2;
+
+/// How many of the shown words, from the first, are settled: those of phrases that are over (`kept`), and of the open one
+/// what two readings in a row agree on, but for the last [`OPEN`]. All of them once the voice is quiet. A settled word
+/// (`was` of them in `before`) stays settled until it's another word.
+fn settled(before: &str, was: usize, shown: &str, agreed: usize, kept: usize, quiet: bool) -> usize {
+    let n = shown.split_whitespace().count();
+    if quiet {
+        return n;
+    }
+    agreed.saturating_sub(OPEN).max(kept).max(was.min(alike(before, shown))).min(n)
+}
+
+/// How many words two texts begin with alike, whatever their case and marks.
+fn alike(a: &str, b: &str) -> usize {
+    let key = |w: &str| w.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase();
+    a.split_whitespace().zip(b.split_whitespace()).take_while(|(x, y)| key(x) == key(y)).count()
+}
+
 /// How many of a phrase's segments come before its widest pause. `next`: where the voice that goes on after them began.
 fn widest(segs: &[(i64, i64)], next: Option<i64>) -> usize {
     let gap = |i: usize| segs.get(i).map(|x| x.0).or(next).map_or(0, |at| at - segs[i - 1].1);
@@ -308,6 +329,8 @@ struct Session {
     shown: String,
     prev: String,
     held: bool,
+    /// how many of the shown words are ([`settled`])
+    settled: usize,
     /// the end of the last 20 ms frame loud enough to be a voice (in samples since the session began)
     loud_until: i64,
 }
@@ -329,6 +352,7 @@ impl Session {
             shown: String::new(),
             prev: String::new(),
             held: false,
+            settled: 0,
             loud_until: 0,
         })
     }
@@ -418,6 +442,10 @@ impl Session {
     fn display(&mut self, closed: bool) -> String {
         let (next, held) = if closed { (self.said.clone(), false) } else { steady(&self.shown, &self.prev, &self.said, self.held) };
         self.held = held;
+        // a held reading isn't what the model says now: nothing new settles by it
+        let agreed = if held { 0 } else { alike(&self.prev, &self.said) };
+        let kept = self.kept.split_whitespace().count();
+        self.settled = settled(&self.shown, self.settled, &next, agreed, kept, !held && !self.vad.detected());
         self.prev.clone_from(&self.said);
         self.shown.clone_from(&next);
         next
@@ -537,7 +565,7 @@ fn serve(models: &Path) -> Result<(), String> {
                         s.words(&r);
                     }
                     let words = s.display(closed);
-                    say(&serde_json::json!({ "id": id, "partial": words }));
+                    say(&serde_json::json!({ "id": id, "partial": words, "settled": s.settled }));
                     // a judge that fails leaves the turn to the clock
                     let p = j.done(&e.turn).unwrap_or(0.0);
                     say(&serde_json::json!({ "id": id, "judged": p, "ms": t.elapsed().as_millis() as u64 }));
@@ -569,11 +597,12 @@ fn serve(models: &Path) -> Result<(), String> {
             let started = s.vad.detected() && !s.speaking;
             s.speaking = s.vad.detected();
             if s.due(closed, started) {
-                let before = s.shown.clone();
+                let before = (s.shown.clone(), s.settled);
                 s.words(&r);
                 let words = s.display(closed);
-                if words != before {
-                    say(&serde_json::json!({ "id": id, "partial": words }));
+                // on a call only new words are news
+                if words != before.0 || (s.settled != before.1 && !ears.contains_key(&id)) {
+                    say(&serde_json::json!({ "id": id, "partial": words, "settled": s.settled }));
                 }
             }
         }
@@ -673,7 +702,7 @@ fn fetch(models: &Path, files: &[File]) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{steady, unloop, widest};
+    use super::{settled, steady, unloop, widest};
 
     #[test]
     fn a_loop_the_model_invents_is_cut_at_its_first_time() {
@@ -730,6 +759,21 @@ mod tests {
         assert_eq!(widest(&segs, Some(52)), 2);
         assert_eq!(widest(&segs, Some(70)), 3, "the one before the voice that goes on");
         assert_eq!(widest(&segs[..1], None), 1, "no pause in it: all of it");
+    }
+
+    #[test]
+    fn words_settle_when_two_readings_agree_but_for_the_last_of_them() {
+        assert_eq!(settled("fix the login page", 0, "fix the login page so", 4, 0, false), 2);
+        assert_eq!(settled("fix", 0, "fix the", 1, 0, false), 0);
+        assert_eq!(settled("fix the login page", 2, "fix the login page", 0, 0, true), 4, "quiet: all of them");
+        assert_eq!(settled("Run it. Then", 2, "Run it. Then open", 0, 3, false), 3, "a phrase that's over");
+    }
+
+    #[test]
+    fn a_settled_word_stays_settled_until_it_is_another() {
+        assert_eq!(settled("fix the login page", 4, "Fix the login page, so", 1, 0, false), 4);
+        assert_eq!(settled("send it to Alice", 4, "send it to Bob", 3, 0, false), 3);
+        assert_eq!(settled("send it to Alice", 4, "send it", 2, 0, false), 2);
     }
 
     #[test]

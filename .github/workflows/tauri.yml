@@ -1,6 +1,6 @@
 name: tauri
 
-# desktop/src-tauri on each OS: it compiles. The native app is packed with it (tauri-package.yml, tauri-windows.yml).
+# desktop/src-tauri compiles: on Linux for a PR, on each OS on main (ADR-0281). The native app is packed with it (tauri-package.yml, tauri-windows.yml).
 on:
   pull_request:
     paths: ['desktop/**', '.github/workflows/tauri.yml']
@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest, ubuntu-latest]
+        os: ${{ fromJSON((github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:full')) && '["macos-latest", "windows-latest", "ubuntu-latest"]' || '["ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -27,14 +27,10 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev
       - run: rustup toolchain install
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            desktop/src-tauri/target
-          key: tauri-${{ runner.os }}-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}
-          restore-keys: tauri-${{ runner.os }}-
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          workspaces: desktop/src-tauri
       - run: cargo check --locked
       # the shell's own unit tests (src/shell_path.rs: the login shell's PATH; Unix only)
       - run: cargo test --locked

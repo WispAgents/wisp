@@ -577,6 +577,8 @@ pub struct App {
     pub page_asks: std::collections::BTreeMap<String, u64>,
     /// a dictation going on
     pub voice: Option<crate::voice::Voice>,
+    /// what you cancelled can come back
+    pub took: Option<crate::voice::Took>,
     /// a call's voice being heard before it's picked
     pub sampling: Option<crate::voices::Trying>,
     /// the call you're on, whatever page you're on. After Hang up, one on hold that waits to be taken up
@@ -968,6 +970,7 @@ impl App {
             cleans: String::new(),
             no_tips: false,
             voice: None,
+            took: None,
             sampling: None,
             call: None,
             on_hold: Vec::new(),

@@ -27,7 +27,7 @@ impl App {
             || self.pop.is_some()
             || self.change.open.is_some()
             || !self.lens.offers.is_empty()
-            || self.voice.is_some()
+            || self.listening().is_some()
             || self.back.is_some()
             || self.seek.is_some()
             || self.designing()

@@ -27,6 +27,8 @@ the seven-scene walk through the field (2026-12-21), which was too much.
 - **Calls are one window too** (owner, 2026-12-27: "B but with builder examples", of `design/mockups/site-calls/`): Talk, Look, Choose
   and Switch, each on something a builder does. The pictures are the real app on calls played to it; retake them with
   `design/mockups/site-calls/take.mjs`.
+- **The team hub comes last, and has no screenshots** (owner, 2026-12-27: option C of `design/mockups/site-hub/`). One line per job: what
+  starts it, who does it, what comes back. Every line is something `team-hubs.mdx` shows how to set up.
 - **It stays true.** Each flower is a commit, coloured by its kind (the build writes `/field.json` from git, so it needs the
   full history). The speeds are ADR-0226's and ADR-0229's measured numbers; change them there first.
 - **The words come first.** The page works with no WebGL, no JavaScript, reduced motion or data saver. The field loads after

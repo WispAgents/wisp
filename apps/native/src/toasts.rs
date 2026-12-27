@@ -47,7 +47,8 @@ impl App {
     pub(crate) fn old_toasts(&mut self) -> bool {
         let (had, now) = (self.toasts.len(), Instant::now());
         self.toasts.retain(|t| t.until > now);
-        self.toasts.len() < had
+        let took = self.took.as_mut().is_some_and(|t| t.gone(now));
+        self.toasts.len() < had || took
     }
 
     /// Takes back the newest that can be.

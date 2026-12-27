@@ -73,6 +73,14 @@ pub fn tidy(text: &str, names: &Names) -> String {
     if names.by.is_empty() { words.join(" ") } else { named(&words, names).join(" ") }
 }
 
+/// How many words of `tidied` (all of `text`, as you'd type it) are settled when the first `n` of `text` are: one that the
+/// words after it are still part of ("sync dot" of "sync dot rs") isn't.
+#[must_use]
+pub fn settled(text: &str, n: usize, tidied: &str, names: &Names) -> usize {
+    let first = tidy(&text.split_whitespace().take(n).collect::<Vec<_>>().join(" "), names);
+    first.split_whitespace().zip(tidied.split_whitespace()).take_while(|(a, b)| a == b).count()
+}
+
 fn no_ums(text: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let mut opens = false;
@@ -158,7 +166,17 @@ fn put(out: &mut Vec<String>, stem: &str, end: &str, names: &Names) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{Names, tidy};
+    use super::{Names, settled, tidy};
+
+    #[test]
+    fn a_word_that_is_still_becoming_a_name_is_not_settled() {
+        let of = |t: &str, n| settled(t, n, &tidy(t, &project()), &project());
+        assert_eq!(of("Um, open sync dot rs now", 1), 0);
+        assert_eq!(of("Um, open sync dot rs now", 2), 1);
+        assert_eq!(of("Um, open sync dot rs now", 4), 1, "sync dot");
+        assert_eq!(of("Um, open sync dot rs now", 5), 2);
+        assert_eq!(of("Fix the login", 9), 3);
+    }
 
     fn project() -> Names {
         Names::new(

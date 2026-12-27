@@ -1,6 +1,6 @@
 # Wisp Agents
 
-> Wisp Agents: your coding agents, as code. An open-source app, terminal UI and CLI that runs Claude Code, Codex, Cursor CLI, opencode, GitHub Copilot CLI, Grok Build, Antigravity and any Agent Client Protocol (ACP) agent in parallel (each task in its own git worktree, on your own plans), lets you declare agents, crew, machines, skills and MCP servers as code in a repo's .wisp/ folder, and keeps every task next to the code it wrote (wisp blame, wisp resume). Desktop app for macOS, Windows and Linux; phone apps for iPhone and Android; Wisp Agents Cloud and self-hosted Grids for always-on agents.
+> Wisp Agents: the control room for your coding agents. An open-source app, terminal UI and CLI that runs Claude Code, Codex, Cursor CLI, opencode, GitHub Copilot CLI, Grok Build, Antigravity and any Agent Client Protocol (ACP) agent in parallel (each task in its own git worktree, on your own plans), lets you declare agents, crew, machines, skills and MCP servers as code in a repo's .wisp/ folder, and keeps every task next to the code it wrote (wisp blame, wisp resume). Desktop app for macOS, Windows and Linux; phone apps for iPhone and Android; Wisp Agents Cloud and self-hosted Grids for always-on agents.
 
 Install: `npm install -g wisp-agents` (Node.js 18+), `brew install --cask wispagents/tap/wisp` (desktop app), or `npx wisp-agents` to try it. Every feature works from the desktop app, the phone app, `wisp tui` and the CLI, and from your own agent through `wisp mcp`.
 
@@ -16,6 +16,11 @@ Install: `npm install -g wisp-agents` (Node.js 18+), `brew install --cask wispag
 ## Pages
 
 - [Home](https://trywisp.dev/): what Wisp Agents is, Declare · Run · Track
+- [Agents as code](https://trywisp.dev/agents-as-code.html): what it means, a working example, and how to start
+- [What git worktrees don’t isolate](https://trywisp.dev/blog/what-git-worktrees-dont-isolate.html): We ran two worktrees side by side and made them collide: ports, databases, .env files, git stash and a clean merge that was wrong. With fixes to copy.
+- [What git worktree remove deletes without asking](https://trywisp.dev/blog/git-worktree-remove-deletes-files.html): We removed worktrees holding seven kinds of leftover work. Ignored files such as .env went without a warning. How to check first, and how to get commits back.
+- [What ten git worktrees cost in disk space](https://trywisp.dev/blog/what-ten-git-worktrees-cost.html): We measured ten worktrees and three ways to fill node_modules: npm took 426 MB each, pnpm 5 MB, and a copy-on-write copy about nothing.
+- [Which prompt wrote this line?](https://trywisp.dev/blog/which-prompt-wrote-this-line.html): A squash merge erases which prompt wrote which line. We tested commits, trailers and git notes to see what survives, and what to do instead.
 - [Get the app](https://trywisp.dev/app.html): desktop downloads, the iPhone and Android apps
 - [Wisp Agents Cloud](https://trywisp.dev/cloud.html): your own instance on a server; self-hosted Grids
 - [Agents](https://trywisp.dev/agents/): how Wisp Agents runs each coding agent
@@ -28,6 +33,14 @@ Install: `npm install -g wisp-agents` (Node.js 18+), `brew install --cask wispag
 - [Copilot CLI](https://trywisp.dev/agents/copilot.html): flags, modes, models
 - [Any ACP agent](https://trywisp.dev/agents/acp.html): Gemini CLI, goose, Kiro, Qwen Code and the rest of ACP's registry, added from Settings → Agents
 - [Use Wisp Agents from your agent](https://trywisp.dev/docs/integrations/your-agent.md): MCP server and skill
+- [Conductor alternatives](https://trywisp.dev/guides/conductor-alternatives.html): Seven Conductor alternatives for running Claude Code and Codex in parallel, on Mac, Windows and Linux: Wisp Agents, Orca, Paradev, Paseo, T3 Code, cmux and Multica.
+- [Wisp Agents vs Orca](https://trywisp.dev/guides/wisp-vs-orca.html): Wisp Agents and Orca both run Claude Code, Codex and other agents in parallel worktrees. How they differ on workspace, bots, cloud, phones and history, and when to pick Wisp Agents.
+- [Wisp Agents vs T3 Code](https://trywisp.dev/guides/wisp-vs-t3-code.html): Wisp Agents vs T3 Code for running Claude Code, Codex and other coding agents. Phones, remote access, automations and history compared, and when to pick Wisp Agents.
+- [Wisp Agents vs Paseo](https://trywisp.dev/guides/wisp-vs-paseo.html): Wisp Agents vs Paseo for running Claude Code, Codex and other agents from your desktop, phone and terminal. Phones, voice, privacy, automations and history compared.
+- [Wisp Agents vs cmux](https://trywisp.dev/guides/wisp-vs-cmux.html): cmux is a native macOS terminal built for coding agents. Wisp Agents runs the agents for you. How they differ, what each costs, and why you might use both.
+- [Wisp Agents vs Multica](https://trywisp.dev/guides/wisp-vs-multica.html): Wisp Agents vs Multica for teams using Claude Code, Codex and other agents. Issue board or repo, hosting, price and licence compared, and when to pick Wisp Agents.
+- [Wisp Agents vs Paradev](https://trywisp.dev/guides/wisp-vs-paradev.html): Wisp Agents vs Paradev, the app formerly called Superset. Platforms, price, cloud workspaces, automations and history compared, and when to pick Wisp Agents.
+- [Wisp Agents vs Claude Code Projects](https://trywisp.dev/guides/wisp-vs-claude-code-projects.html): Claude Code Projects lets Claude split work into parallel cloud threads. Wisp Agents runs Claude Code, Codex and others on your own machines. How they differ, and when to pick Wisp Agents.
 - [Changelog](https://trywisp.dev/changelog.html)
 - [Privacy](https://trywisp.dev/privacy.html)
 

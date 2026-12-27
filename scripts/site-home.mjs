@@ -70,6 +70,24 @@ const calls = (kit) => `<section id="calls" class="calls" aria-labelledby="calls
     <div class="says">${CALLS.map(([k, , says]) => `<p data-call="${k}">${says}</p>`).join('')}</div>
   </section>`;
 
+/** A team hub's jobs: what starts one, who does it, what comes back. */
+const RUNS = [
+  ['An issue opens', ['triage'], 'Triager', 'The cause, in a comment'],
+  ['A pull request opens', ['reviewer'], 'Reviewer', 'What breaks, in a review'],
+  ['Someone asks in Slack', ['fixer'], 'Fixer', 'A pull request'],
+  ['It’s Thursday at 9', ['docs', 'release', 'bench'], 'Release check', 'Tests, security, notes'],
+];
+// A spirit finds its colour by id: with the hero's id, it would lose it on phones, where the hero's twin is hidden.
+const face = (name) => spiritSvg(CREW.find((c) => c.name === name).code).replace('id="g', 'id="hub-g').replace('url(#g', 'url(#hub-g');
+const hub = `<section id="hub" aria-labelledby="hub-h">
+    <h2 id="hub-h">Manage your team’s agents and workflows.</h2>
+    <p class="lead">Give your team one hub. Everyone uses the same agents, and the work runs there, even with every laptop closed.</p>
+    <ul class="runs">
+      ${RUNS.map(([when, who, name, back]) => `<li><span>${when}</span><i></i><div><span class="faces">${who.map(face).join('')}</span><b>${name}</b></div><i></i><span>${back}</span></li>`).join('\n      ')}
+    </ul>
+    <p class="get"><a href="/docs/guides/declare/team-hubs/" data-cta="team-hub">Set up your team’s hub</a></p>
+  </section>`;
+
 /** The window's three views. Radios and CSS: it works before any script, and with the arrow keys. */
 function views({ esc, shot, DESK, PHONE }) {
   const inTask = (f) => f.path.startsWith('tasks/');
@@ -98,8 +116,8 @@ export function homeBody(data, { REPO, DL, GRID, OS_ICON, SEND_ICON, esc, shot, 
 <div id="tip" hidden><b></b><span></span></div>
 
 <section class="top" aria-labelledby="hero-h">
-  <h1 id="hero-h">Your coding agents, as code.</h1>
-  <p>Declare them, run them anywhere, and track every line they write.</p>
+  <h1 id="hero-h">The control room for your coding agents.</h1>
+  <p>Run them anywhere, set them up as code, and track every line they write.</p>
   <div class="cta not-phone" id="install" data-where="hero">
     ${os.map(([k, name, file, dl]) => `<a class="btn primary for-os" data-for="${k}" href="${DL}/${file}" data-dl="${dl}">${OS_ICON[k]}Download for ${name}</a>`).join('\n    ')}
     <a class="plain" href="${GRID}/" data-cta="cloud">Open in the browser</a>
@@ -138,5 +156,6 @@ export function homeBody(data, { REPO, DL, GRID, OS_ICON, SEND_ICON, esc, shot, 
     <p class="more"><a class="btn" href="/docs/" data-cta="docs-home">Go to docs</a></p>
   </section>
   ${calls({ shot, DESK })}
+  ${hub}
 </div>`;
 }
