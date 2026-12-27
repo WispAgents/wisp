@@ -62,7 +62,8 @@ impl Runtime {
             text: &text,
             harness: &harness,
             changes: &head.changes,
-            reason: None,
+            // you hung up as it spoke: no run of yours was stopped, and there is none to pick back up
+            reason: s.talks().then_some(("Cut short", "The call ended while it was answering.")),
             signed_out: auth_failed,
         };
         let blocks = self.host.blocks();
@@ -271,6 +272,10 @@ impl Runtime {
             cache_read_tokens: turn.stats.as_ref().and_then(cache_reads),
             first: turn.idx == 0,
             inner: s.parent_id.is_some() || matches!(turn.by.as_deref(), Some("wisp" | "compact")),
+            untold: (s.state == wisp_runtime_api::model::SessionState::Running && l.run_after.is_none())
+                || (s.parent_id.is_some() && s.side_of().is_none())
+                || crate::more::waited_for(s).is_some()
+                || s.talks(),
             harness_version: harness_version(turn),
         })];
         match turn.status {

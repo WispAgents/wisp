@@ -23,6 +23,7 @@
     "runtime:setExt",
     "runtime:setState",
     "runtime:stop",
+    "runtime:waitFor",
     "stuff:read"
   ],
   "activation": ["onStartup"],

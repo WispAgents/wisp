@@ -291,12 +291,27 @@ fn by(caller: &Caller) -> Call {
 
 /// What goes to the helpers, one at a time and in order.
 enum Ask {
-    /// a job: a new helper (its parent the call's task), or the call's task itself (made with the user's own hand)
-    New { args: Box<rt::StartArgs>, own: bool },
+    /// a job: a new helper, under the task that has the call
+    New(Box<rt::StartArgs>),
     /// a job of the crew member's; `id`: what it's known by until it begins
-    Job { id: String, member: String, job: String, files: Vec<Attachment> },
-    /// more for one that's there. `wait`: after what it's doing
-    More { id: String, name: String, text: String, files: Vec<Attachment>, wait: bool },
+    Job {
+        id: String,
+        member: String,
+        job: String,
+        files: Vec<Attachment>,
+    },
+    /// the call is over: task `lead` waits for these from here on (id and name). Last, so each has its task by then
+    Over {
+        lead: String,
+        jobs: Vec<(String, String)>,
+    },
+    More {
+        id: String,
+        name: String,
+        text: String,
+        files: Vec<Attachment>,
+        wait: bool,
+    },
 }
 
 struct Helping {
@@ -305,6 +320,8 @@ struct Helping {
     state: HelperState,
     /// what it asks the user now
     ask: Option<Question>,
+    /// a job given out on this call, whose outcome its agent hasn't been told
+    due: bool,
     /// it did something for this call: the task you call about is no news until then
     worked: bool,
     look: Look,
@@ -485,13 +502,15 @@ async fn to_helpers(
 ) {
     // what became of a crew member's jobs, by the id they were handed off by: their task, or none to follow
     let mut became: HashMap<String, Option<String>> = HashMap::new();
+    // and the jobs that never started
+    let mut failed: HashMap<String, String> = HashMap::new();
     while let Some(ask) = asks.recv().await {
         match ask {
-            Ask::New { args, own } => {
+            Ask::New(args) => {
                 let new = args.id.clone().unwrap_or_else(|| SessionId(String::new())).0;
                 // under the user's own call a task with a parent is a side discussion: a helper is wisp's to start
-                let call = if own { by(&user) } else { ctx.root_call() };
-                if let Err(e) = ctx.run::<rt::Create>(&call, *args).await {
+                if let Err(e) = ctx.run::<rt::Create>(&ctx.root_call(), *args).await {
+                    failed.insert(new.clone(), e.message.clone());
                     let _ = me.send(In::NotHanded { id: new, why: e.message });
                 }
             }
@@ -499,12 +518,17 @@ async fn to_helpers(
                 let attachments = files.iter().filter_map(|f| serde_json::to_value(f).ok()).collect();
                 let args = crew::AssignArgs { id: member, prompt: job, attachments, ..crew::AssignArgs::default() };
                 let _ = me.send(match ctx.run::<crew::Assign>(&by(&user), args).await {
-                    Err(e) => In::NotHanded { id, why: e.message },
+                    Err(e) => {
+                        failed.insert(id.clone(), e.message.clone());
+                        In::NotHanded { id, why: e.message }
+                    }
                     Ok(s) => match began(&s) {
                         Ok(task) => {
                             became.insert(id.clone(), Some(task.clone()));
                             // known before what happens to it is heard; one already over by now is asked about
                             calls.helper(&task, &on);
+                            // it's the member's own task, so the call's shows it by this
+                            keep(&ctx, SessionId(task.clone()), serde_json::json!({ "from": on })).await;
                             ctx.spawn(over_already(ctx.clone(), task.clone(), me.clone()));
                             In::Began { was: id, id: task }
                         }
@@ -537,6 +561,19 @@ async fn to_helpers(
                 };
                 if let Err(e) = ctx.run::<rt::FollowUp>(&by(&user), args).await {
                     let _ = me.send(In::NotHanded { id, why: e.message });
+                }
+            }
+            Ask::Over { lead, jobs } => {
+                let mut wait = Vec::new();
+                for (id, name) in jobs {
+                    let error = failed.remove(&id);
+                    // one that isn't followed from here (it waits its turn, or is on another computer) tells them itself
+                    let Some(id) = became.get(&id).cloned().unwrap_or(Some(id)) else { continue };
+                    wait.push(rt::WaitedJob { id: SessionId(id), name, error });
+                }
+                let a = rt::WaitForArgs { id: SessionId(lead.clone()), jobs: wait };
+                if let Err(e) = ctx.run::<rt::WaitFor>(&ctx.root_call(), a).await {
+                    tracing::warn!(task = %lead, "call: its jobs report to nobody: {}", e.message);
                 }
             }
         }
@@ -688,7 +725,16 @@ impl Line {
         if let Some((id, working)) = self.set.main.clone() {
             self.calls.helper(&id, &self.set.id);
             let state = if working { HelperState::Working } else { HelperState::Done };
-            self.helpers.push(Helping { id, name: MAIN.to_owned(), state, ask: None, worked: working, look: Look::No, theirs: false });
+            self.helpers.push(Helping {
+                id,
+                name: MAIN.to_owned(),
+                state,
+                ask: None,
+                due: false,
+                worked: working,
+                look: Look::No,
+                theirs: false,
+            });
         }
         let made = self.ctx.run::<rt::Create>(&by(&self.set.user), start).await?;
         self.made = true;
@@ -721,6 +767,7 @@ impl Line {
                 name,
                 state: HelperState::Working,
                 ask: None,
+                due: false,
                 worked: true,
                 look: Look::No,
                 theirs: false,
@@ -967,7 +1014,13 @@ impl Line {
                     let now = prompt::helpers(self.helpers.iter().map(|h| (h.name.as_str(), at(h.state))));
                     self.ask(turn, prompt::said(&words, cut.as_deref()) + &now, true);
                 }
-                Act::Tell { turn, news } => self.ask(turn, news, false),
+                Act::Tell { turn, news } => {
+                    // over, and its agent hears how: nothing is left to tell once they hang up
+                    for h in self.helpers.iter_mut().filter(|h| !matches!(h.state, HelperState::Working | HelperState::Needs)) {
+                        h.due &= !news.contains(&prompt::helper(&h.name, ""));
+                    }
+                    self.ask(turn, news, false);
+                }
             }
         }
     }
@@ -1203,7 +1256,7 @@ impl Line {
         // two tasks of one name are told apart
         let same = self.helpers.iter().filter(|h| h.name.starts_with(&clip_name(&t.title))).count();
         let name = if same == 0 { clip_name(&t.title) } else { format!("{} {}", clip_name(&t.title), same + 1) };
-        self.helpers.push(Helping { id: t.id, name, state, ask: None, worked: false, look: Look::No, theirs: true });
+        self.helpers.push(Helping { id: t.id, name, state, ask: None, due: false, worked: false, look: Look::No, theirs: true });
     }
 
     fn hand_off(&mut self, to: &str, job: String, files: Vec<Attachment>) -> String {
@@ -1229,6 +1282,8 @@ impl Line {
             // more of the task's own work goes after what it's doing; a word to a helper is about the job it's on
             let (id, name, busy) = (h.id.clone(), h.name.clone(), h.state == HelperState::Working);
             (h.state, h.ask) = (HelperState::Working, None);
+            // one it was given here is waited for again; another task of theirs tells them itself
+            h.due = !h.theirs && self.of.as_deref() != Some(h.id.as_str());
             let _ = self.ask.send(Ask::More { id, name: name.clone(), text: job, files, wait: main });
             self.helpers_changed();
             let when = if main && busy { "It takes this up after what it's doing now." } else { "It's on it." };
@@ -1243,6 +1298,7 @@ impl Line {
                 name: name.clone(),
                 state: HelperState::Working,
                 ask: None,
+                due: true,
                 worked: true,
                 look: Look::No,
                 theirs: false,
@@ -1253,7 +1309,7 @@ impl Line {
                 "{name} is starting, as your own job. You'll get a [helper {name}] message. Your turn is over: write nothing more."
             );
         }
-        // the first job of a call from New task is the task; everything after is a helper of it
+        // the first job of a call from New task is what "the task" means on it
         let first = self.set.main.is_none();
         // by the name the agent gave it: told another, it takes the job for one it hasn't handed off yet
         let name = if main { MAIN.to_owned() } else { called };
@@ -1263,12 +1319,13 @@ impl Line {
             self.set.main = Some((id.clone(), true));
         } else {
             let h = &self.set.helper;
-            args = rt::StartArgs { title: Some(name.clone()), ..args };
             (args.agent, args.model, args.mode) = (h.agent.clone(), h.model.clone(), h.mode);
             (args.cwd, args.effort, args.account) = (h.cwd.clone(), h.effort.clone(), h.account.clone());
             args.worktree = Some(false);
-            args.parent_id = self.set.main.as_ref().map(|m| SessionId(m.0.clone()));
         }
+        args.title = (!main).then(|| name.clone());
+        // under the task whose conversation the call is in, where a subagent of it would be
+        args.parent_id = Some(SessionId(self.lead().to_owned()));
         self.calls.helper(&id, &self.set.id);
         self.handed.push(id.clone());
         self.helpers.push(Helping {
@@ -1276,13 +1333,27 @@ impl Line {
             name: name.clone(),
             state: HelperState::Working,
             ask: None,
+            due: true,
             worked: true,
             look: Look::No,
             theirs: false,
         });
-        let _ = self.ask.send(Ask::New { args: Box::new(args), own: first });
+        let _ = self.ask.send(Ask::New(Box::new(args)));
         self.helpers_changed();
         format!("{name} has it and is starting. You'll get a [helper {name}] message. Your turn is over: write nothing more.")
+    }
+
+    /// The task that has the call: the one it's about, else its own.
+    fn lead(&self) -> &str {
+        self.of.as_deref().unwrap_or(&self.set.id)
+    }
+
+    /// The jobs whose outcome wasn't told on the call are its task's to wait for, as its own subagents' are (ADR-0270).
+    fn leave_jobs(&self) {
+        let jobs: Vec<_> = self.helpers.iter().filter(|h| h.due).map(|h| (h.id.clone(), h.name.clone())).collect();
+        if !jobs.is_empty() {
+            let _ = self.ask.send(Ask::Over { lead: self.lead().to_owned(), jobs });
+        }
     }
 
     async fn hang_up(&mut self, why: &str, lasted: Duration) {
@@ -1295,8 +1366,8 @@ impl Line {
         // words on their way to it land first, or they'd start it again after it's let go
         let _ = tokio::time::timeout(Duration::from_secs(5), self.going.lock()).await;
         let (ctx, id) = (&self.ctx, SessionId(self.set.id.clone()));
-        // `task`: what it was about, or began
-        let value = serde_json::json!({ "seconds": lasted.as_secs(), "task": self.set.main.as_ref().map(|m| &m.0) });
+        // `task`: what it was about
+        let value = serde_json::json!({ "seconds": lasted.as_secs(), "task": self.of });
         // first, so the conversation it's in shows it as you hang up. A task of its own says it once it can be written to
         if self.of.is_some() {
             keep(ctx, id.clone(), value.clone()).await;
@@ -1322,6 +1393,7 @@ impl Line {
                             tracing::warn!("call: it left the list: {}", e.message);
                         }
                     }
+                    self.leave_jobs();
                     return;
                 }
                 Err(e) => why = e.message,
@@ -1329,6 +1401,7 @@ impl Line {
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
         tracing::warn!(call = %id.0, "call: its agent wasn't let go: {why}");
+        self.leave_jobs();
     }
 }
 
@@ -1517,5 +1590,144 @@ mod tests {
         assert_eq!(outcome(&TurnEnd::Stopped, ""), "It was stopped before it finished.");
         assert!(!outcome(&TurnEnd::Stopped, "Editing").contains("done"));
         assert_eq!(outcome(&TurnEnd::Failed("no".into()), ""), "It failed: no");
+    }
+
+    /// wisp.runtime as a call uses it: what it was asked, in order.
+    #[derive(Clone, Default)]
+    struct Asked(Arc<Mutex<Vec<(&'static str, Value)>>>);
+    impl Asked {
+        fn note(&self, what: &'static str, a: &impl serde::Serialize) {
+            lock(&self.0).push((what, serde_json::to_value(a).unwrap_or_default()));
+        }
+        fn all(&self, what: &str) -> Vec<Value> {
+            lock(&self.0).iter().filter(|a| a.0 == what).map(|a| a.1.clone()).collect()
+        }
+        async fn wait(&self, what: &str, n: usize) -> Vec<Value> {
+            for _ in 0..1000 {
+                if self.all(what).len() >= n {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            self.all(what)
+        }
+    }
+    struct Runtime(Asked);
+    impl wisp_kernel::Plugin for Runtime {
+        fn manifest(&self) -> wisp_kernel::Manifest {
+            let m = serde_json::json!({ "wispPlugin": 1, "id": "wisp.runtime", "version": "1.0.0-alpha.1", "api": "^1" });
+            wisp_kernel::Manifest::from_value(m).unwrap_or_else(|e| panic!("{e:?}"))
+        }
+        fn setup(&self, s: &mut wisp_kernel::Setup) -> Result<()> {
+            let k = self.0.clone();
+            s.command::<rt::Create, _, _>(move |_ctx, _call, a| {
+                k.note("create", &a);
+                async move {
+                    if a.prompt == "never starts" {
+                        return Err(WireError::invalid("no such model"));
+                    }
+                    Ok(rt::Created { id: a.id.unwrap_or_else(|| SessionId("none".into())), turn_id: Some(TurnId("hello".into())) })
+                }
+            });
+            let k = self.0.clone();
+            s.command::<rt::WaitFor, _, _>(move |_ctx, _call, a| {
+                k.note("waitFor", &a);
+                async { Ok(rt::Ack {}) }
+            });
+            let k = self.0.clone();
+            s.command::<rt::SetExt, _, _>(move |_ctx, _call, a| {
+                k.note("setExt", &a);
+                async { Ok(rt::Ack {}) }
+            });
+            s.command::<rt::PutToWork, _, _>(|_ctx, _call, _a| async { Ok(rt::Ack {}) });
+            s.command::<rt::SetState, _, _>(|_ctx, _call, _a| async { Ok(rt::Ack {}) });
+            s.command::<rt::Stop, _, _>(|_ctx, _call, _a| async { Ok(rt::Ack {}) });
+            s.command::<rt::FollowUp, _, _>(|_ctx, _call, _a| async {
+                serde_json::from_value::<rt::FollowedUp>(serde_json::json!({})).map_err(|e| WireError::internal(e.to_string()))
+            });
+            Ok(())
+        }
+    }
+
+    /// wisp.call with its own manifest: what it may not run is refused here too.
+    struct Itself;
+    impl wisp_kernel::Plugin for Itself {
+        fn manifest(&self) -> wisp_kernel::Manifest {
+            crate::CallPlugin.manifest()
+        }
+        fn setup(&self, _s: &mut wisp_kernel::Setup) -> Result<()> {
+            Ok(())
+        }
+    }
+
+    /// Nobody speaks; it's only there.
+    struct Silent(Mutex<Vec<mpsc::Sender<Heard>>>);
+    impl VoiceService for Silent {
+        fn prepare(&self, _progress: mpsc::Sender<f64>) -> wisp_kernel::BoxFuture<'static, Result<()>> {
+            Box::pin(async { Ok(()) })
+        }
+        fn open(&self, _id: String) -> wisp_kernel::BoxFuture<'static, Result<mpsc::Receiver<Heard>>> {
+            let (tx, rx) = mpsc::channel(8);
+            lock(&self.0).push(tx);
+            Box::pin(async move { Ok(rx) })
+        }
+        fn audio(&self, _id: &str, _pcm: &[u8]) -> bool {
+            true
+        }
+        fn judge(&self, _id: &str) {}
+        fn next(&self, _id: &str) {}
+        fn close(&self, _id: &str) {}
+        fn speak(&self, _text: String, _voice: &str) -> mpsc::Receiver<Vec<u8>> {
+            mpsc::channel(1).1
+        }
+    }
+
+    /// Every job of a call is a helper of the task that has it, the first one too, and what isn't over as you hang up is that
+    /// task's to wait for.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_calls_jobs_are_its_tasks_helpers_and_left_to_it() {
+        for about in [None, Some("the-task")] {
+            let asked = Asked::default();
+            let k = wisp_testkit::TestApp::new().with(Runtime(asked.clone())).with(Itself).start().await;
+            let ctx = k.ctx("wisp.call").unwrap_or_else(|| panic!("no call"));
+            let calls = Arc::new(Calls::default());
+            let rx = calls.open("c", "line");
+            let set = Setup {
+                id: "c".into(),
+                main: about.map(|t| (t.to_owned(), false)),
+                helper: rt::StartArgs::default(),
+                who: None,
+                agent: None,
+                cwd: Some("/code/web".into()),
+                start: rt::StartArgs::default(),
+                after: rt::PutToWorkArgs::default(),
+                user: Caller::user(),
+            };
+            let voice = Arc::new(Silent(Mutex::default()));
+            let on = tokio::spawn(run(ctx, calls.clone(), voice, set, rx));
+            for (to, job) in [("list query", "Make it fast"), ("docs", "Write them"), ("third", "never starts")] {
+                let (reply, answer) = oneshot::channel();
+                calls.tell("c", || In::HandOff(HandOff { to: to.into(), task: None, job: job.into(), files: Vec::new(), reply }));
+                assert!(answer.await.is_ok_and(|a| a.is_ok()), "{to}");
+            }
+            let made = asked.wait("create", 4).await;
+            let lead = about.unwrap_or("c");
+            let of: Vec<_> = made[1..].iter().map(|a| (a["parentId"].as_str(), a["title"].as_str())).collect();
+            assert_eq!(of, [(Some(lead), Some("list query")), (Some(lead), Some("docs")), (Some(lead), Some("third"))]);
+            let id = |i: usize| made[i]["id"].as_str().unwrap_or_default().to_owned();
+            calls.tell("c", || In::End("you hung up".into()));
+            assert!(on.await.is_ok());
+            let left = asked.wait("waitFor", 1).await;
+            assert_eq!(left[0]["id"], lead);
+            let names: Vec<_> = left[0]["jobs"].as_array().into_iter().flatten().map(|j| (j["id"].as_str(), j["error"].as_str())).collect();
+            assert_eq!(names, [(Some(&*id(1)), None), (Some(&*id(2)), None), (Some(&*id(3)), Some("no such model"))]);
+        }
+    }
+
+    /// One whose outcome was heard on the call isn't told again after it.
+    #[test]
+    fn a_name_is_found_in_what_was_told() {
+        let news = prompt::helper("docs", "It's done.") + "\n" + &prompt::helper("list query", "It's done.");
+        assert!(news.contains(&prompt::helper("list query", "")) && !news.contains(&prompt::helper("list", "")));
     }
 }

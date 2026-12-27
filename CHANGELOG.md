@@ -39,6 +39,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **A call's helpers are in its task, and it waits for them after you hang up.** They weren't shown there: the first job was a
+  task apart and the rest were under that one. Now every helper is listed in the call's task, during the call and after. When you
+  hang up, the task stays in Working until they're done, its agent gets what they did and writes to you, and you're notified once,
+  on the desktop and the phone. One that failed or never started is in that answer. A helper that asks you something now says so
+  on the desktop too. Your phone no longer gets "It's done" for each helper, or for each answer on a call (ADR-0270).
 - **A call's red button says *Hang up*.** It said *End*. It's the same on the call's page, its line over the prompt box, its small
   window, the phone's bar and its row in the list, and the bars now fit a 320 pt phone and large text.
 - **A call you hung up is a task like any other.** One you started from New task, or to a crew member, had no prompt box once it

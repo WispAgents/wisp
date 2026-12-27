@@ -42,7 +42,7 @@ pub(crate) use ask::{ask_id, reconcile_ask};
 pub(crate) use background::{keep_stopped_background, take_stopped_background};
 pub(crate) use propose::take_applied;
 pub(crate) use quick::QuickRuns;
-pub(crate) use report_back::{lead_of, still_working};
+pub(crate) use report_back::{lead_of, still_working, waited_for};
 pub(crate) use retitle::NAME_TASKS;
 pub(crate) use rewind::{as_resumed, cut_run, has_conversation, sent_after, talked, tells_all, tells_call};
 pub(crate) use sign_in::SignIn;

@@ -103,7 +103,7 @@ fn a_job_elsewhere_stands_as_its_machine_answers() {
 
 #[test]
 fn the_report_back_text_is_the_header_then_each_report_apart() {
-    let t = owed::report_text(&["### a".into(), "### b".into()]);
+    let t = owed::report_text(&["### a".into(), "### b".into()], false);
     assert_eq!(
         t,
         "Subagents you delegated to earlier have finished. Review their work below and carry on with the task.\n\n### a\n\n---\n\n### b"
