@@ -1,12 +1,12 @@
 name: tauri
 
-# desktop/src-tauri compiles: on Linux for a PR, on each OS on main (ADR-0281). The native app is packed with it (tauri-package.yml, tauri-windows.yml).
+# desktop/src-tauri compiles: on Linux for a PR, on each OS on a release (ADR-0291). The native app is packed with it (tauri-package.yml, tauri-windows.yml).
 on:
   pull_request:
     paths: ['desktop/**', '.github/workflows/tauri.yml']
   push:
     branches: [main]
-    paths: ['desktop/**', '.github/workflows/tauri.yml']
+    paths: [npm/wisp-agents/package.json] # a release's version bump (ADR-0291)
 
 permissions:
   contents: read
