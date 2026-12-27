@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.0.0-alpha.52] - 2026-12-27
+
 ### Added
 
 - **Tasks side by side.** Drag a task from the list onto the page and have several on screen, each as wide and as tall as you make
@@ -106,6 +108,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **The phone app says when an update is out.** A line on Home, and in Settings, General, says *Update available* and opens Google
   Play or TestFlight. It shows only once the store can install the new build. Hide it on Home and it stays hidden until the
   build after that one.
+- **Bring in what you did with other agents.** Before your first task, Home says how many sessions Claude Code, Codex, opencode,
+  Cursor, Grok and Antigravity left on the computer. It opens a list by project, the last 30 days ticked, with a search and an
+  agent to pick, and one press brings them in. Each is then a task you go on with in the same session. The last 7 days are in your
+  list, older ones in Settled. Find it again in Settings, *Past sessions*.
+- **AWS sandboxes that start in seconds.** Pick *AWS (Lambda MicroVMs)* when you add a place for sandboxes. AWS prepares the
+  sandbox image once, in a few minutes, then each sandbox starts from it. *AWS (ECS Fargate)* stays for sandboxes that
+  run longer than 8 hours.
+- **A sandbox that gets killed no longer takes its task with it.** On your own Docker or cloud, wisp keeps a copy of the task
+  here while it runs: the conversation, commits and changes. If the sandbox runs out of memory or is stopped from outside,
+  the task stays in your list with why it ended and its log. Reply to go on in a new sandbox.
 
 ### Changed
 
@@ -136,6 +148,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   8 GB, two for 16, eight at most), and one you haven't written to for 10 minutes stops: its next message takes about a second
   more, and nothing of the conversation is lost. Change both in Settings, Agents: *How many stay running* and *Stop one after*
   (ADR-0252).
+- **The phone apps come out with every wisp release.** Each release now also goes to Google Play's testing tracks and to
+  TestFlight. They had stayed at 1.0.0-alpha.39's version since 12 December, apart from builds sent by hand.
+- **Own worktree or project folder is picked where you pick the computer.** The menu over the box that says where a new task
+  runs has *Works in*, and the box says which one it is. It left the + menu. What you pick is kept for the next tasks. A project
+  that has its own rule for worktrees keeps it: there your pick is for that one task.
+
+- **A sandbox gets to your task sooner.** Your computer no longer waits for a new sandbox to list its coding agents before it
+  uses it, and the sandbox starts the task first and looks for them after. A task's agent no longer waits for the
+  sandbox's browser to start either: it opens the first time something uses it.
 
 ### Fixed
 
@@ -162,36 +183,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   now skips the ones that are signed out, so on a new cloud computer it's opencode, which needs no account. What you pick stays.
 - **The phone waits for your cloud computer to wake.** It gave up after 4 seconds and asked you to try again, when a cloud computer
   takes up to a minute the first time. Now it says so and opens by itself.
-
-## [1.0.0-alpha.51] - 2026-12-26
-
-### Added
-
-- **Bring in what you did with other agents.** Before your first task, Home says how many sessions Claude Code, Codex, opencode,
-  Cursor, Grok and Antigravity left on the computer. It opens a list by project, the last 30 days ticked, with a search and an
-  agent to pick, and one press brings them in. Each is then a task you go on with in the same session. The last 7 days are in your
-  list, older ones in Settled. Find it again in Settings, *Past sessions*.
-- **AWS sandboxes that start in seconds.** Pick *AWS (Lambda MicroVMs)* when you add a place for sandboxes. AWS prepares the
-  sandbox image once, in a few minutes, then each sandbox starts from it. *AWS (ECS Fargate)* stays for sandboxes that
-  run longer than 8 hours.
-- **A sandbox that gets killed no longer takes its task with it.** On your own Docker or cloud, wisp keeps a copy of the task
-  here while it runs: the conversation, commits and changes. If the sandbox runs out of memory or is stopped from outside,
-  the task stays in your list with why it ended and its log. Reply to go on in a new sandbox.
-
-### Changed
-
-- **The phone apps come out with every wisp release.** Each release now also goes to Google Play's testing tracks and to
-  TestFlight. They had stayed at 1.0.0-alpha.39's version since 12 December, apart from builds sent by hand.
-- **Own worktree or project folder is picked where you pick the computer.** The menu over the box that says where a new task
-  runs has *Works in*, and the box says which one it is. It left the + menu. What you pick is kept for the next tasks. A project
-  that has its own rule for worktrees keeps it: there your pick is for that one task.
-
-- **A sandbox gets to your task sooner.** Your computer no longer waits for a new sandbox to list its coding agents before it
-  uses it, and the sandbox starts the task first and looks for them after. A task's agent no longer waits for the
-  sandbox's browser to start either: it opens the first time something uses it.
-
-### Fixed
-
 - **A task's Disk is measured wherever it works.** *Activity* said "Not measured" for good when a task worked in the project's
   own folder, and for hours in a new worktree on a busy computer. Now the open task's folder is measured in the background, and
   *Activity* and *Resources* say how much of it is builds (`target/`, `node_modules/`, `.next/`, `.turbo/`). In a shared folder

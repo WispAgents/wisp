@@ -2,7 +2,7 @@
   "wispPlugin": 1,
   "id": "wisp.gitlab",
   "name": "GitLab",
-  "version": "1.0.0-alpha.51",
+  "version": "1.0.0-alpha.52",
   "api": "^1",
   "description": "wisp.gitlab: merge requests on gitlab.com and self-hosted GitLab, a ship.forge for wisp.ship (ADR-0265). Off until you switch it on; signs in with a token saved in Secrets, or as the glab CLI",
   "server": {

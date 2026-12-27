@@ -1,7 +1,7 @@
 {
   "name": "wisp-mobile",
   "private": true,
-  "version": "1.0.0-alpha.51",
+  "version": "1.0.0-alpha.52",
   "description": "wisp on Android and iPhone: the native app (apps/native) with what only each system can do around it (the Keystore and the Keychain, SSH, notifications). Each wisp release sets the version here (release.mjs set-plugins), which publishes the phone apps.",
   "type": "module",
   "scripts": {
