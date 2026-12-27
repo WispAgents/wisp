@@ -17,6 +17,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A task's buttons stay at the right when Activity is open.** With *Tasks side by side* on, Activity stood beside the whole page and
+  pushed them to its left. It's part of its task now, under the task's title and buttons, also with several on screen.
 - **The box over your other apps answers you.** Esc closes it and keeps your words. Once you send a task, a line at the bottom of the
   screen says it's starting, that it started, or why it didn't. In the menu bar wisp is its mark instead of its name, and its window
   lists your newest finished tasks under what's working, each with its agent and how long ago. Esc closes that one too.

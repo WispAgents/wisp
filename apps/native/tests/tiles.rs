@@ -284,6 +284,34 @@ fn a_task_that_is_done_leaves_its_room_to_the_others() {
 }
 
 #[test]
+fn activity_is_in_its_task_under_the_buttons() {
+    let _hand = alone();
+    for tiled in [false, true] {
+        let mut rt = open(tiled, (1700.0, 900.0));
+        let before = at(&rt, "more");
+        rt.update(|s, _| s.toggle_activity());
+        rest(&mut rt);
+        let (more, list) = (at(&rt, "more"), at(&rt, "activity-side"));
+        assert!(same(before, more), "{tiled}: the buttons stay: {before:?} then {more:?}");
+        assert!(more[0] > list[0] && more[1] + more[3] <= list[1], "{tiled}: over it: {more:?} {list:?}");
+        assert!(near(list[0] + list[2], 1700.0), "{tiled}: {list:?}");
+    }
+    let mut rt = open(true, (1700.0, 900.0));
+    rt.update(|s, _| {
+        s.open_tile("b");
+        s.toggle_activity();
+    });
+    rest(&mut rt);
+    for id in ["a", "b"] {
+        rt.update(move |s, _| s.go(Page::Task(id.to_owned())));
+        rest(&mut rt);
+        let (tile, list, more) = (at(&rt, &format!("tile-{id}")), at(&rt, "activity-side"), at(&rt, "more"));
+        assert!(near(tile[0] + tile[2], list[0] + list[2]) && list[0] > tile[0], "{id}: {tile:?} {list:?}");
+        assert!(more[1] + more[3] <= list[1], "{id}: {more:?} {list:?}");
+    }
+}
+
+#[test]
 fn off_or_on_a_phone_a_task_is_alone_as_ever() {
     let _one = alone();
     for (on_, size) in [(false, (1400.0, 800.0)), (true, (390.0, 844.0))] {
