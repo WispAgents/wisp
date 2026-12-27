@@ -76,6 +76,8 @@ function views({ esc, shot, DESK, PHONE }) {
   const both = (pic) => pic.replace('<picture>', `<picture>${small}`);
   const code = DEMO.files.map((f, i) => `<figure class="page" data-file="${i}"><figcaption>.wisp/${esc(f.path)}</figcaption><ol tabindex="0" aria-label="${esc(name(f))}">${f.text.trimEnd().split('\n').map((l) => `<li><code>${paint(l, f.path, esc) || ' '}</code></li>`).join('')}</ol></figure>`).join('');
   const cli = DEMO.cli.map((c) => `<p><b>$ ${esc(c.cmd)}</b></p><pre>${esc(c.out.trimEnd())}</pre>`).join('');
+  // the terminal app's screen, cell for cell: a wide one, and the one a phone's width gets
+  const screen = (size, cols) => `<div class="screen ${size}" style="--cols:${cols};--rows:${DEMO.tui[size].length}">${DEMO.tui[size].map((row) => `<div>${row.map(([t, c]) => `<span${c ? ` class="${c}"` : ''} style="--n:${[...t].length}">${/low|high/.test(c) ? '' : esc(t)}</span>`).join('')}</div>`).join('')}</div>`;
   return `<div class="view v-app">
         <div class="desk"><span class="lights"><i></i><i></i><i></i></span>${both(shot('native-task', DESK, [1280, 800], 'The desktop app: a finished task that limits /login, with the project’s other tasks beside it', { sizes: '(max-width: 1240px) 90vw, 1120px', eager: true }))}</div>
         <div class="hand">${shot('native-home', PHONE, [390, 844], 'The phone app: two tasks work, four are finished', { sizes: '230px' })}</div>
@@ -84,7 +86,8 @@ function views({ esc, shot, DESK, PHONE }) {
         <div class="tree" role="radiogroup" aria-label="Files in .wisp"><p>.wisp</p>${DEMO.files.filter((f) => !inTask(f)).map((f) => pick(f, DEMO.files.indexOf(f))).join('')}<p class="dir">tasks</p>${DEMO.files.filter(inTask).map((f) => pick(f, DEMO.files.indexOf(f))).join('')}</div>
         ${code}
       </div>
-      <div class="view v-cli"><div class="term-in" tabindex="0" role="region" aria-label="The same tasks from the command line">${cli}</div></div>`;
+      <div class="view v-cli"><div class="term-in" tabindex="0" role="region" aria-label="The same tasks from the command line">${cli}</div></div>
+      <div class="view v-tui" role="img" aria-label="The terminal app: the same finished task, with the project’s other tasks beside it">${screen('wide', 128)}${screen('small', 46)}</div>`;
 }
 
 export function homeBody(data, { REPO, DL, GRID, OS_ICON, SEND_ICON, esc, shot, DESK, PHONE }) {
@@ -109,7 +112,7 @@ export function homeBody(data, { REPO, DL, GRID, OS_ICON, SEND_ICON, esc, shot, 
     <button class="btn ghost" type="button" data-send>${SEND_ICON}<span>Send it to my computer</span></button>
   </div>
   <div class="stage">
-    <div class="rim">${sits(0, 4)}<fieldset class="see"><legend>The same work, seen in</legend>${see('app', 'App', true)}${see('code', 'Code')}${see('cli', 'CLI')}</fieldset>${sits(1, 6)}</div>
+    <div class="rim">${sits(0, 4)}<fieldset class="see"><legend>The same work, seen in</legend>${see('app', 'App', true)}${see('code', 'Code')}${see('cli', 'CLI')}${see('tui', 'TUI')}</fieldset>${sits(1, 6)}</div>
     <div class="win">
       ${views({ esc, shot, DESK, PHONE })}
     </div>

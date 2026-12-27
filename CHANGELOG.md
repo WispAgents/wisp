@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **trywisp.dev shows the terminal app.** The window on the home page has *TUI* after App, Code and CLI: the same tasks in `wisp tui`.
 - **trywisp.dev shows team hubs.** The home page ends with what a team's hub does: what starts each job, which agent or workflow does
   it, and what comes back.
 - **Dictation shows which words may still change, and you can cancel it.** Words the ear hasn't settled on are grey and turn black
