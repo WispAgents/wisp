@@ -569,7 +569,6 @@ const phoneShot = (name, alt, o) => `<div class="phone">${shot(name, PHONE, [390
 /** Spirits of the home page's crew, on the edge of what follows. */
 const perch = (...ix) => `<div class="perch" aria-hidden="true">${ix.map((i) => spiritSvg(CREW[i].code)).join('')}</div>`;
 
-const SEND_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M12 3v12M7 8l5-5 5 5"/></svg>';
 const install = (cmd = 'npx wisp-agents') =>
   `<div class="install"><span class="dollar" aria-hidden="true">$</span><code>${esc(cmd)}</code><button class="copy" type="button" data-copy="${esc(cmd)}" aria-label="Copy command">${COPY_ICON}</button></div>`;
 /** One task four ways: the desktop app, the phone app, the terminal UI and the command line. `desktop`, `phone`,
@@ -609,7 +608,7 @@ const FAQ = [
 // ---------- the home page ----------
 
 function landing(field) {
-  const body = homeBody(field, { REPO, DL, GRID, OS_ICON, SEND_ICON, esc, shot, DESK, PHONE });
+  const body = homeBody(field, { REPO, DL, GRID, OS_ICON, esc, shot, DESK, PHONE });
   const homeDesc = 'Wisp Agents is an open-source app, TUI and CLI to run Claude Code, Codex and Cursor in parallel, declare agents as code, and track every line they write.';
   return page({
     path: '/',

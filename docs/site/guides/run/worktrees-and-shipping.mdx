@@ -115,7 +115,7 @@ wisp ship <id> --draft
 ## Checks, reviews and conflicts
 
 The **Review** tab follows the pull request: its checks, its reviews and comments, and whether it can merge. Wisp Agents
-checks GitHub every minute.
+checks GitHub (or GitLab) every minute.
 
 - **A failing check:** **Fix** puts the check's name and the end of its log in the reply box. Read it, then
   send.
@@ -169,6 +169,37 @@ wisp merge <id>
 ```
 </TabItem>
 </Tabs>
+
+## Repos on GitLab
+
+Everything above works for merge requests on gitlab.com and on your own GitLab server: **Ship it** opens the merge
+request, the **Review** tab follows its pipeline's jobs, approvals, threads and conflicts, **Fix** sends a failing job's log to
+the agent, and **Merge** squashes what you reviewed. It's off until you switch it on:
+
+<Tabs syncKey="way">
+<TabItem label="Desktop app">
+**Settings** → **Pull requests** → **GitLab**. If your server's name doesn't start with `gitlab.`, put its address in **Your own
+GitLab**.
+</TabItem>
+<TabItem label="CLI">
+```sh
+wisp settings set gitlab.enabled true
+wisp settings set gitlab.hosts git.acme.com      # only when its name doesn't start with gitlab.
+```
+</TabItem>
+</Tabs>
+
+Then sign in, either way:
+
+- `glab auth login`, if you use GitLab's CLI (`--hostname git.acme.com` for your own server).
+- An access token with the `api` scope, saved in Settings → Secrets as `GITLAB_TOKEN`. For your own server the name has its
+  host: `GITLAB_TOKEN_GIT_ACME_COM` for `git.acme.com` (`.` and `:` become `_`, `-` becomes `__`).
+
+On your computer, pushing uses the git sign-in you already have for that server. On a team's hub,
+[the token does both](../../declare/team-hubs/#repos-on-gitlab).
+
+Triggers from issues, CI and review requests hear of GitHub only; a
+[GitLab webhook](../../declare/team-hubs/#from-gitlab) can start work instead.
 
 ## Tidy up
 

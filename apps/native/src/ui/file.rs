@@ -4,37 +4,43 @@ use rune::{El, col, el, row, text, text_input};
 use rune_kit::CodeEditor;
 
 use super::desk::{act, card};
-use super::{Look, button, ic, icon_button};
-use crate::files::Opened;
+use super::{Look, button, ic};
+use crate::files::{Hit, Opened, editor_in};
 use crate::icons;
 use crate::state::App;
 use crate::theme;
 
-pub fn view(app: &App, f: &Opened, l: &Look) -> El {
-    let (dir, name) = f.path.rsplit_once('/').unwrap_or(("", &f.path));
+pub fn view(app: &App, f: &Opened, second: bool, l: &Look) -> El {
     let say = match (f.busy, f.changed()) {
         (true, true) => "Saving",
         (true, false) => "Opening",
         (_, true) => "Not saved",
         _ => "",
     };
-    let writer = f.why.iter().rev().find(|w| w.0 <= f.lines().0).filter(|_| !f.busy);
     let head = row()
         .key("file-head")
         .w_full()
         .h(44.0)
-        .pl(12.0)
+        .pl(20.0)
         .pr(12.0)
         .gap(6.0)
         .center_y()
-        .child(icon_button("file-back", &icons::BACK, "Back to the changes", l).on_press(App::close_file))
-        .child(text(name.to_owned()).font(theme::row_b()).color(l.t.ink).truncate().shrink())
-        .child(text(dir.to_owned()).font(theme::small()).color(l.t.mut_).truncate_head().shrink_by(4.0).min_w(0.0))
+        .child(text(f.path.clone()).font(theme::small()).color(l.t.mut_).truncate_head().shrink().min_w(0.0))
         .child(el().grow(1.0))
         .child(text(say).font(theme::small()).color(l.t.mut_).nowrap())
         // one that isn't here has nothing to save or ask about
-        .children(f.bad.is_empty().then(|| act("file-ask", "Ask about it", l).on_press(App::ask_about_file)))
-        .children(f.bad.is_empty().then(|| button("file-save", "Save", f.changed() && !f.busy, l).on_press(App::save_file)));
+        .children(f.bad.is_empty().then(|| {
+            act("file-ask", "Ask about it", l).on_press(move |s: &mut App, tx: &mut rune::Tx| {
+                s.face(second);
+                s.ask_about_file(tx);
+            })
+        }))
+        .children(f.bad.is_empty().then(|| {
+            button("file-save", "Save", f.changed() && !f.busy, l).on_press(move |s: &mut App| {
+                s.face(second);
+                s.save_file();
+            })
+        }));
     if !f.bad.is_empty() {
         return col().grow(1.0).min_h(0.0).w_full().child(head).child(col().px(20.0).py(12.0).child(super::warned(
             "bad",
@@ -42,7 +48,67 @@ pub fn view(app: &App, f: &Opened, l: &Look) -> El {
             l,
         )));
     }
-    let foot = writer.map(|(_, task, title)| {
+    let here = app.is_here(app.draft_key());
+    let edit = super::lens::marked(CodeEditor::new(&f.text), app, f, l)
+        .key(editor_in(second))
+        .label(f.path.clone())
+        .language_opt(rune_kit::syntax::lang_for_path(&f.path).map(str::to_owned))
+        .style(theme::CODE)
+        .wrap(false)
+        .plain()
+        .internal_scroll(true)
+        .highlight_active_line(true)
+        .on_edit_opt(move |s: &mut App| s.typed_in(second))
+        .on_key(|s: &mut App, e, tx| s.editor_key(e, tx))
+        .on_change(|s: &mut App, _| s.file_typed())
+        .field_menu(
+            move |_: &mut App, _, m| {
+                let m = if here { m.separator().item(rune::PopupItem::new("editor", "Open in your editor")) } else { m };
+                m.separator()
+                    .item(rune::PopupItem::new("go", "Go to where it's declared"))
+                    .item(rune::PopupItem::new("uses", "Where it's used"))
+                    .item(rune::PopupItem::new("rename", "Rename it\u{2026}"))
+                    .item(rune::PopupItem::new("what", "What is it?"))
+                    .item(rune::PopupItem::new("ask", "Ask about these lines"))
+            },
+            move |s: &mut App, id, at, tx| {
+                s.face(second);
+                match id {
+                    "go" => s.go_to_name(at.hit_offset().unwrap_or(at.caret())),
+                    "uses" => s.uses_of(at.hit_offset().unwrap_or(at.caret())),
+                    "rename" => s.rename_name(at.hit_offset().unwrap_or(at.caret()), tx),
+                    "what" => s.what_is(at.hit_offset().unwrap_or(at.caret())),
+                    "ask" => s.ask_about_file(tx),
+                    "editor" => s.edit_file_out(at.hit_offset().unwrap_or(at.caret()), tx),
+                    _ => {}
+                }
+            },
+        )
+        .build(&crate::kit(&l.t));
+    col()
+        .key("file")
+        .grow(1.0)
+        .min_h(0.0)
+        .w_full()
+        .child(head)
+        .child(
+            // the editor is as tall as its lines: this is what scrolls, and follows the caret
+            col()
+                .key(if second { "file-in-2" } else { "file-in" })
+                .grow(1.0)
+                .min_h(0.0)
+                .w_full()
+                .scroll(rune::ScrollSpec::default())
+                .child(edit.w_full()),
+        )
+        .children(super::lens::wrong(app, f, l))
+        .children(writer(f, l))
+}
+
+/// Which task wrote the line you're on.
+fn writer(f: &Opened, l: &Look) -> Option<El> {
+    let of = f.why.iter().rev().find(|w| w.0 <= f.lines().0).filter(|_| !f.busy);
+    of.map(|(_, task, title)| {
         let (a, b) = (task.clone(), title.clone());
         row()
             .key("file-why")
@@ -58,62 +124,17 @@ pub fn view(app: &App, f: &Opened, l: &Look) -> El {
             .child(text("This line came from").font(theme::small()).color(l.t.mut_).nowrap())
             .child(text(title.clone()).font(theme::small_b()).color(l.t.ink).truncate())
             .on_press(move |s: &mut App| s.open_writer(&a, &b))
-    });
-    let here = app.is_here(app.draft_key());
-    let edit = super::lens::marked(CodeEditor::new(&f.text), app, f, l)
-        .key("editor")
-        .label(f.path.clone())
-        .language_opt(rune_kit::syntax::lang_for_path(&f.path).map(str::to_owned))
-        .style(theme::CODE)
-        .wrap(false)
-        .plain()
-        .internal_scroll(true)
-        .highlight_active_line(true)
-        .on_edit_opt(|s: &mut App| s.panel.file.as_mut().map(|f| &mut f.text))
-        .on_key(|s: &mut App, e, tx| s.editor_key(e, tx))
-        .on_change(|s: &mut App, _| s.file_typed())
-        .field_menu(
-            move |_: &mut App, _, m| {
-                let m = if here { m.separator().item(rune::PopupItem::new("editor", "Open in your editor")) } else { m };
-                m.separator()
-                    .item(rune::PopupItem::new("go", "Go to where it's declared"))
-                    .item(rune::PopupItem::new("uses", "Where it's used"))
-                    .item(rune::PopupItem::new("rename", "Rename it\u{2026}"))
-                    .item(rune::PopupItem::new("what", "What is it?"))
-                    .item(rune::PopupItem::new("ask", "Ask about these lines"))
-            },
-            |s: &mut App, id, at, tx| match id {
-                "go" => s.go_to_name(at.hit_offset().unwrap_or(at.caret())),
-                "uses" => s.uses_of(at.hit_offset().unwrap_or(at.caret())),
-                "rename" => s.rename_name(at.hit_offset().unwrap_or(at.caret()), tx),
-                "what" => s.what_is(at.hit_offset().unwrap_or(at.caret())),
-                "ask" => s.ask_about_file(tx),
-                "editor" => s.edit_file_out(at.hit_offset().unwrap_or(at.caret()), tx),
-                _ => {}
-            },
-        )
-        .build(&crate::kit(&l.t));
-    col()
-        .key("file")
-        .grow(1.0)
-        .min_h(0.0)
-        .w_full()
-        .child(head)
-        .child(
-            // the editor is as tall as its lines: this is what scrolls, and follows the caret
-            col().key("file-in").grow(1.0).min_h(0.0).w_full().scroll(rune::ScrollSpec::default()).child(edit.w_full()),
-        )
-        .children(super::lens::wrong(app, f, l))
-        .children(foot)
+    })
 }
 
 #[allow(clippy::cast_precision_loss)] // a few hundred rows
 /// The finder: a name or a few words, and what has them.
 pub fn finder(app: &App, l: &Look) -> El {
     let q = &app.pop_q;
-    let hits = app.found_files();
+    let hits = app.hits();
     let mut c = col().key("files-found").w_full();
     let uses = app.lens.uses.as_ref();
+    let adding = app.panel.adding;
     if hits.is_empty() {
         let known = app.names.get(app.draft_key()).is_some_and(|n| !n.is_empty());
         let say = if app.lens.swap.is_some() {
@@ -127,28 +148,22 @@ pub fn finder(app: &App, l: &Look) -> El {
         };
         c = c.child(text(say).font(theme::row()).color(l.t.mut_).px(12.0).py(8.0));
     }
-    for (i, (path, line, say)) in hits.iter().enumerate() {
+    for (i, hit) in hits.iter().enumerate() {
+        let (path, line, say) = match hit {
+            Hit::At(path, line, say) => (path, line, say),
+            Hit::Thing(what, name) => {
+                c = c.child(hit_row(app, i, name, l).child(ic(thing_icon(what), 16.0, l.t.mut_)).child(name_of((*name).to_owned(), l)));
+                continue;
+            }
+        };
         let (dir, name) = path.rsplit_once('/').unwrap_or(("", path));
         let name = if *line > 0 { format!("{name}:{line}") } else { name.to_owned() };
         let also = if say.is_empty() { text(dir.to_owned()).truncate_head() } else { text(say.trim().to_owned()).truncate() };
         c = c.child(
-            row()
-                .key(format!("hit-{i}"))
-                .role("option")
-                .label(path.clone())
-                .w_full()
-                .h(l.tall(32.0))
-                .shrink_by(0.0)
-                .px(12.0)
-                .gap(8.0)
-                .center_y()
-                .radius(theme::round(8.0))
-                .fill(if i == app.hit { l.t.up } else { rune::Color::TRANSPARENT })
-                .my(1.0)
-                .hover_fill(l.t.hov)
-                .child(text(name).font(theme::row()).color(l.t.ink).nowrap())
-                .child(also.font(theme::small()).color(l.t.mut_).grow(1.0).min_w(0.0))
-                .on_press(move |s: &mut App| s.pick_hit(i)),
+            hit_row(app, i, path, l)
+                .children(adding.then(|| ic(&icons::FILE, 16.0, l.t.mut_)))
+                .child(name_of(name, l))
+                .child(also.font(theme::small()).color(l.t.mut_).grow(1.0).min_w(0.0)),
         );
     }
     let find = row()
@@ -165,7 +180,14 @@ pub fn finder(app: &App, l: &Look) -> El {
                 .single_line()
                 .key("files-q")
                 .label("Find a file")
-                .placeholder(if uses.is_some() { "Narrow it down" } else { "A file's name, or words in it" }, l.t.mut_)
+                .placeholder(
+                    match () {
+                        () if adding => "A file, or something to open",
+                        () if uses.is_some() => "Narrow it down",
+                        () => "A file's name, or words in it",
+                    },
+                    l.t.mut_,
+                )
                 .color(l.t.ink)
                 .grow(1.0)
                 .on_edit(|s: &mut App| &mut s.pop_q)
@@ -176,8 +198,69 @@ pub fn finder(app: &App, l: &Look) -> El {
     if uses.is_some() {
         tall = tall.min(app.hits.len() as f32 * 34.0);
     }
+    if adding && q.text.trim().is_empty() {
+        tall = tall.min(hits.len() as f32 * (l.tall(32.0) + 2.0));
+    }
     let list = col().key("files-list").w_full().h(tall).scroll(rune::ScrollSpec::default()).child(c);
     let title = uses.map_or_else(|| "Open a file".to_owned(), |x| format!("Where {x} is used"));
     let inner = col().w_full().gap(8.0).child(find).children(super::lens::swap(app, l)).child(list);
+    if adding {
+        return added(app, inner, l);
+    }
     card(&title, 580.0, inner, |s| s.card = None, l)
 }
+
+fn hit_row(app: &App, i: usize, label: &str, l: &Look) -> El {
+    row()
+        .key(format!("hit-{i}"))
+        .role("option")
+        .label(label.to_owned())
+        .w_full()
+        .h(l.tall(32.0))
+        .shrink_by(0.0)
+        .px(12.0)
+        .gap(8.0)
+        .center_y()
+        .radius(theme::round(8.0))
+        .fill(if i == app.hit { l.t.up } else { rune::Color::TRANSPARENT })
+        .my(1.0)
+        .hover_fill(l.t.hov)
+        .on_press(move |s: &mut App, tx: &mut rune::Tx| s.pick_hit(i, tx))
+}
+
+fn name_of(name: String, l: &Look) -> El {
+    text(name).font(theme::row()).color(l.t.ink).nowrap()
+}
+
+fn thing_icon(what: &str) -> &'static rune::Icon {
+    match what {
+        "files" => &icons::FOLDER,
+        "shell" => &icons::SHELL,
+        "preview" => &icons::GLOBE,
+        "side" => &icons::ANSWER,
+        "notes" => &icons::LINES,
+        _ => &icons::GAUGE,
+    }
+}
+
+/// The +'s own list, under the tabs of the half it was pressed in.
+fn added(app: &App, inner: El, l: &Look) -> El {
+    let (right, top) = super::panel::plus_at(app, l);
+    super::holds(el().key("card-over")).absolute(0.0, 0.0).w_full().h_full().child(super::scrim(|s| s.card = None)).child(
+        el().key("card")
+            .role("dialog")
+            .label("Add a tab")
+            .absolute(l.width - right - ADD_W, top)
+            .w(ADD_W)
+            .px(8.0)
+            .py(8.0)
+            .radius(theme::round(12.0))
+            .fill(l.t.bg)
+            .border(1.0, l.t.line)
+            .shadow(8.0, 32.0, l.t.shade)
+            .hit()
+            .child(inner),
+    )
+}
+
+const ADD_W: f32 = 340.0;

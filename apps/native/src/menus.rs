@@ -42,6 +42,11 @@ fn keyed(id: &str, name: &str, key: &str) -> PopupItem {
     }
 }
 
+/// A key as a menu writes it: `shift+r` for `R`.
+fn menu_key(k: &str) -> String {
+    if k.chars().count() == 1 && k.chars().all(char::is_uppercase) { format!("shift+{}", k.to_lowercase()) } else { k.to_lowercase() }
+}
+
 /// Whether a menu can show this key as people read it.
 fn tells(web: bool, key: &str) -> bool {
     !web || key.chars().count() == 1
@@ -106,7 +111,8 @@ impl App {
         if !open {
             m = m.item(item("open", "Open"));
             if matches!(self.page, Page::Task(_)) && !self.narrow.get() {
-                m = m.item(item("beside", "Open beside this one"));
+                let name = if self.tiles_on() { "Open side by side" } else { "Open beside this one" };
+                m = m.item(item("beside", name));
             }
         }
         if self.solo || self.narrow.get() || cfg!(phone) { m } else { m.item(item("window", "Open in its own window")) }
@@ -114,8 +120,7 @@ impl App {
 
     /// The key, as a menu takes it: a capital is Shift and the letter.
     fn key_of(&self, x: crate::keys::Do) -> String {
-        let k = self.raw_key(x);
-        if k.chars().count() == 1 && k.chars().all(char::is_uppercase) { format!("shift+{}", k.to_lowercase()) } else { k.to_lowercase() }
+        menu_key(&self.raw_key(x))
     }
 
     fn shows(&self) -> PopupMenu {
@@ -133,6 +138,14 @@ impl App {
         if open { self.pieces_in("shell.toolbar").skip(self.change.fits.get()).collect() } else { Vec::new() }
     }
 
+    /// What plugins let you do with a task: their buttons that found no room, then their actions.
+    fn act_items(&self, mut m: PopupMenu, open: bool) -> PopupMenu {
+        for u in self.crowded_out(open) {
+            m = m.item(item(format!("piece-{}", s(u, "id")), s(u, "title")));
+        }
+        self.acts().into_iter().filter(|a| a.task).fold(m, |m, a| m.item(keyed(&format!("act-{}", a.id), &a.title, &menu_key(&a.key))))
+    }
+
     /// Whether its answers end with a report, to turn round.
     fn ending(&self, t: &Value) -> PopupItem {
         let ends = reports(t, !self.conf_is("settings.transcript", "off"));
@@ -140,16 +153,18 @@ impl App {
     }
 
     /// Everything one task can do, in the same order wherever it's asked for.
+    #[allow(clippy::too_many_lines)] // a line for each thing it offers
     pub fn task_menu(&self, id: &str) -> PopupMenu {
         let Some(t) = self.task(id) else { return PopupMenu::new() };
         let sec = Section::of(t);
         let away = matches!(sec, Section::Done | Section::Archived | Section::Later);
         let open = self.page == Page::Task(id.to_owned());
         let working = matches!(s(t, "state"), "running" | "starting" | "queued");
-        let mut m = self.places(open).separator();
-        for u in self.crowded_out(open) {
-            m = m.item(item(format!("piece-{}", s(u, "id")), s(u, "title")));
+        let mut m = self.places(open);
+        if self.tiled() && self.tile(id) {
+            m = m.item(item("untile", "Put it away"));
         }
+        let mut m = self.act_items(m.separator(), open);
         if working {
             m = m.item(item("stop", "Stop"));
         }
@@ -254,6 +269,7 @@ impl App {
         });
     }
 
+    #[allow(clippy::too_many_lines)] // a line for each thing it offers
     pub fn task_do(&mut self, id: &str, what: &str, tx: &mut Tx) {
         let Some(t) = self.task(id) else { return };
         let copy = |k: &str| s(t, k).to_owned();
@@ -266,12 +282,17 @@ impl App {
         if let Some(p) = what.strip_prefix("piece-") {
             return self.press_piece(p, id);
         }
+        if let Some(a) = what.strip_prefix("act-") {
+            return self.start_act(a, Some(id));
+        }
         match what {
             "open" => self.go(Page::Task(id.to_owned())),
             "compact" => self.compact(id),
             "used" => self.show_resources(id),
             "hand" => self.hand_on(id, None, None, tx),
+            "beside" if self.tiles_on() => self.open_tile(id),
             "beside" => self.open_beside(id),
+            "untile" => self.put_tile_away(id),
             "window" => self.own_window(id),
             "save" => self.save_in_repo(id),
             "stop" => self.ask_stop(id),
@@ -319,7 +340,7 @@ impl App {
                     _ => Tab::Preview,
                 }));
                 if what == "shell" {
-                    tx.focus("screen", false);
+                    tx.focus(self.screen_key(), false);
                 }
             }
             "sides" => {
@@ -587,7 +608,7 @@ impl App {
     pub fn file_menu(&self, path: &str, at: impl Into<PopupAnchor>, tx: &mut Tx) {
         let id = self.draft_key().to_owned();
         let full = self.whole_path(path);
-        let on = self.panel.files.iter().flatten().find(|f| f.d.path == path).filter(|_| self.panel.tab == Some(Tab::Review));
+        let on = self.panel.files.iter().flatten().find(|f| f.d.path == path).filter(|_| self.in_sight(Tab::Review));
         let mut m = PopupMenu::new();
         if on.is_none() {
             m = m.item(item("changes", "Show its changes"));

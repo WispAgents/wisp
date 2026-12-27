@@ -1,13 +1,14 @@
 //! A new task from any app (ADR-0274): ⌥W opens a small box over what you're in, with a picture of that window in it.
 //! Held, it listens, and letting go sends what you said. The box has words and files of its own: what's half written in
-//! the app stays as it is.
+//! the app stays as it is. The box, the menu bar and ⌥C call an agent too (ADR-0297).
 
-use rune::{PopupItem, PopupMenu, SharedWindowSpec, TextEdit, Tx, WindowOptions};
+use rune::{Key, KeyEvent, PopupItem, PopupMenu, SharedWindowSpec, TextEdit, Tx, WindowOptions};
 use serde_json::{Value, json};
 
 use crate::link::{Bytes, For, Then};
 use crate::state::App;
 use crate::sys::Instant;
+use crate::ui::home;
 use crate::voice::Phase;
 
 /// Whether the key is this app's: off, until switched on.
@@ -21,6 +22,11 @@ const HOLD: u128 = 300;
 pub const SIZE: (f32, f32) = (620.0, 176.0);
 /// The menu bar's window.
 pub const TRAY: (f32, f32) = (400.0, 480.0);
+/// The line that says what became of what you sent, and for how long.
+pub const NOTE: (f32, f32) = (360.0, 64.0);
+const NOTED: u64 = 4000;
+/// How many finished tasks the menu bar lists: the newest.
+pub const DONE: usize = 5;
 /// macOS: on every desktop, beside an app that fills the screen, and out of the way of the key that goes through an app's windows.
 const EVERYWHERE: usize = 1 | 1 << 6 | 1 << 8;
 
@@ -42,6 +48,8 @@ pub struct Anywhere {
     goes: bool,
     /// it's written down on the Pad, and no task starts
     keeps: bool,
+    /// it's a call, and no task starts
+    rings: bool,
     window: Option<rune::WindowHandle>,
     #[cfg(target_os = "macos")]
     item: Option<wisp_mac::status::Item>,
@@ -50,13 +58,38 @@ pub struct Anywhere {
     said: String,
     /// the menu bar's own window
     tray: Option<rune::WindowHandle>,
+    /// what became of what you sent, since when, and its window
+    note: Option<(Note, Instant)>,
+    noted: Option<rune::WindowHandle>,
     /// something pressed asked for a page of the app
     pub went: bool,
     /// counts the pictures, so a late one of a box you closed is let go
     turn: u64,
 }
 
+/// What became of what you sent, for a moment, wherever you are.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Note {
+    pub says: &'static str,
+    /// your words, or why not
+    pub under: String,
+    pub how: How,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum How {
+    /// on its way, or at work
+    Goes,
+    Done,
+    Failed,
+}
+
 impl Anywhere {
+    #[must_use]
+    pub fn note(&self) -> Option<&Note> {
+        self.note.as_ref().map(|n| &n.0)
+    }
+
     #[must_use]
     pub fn open(&self) -> bool {
         self.window.is_some()
@@ -79,22 +112,27 @@ impl Anywhere {
     }
 
     #[must_use]
+    pub fn rings(&self) -> bool {
+        self.rings
+    }
+
+    #[must_use]
     pub fn goes(&self) -> bool {
         self.goes
     }
 }
 
-/// What the menu bar reads with this many tasks waiting for you.
+/// What the menu bar reads beside the mark with this many tasks waiting for you.
 #[must_use]
 pub fn bar_says(need: usize) -> String {
-    if need == 0 { "wisp".to_owned() } else { format!("wisp {need}") }
+    if need == 0 { String::new() } else { need.to_string() }
 }
 
 /// As tall as what's in it, up to [`TRAY`]; past that it scrolls.
 #[must_use]
 #[allow(clippy::cast_precision_loss)] // a few tasks
-pub fn tray_high(need: usize, works: usize) -> f32 {
-    let list = if need == 0 { 28.0 } else { need as f32 * 156.0 } + works as f32 * 48.0;
+pub fn tray_high(need: usize, lines: usize) -> f32 {
+    let list = if need == 0 { 28.0 } else { need as f32 * 156.0 } + lines as f32 * 48.0;
     (88.0 + list).min(TRAY.1)
 }
 
@@ -189,7 +227,7 @@ impl App {
             return;
         }
         if self.anywhere.item.is_none() {
-            self.anywhere.item = wisp_mac::status::Item::new(|_, _| {
+            self.anywhere.item = wisp_mac::status::Item::new(include_bytes!("../assets/mark.svg"), |_, _| {
                 if let Some(app) = crate::afloat::handle() {
                     app.update_if(Self::tray_pressed);
                 }
@@ -210,7 +248,7 @@ impl App {
         }
         self.anywhere.went = false;
         let k = self.drawn_at();
-        let high = tray_high(self.need.len(), self.list(wisp_view::sections::Section::Working).len());
+        let high = tray_high(self.need.len(), home::working(self).len() + home::finished(self).len().min(DONE));
         let options = WindowOptions::default()
             .borderless(true)
             .transparent(true)
@@ -220,6 +258,7 @@ impl App {
             .macos(|m| m.nonactivating_panel(true).shadow(true).corner_radius(16.0 * k).collection_behavior(EVERYWHERE));
         let spec = SharedWindowSpec::new("tray", "wisp", (TRAY.0 * k, high * k), crate::ui::anywhere::tray)
             .options(options)
+            .on_key_capture(tray_key)
             .poll(|s, _, tx| {
                 if unseen() {
                     tx.set_window_opacity(0.01);
@@ -345,6 +384,7 @@ impl App {
             .macos(|m| m.nonactivating_panel(true).shadow(true).corner_radius(16.0 * k).collection_behavior(EVERYWHERE));
         SharedWindowSpec::new("anywhere", "New task", (SIZE.0 * k, SIZE.1 * k), crate::ui::anywhere::view)
             .options(options)
+            .on_key_capture(box_key)
             .poll(|s, _, tx| {
                 if unseen() {
                     tx.set_window_opacity(0.01);
@@ -366,7 +406,7 @@ impl App {
     /// The box went, whoever closed it. Its words stay for the next time; its pictures were of then.
     fn anywhere_closed(&mut self) {
         let a = &mut self.anywhere;
-        (a.window, a.down, a.talks, a.goes, a.keeps) = (None, None, false, false, false);
+        (a.window, a.down, a.talks, a.goes, a.keeps, a.rings) = (None, None, false, false, false, false);
         a.turn += 1;
         self.files.remove(KEY);
         if self.voice.as_ref().is_some_and(|v| v.key == KEY) {
@@ -400,8 +440,30 @@ impl App {
 
     /// Enter: it goes now, or as soon as its files are up.
     pub fn anywhere_send(&mut self) {
-        self.anywhere.keeps = false;
+        (self.anywhere.keeps, self.anywhere.rings) = (false, false);
         self.anywhere_sends();
+    }
+
+    /// A call can start from any app: that's switched on, and you're on none.
+    #[must_use]
+    pub fn may_ring(&self) -> bool {
+        self.calls() && self.call.is_none() && *self.conf(ON) == Value::Bool(true) && !self.solo
+    }
+
+    /// Calls the agent New task has picked, from the box, the menu bar's window or the key. What's in the box's pictures goes
+    /// on the call once it's up; its words stay for the next time.
+    pub fn anywhere_call(&mut self, _: &mut Tx) -> bool {
+        if let Some(w) = self.anywhere.tray.take() {
+            w.close();
+        }
+        let a = &mut self.anywhere;
+        (a.down, a.talks, a.keeps) = (None, false, false);
+        (a.goes, a.rings) = (true, true);
+        if self.voice.as_ref().is_some_and(|v| v.key == KEY) {
+            self.voice = None;
+        }
+        self.anywhere_go();
+        true
     }
 
     fn anywhere_sends(&mut self) {
@@ -414,6 +476,7 @@ impl App {
 
     /// ⌥↵: a line of the project's Pad, its picture with it, and nothing starts.
     pub fn anywhere_keep(&mut self) {
+        self.anywhere.rings = false;
         self.anywhere.keeps = self.pad_on() && !self.anywhere_words().is_empty();
         self.anywhere_sends();
     }
@@ -425,6 +488,12 @@ impl App {
         }
         let words = self.anywhere_words();
         let files: Vec<Value> = files.into_iter().filter_map(|f| f.sent).collect();
+        if self.anywhere.rings {
+            self.anywhere_shut();
+            self.ring_from_afar(&files);
+            self.show_new_call();
+            return true;
+        }
         if self.anywhere.keeps {
             self.anywhere_to_pad(words, &files);
             return true;
@@ -435,17 +504,75 @@ impl App {
         }
         let back = words.clone();
         let then = Then::new(move |s: &mut Self, r: Result<Value, String>| match r {
-            Ok(_) => s.say("Your task has started".to_owned()),
+            Ok(_) => s.anywhere_notes("Your task has started", back, How::Goes),
             Err(e) => {
                 // nothing you wrote is lost: it's in the box the next time
                 s.anywhere_again(back);
                 s.say(format!("Your task didn't start. {e}"));
+                s.anywhere_notes("Your task didn't start", e, How::Failed);
             }
         });
         self.there().cmd("runtime.create", a, For::Then(then));
+        self.anywhere_notes("Starting your task", words, How::Goes);
         self.drafts.insert(KEY.to_owned(), TextEdit::new(""));
         self.anywhere_shut();
         true
+    }
+
+    /// Says it over the app you're in: the box is gone, and wisp's own window may be behind everything.
+    pub(crate) fn anywhere_notes(&mut self, says: &'static str, under: String, how: How) {
+        self.anywhere.note = Some((Note { says, under, how }, Instant::now()));
+        #[cfg(not(target_arch = "wasm32"))]
+        for ms in [0, NOTED + 20] {
+            crate::net::later(ms, || {
+                if let Some(app) = crate::afloat::handle() {
+                    app.update_if(Self::note_beat);
+                }
+            });
+        }
+    }
+
+    /// Opens the line's window or closes it, as it should be now.
+    pub fn note_beat(&mut self, tx: &mut Tx) -> bool {
+        if self.anywhere.note.as_ref().is_some_and(|n| n.1.elapsed().as_millis() >= u128::from(NOTED)) {
+            self.anywhere.note = None;
+        }
+        if self.anywhere.note.is_none() {
+            if let Some(w) = self.anywhere.noted.take() {
+                w.close();
+            }
+        } else if self.anywhere.noted.is_none() {
+            self.anywhere.noted = Some(tx.open_shared_window(self.noting()));
+        }
+        true
+    }
+
+    fn noting(&self) -> SharedWindowSpec<Self> {
+        let k = self.drawn_at();
+        let options = WindowOptions::default()
+            .borderless(true)
+            .transparent(true)
+            .always_on_top(true)
+            .click_through(true)
+            .min_size((NOTE.0 * k, NOTE.1 * k))
+            .macos(|m| m.nonactivating_panel(true).shadow(true).corner_radius(12.0 * k).collection_behavior(EVERYWHERE));
+        SharedWindowSpec::new("anywhere-note", "wisp", (NOTE.0 * k, NOTE.1 * k), crate::ui::anywhere::note)
+            .options(options)
+            .open_inactive()
+            .poll(|_, _, tx| {
+                if unseen() {
+                    tx.set_window_opacity(0.01);
+                }
+                false
+            })
+            .on_close(|s, _| s.anywhere.noted = None)
+            .on_open_failed(|s, _, _| s.anywhere.noted = None)
+            .on_created(|w| {
+                // over a Mac's Dock
+                let low =
+                    rune::OverlayPlacement::Edge { edge: rune::ScreenEdge::Bottom, margin: 110.0, align: rune::Align::Center, inset: 0.0 };
+                w.place(rune::DisplayTarget::UnderPointer, low);
+            })
     }
 
     /// Words that didn't go are in the box again, before what was written there since.
@@ -462,10 +589,11 @@ impl App {
         let name = if project.is_empty() { "your".to_owned() } else { format!("{}'s", self.pick.project) };
         let line = json!({ "project": project, "text": words, "files": files });
         let then = Then::new(move |s: &mut Self, r: Result<Value, String>| match r {
-            Ok(_) => s.say(format!("On {name} Pad")),
+            Ok(_) => s.anywhere_notes("Kept", format!("On {name} Pad"), How::Done),
             Err(e) => {
                 s.anywhere_again(words);
                 s.say(format!("Not kept. {e}"));
+                s.anywhere_notes("Not kept", e, How::Failed);
             }
         });
         self.link.cmd("pad.put", json!({ "lines": [line] }), For::Then(then));
@@ -497,6 +625,23 @@ impl App {
     }
 }
 
+/// The box's own keys: it's a window of its own, and none of the page's reach it.
+fn box_key(s: &mut App, e: &KeyEvent, _: &mut Tx) -> bool {
+    if e.key == Key::Escape && !s.anywhere_unsays() {
+        s.anywhere_shut();
+    }
+    e.key == Key::Escape
+}
+
+fn tray_key(s: &mut App, e: &KeyEvent, _: &mut Tx) -> bool {
+    if e.key == Key::Escape
+        && let Some(w) = s.anywhere.tray.take()
+    {
+        w.close();
+    }
+    e.key == Key::Escape
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -507,7 +652,7 @@ mod tests {
 
     #[test]
     fn the_menu_bar_says_how_many_need_you() {
-        assert_eq!((bar_says(0).as_str(), bar_says(3).as_str()), ("wisp", "wisp 3"));
+        assert_eq!((bar_says(0).as_str(), bar_says(3).as_str()), ("", "3"));
     }
 
     #[test]
@@ -568,6 +713,28 @@ mod tests {
     }
 
     #[test]
+    fn esc_closes_the_box_and_keeps_its_words() {
+        let mut rt = rune::Runtime::new(app(), crate::ui::anywhere::view, SIZE, rune::Env::new(true, 2.0));
+        rt.update(|a, tx| {
+            assert!(a.anywhere_window().on_key_capture.is_some(), "the main window's keys don't reach this one");
+            a.drafts.insert(KEY.to_owned(), TextEdit::new("fix it"));
+            a.anywhere.window = Some(tx.open_shared_window(a.anywhere_window()));
+            let key = |key| KeyEvent { key, mods: rune::Mods::default() };
+            assert!(!box_key(a, &key(Key::Enter), tx) && a.anywhere.open());
+            assert!(box_key(a, &key(Key::Escape), tx) && !a.anywhere.open());
+            assert_eq!(a.anywhere_words(), "fix it");
+        });
+    }
+
+    #[test]
+    fn what_became_of_it_is_said_over_the_app_youre_in() {
+        let mut a = app();
+        a.drafts.insert(KEY.to_owned(), TextEdit::new("fix it"));
+        assert!(a.anywhere.note().is_none() && a.anywhere_go());
+        assert_eq!(a.anywhere.note(), Some(&Note { says: "Starting your task", under: "fix it".to_owned(), how: How::Goes }));
+    }
+
+    #[test]
     fn enter_waits_for_the_picture_to_be_up() {
         let mut a = app();
         a.drafts.insert(KEY.to_owned(), TextEdit::new("fix it"));
@@ -580,6 +747,43 @@ mod tests {
         assert!(a.anywhere_go());
         assert_eq!(a.anywhere_words(), "", "it went");
         assert!(!a.files.contains_key(KEY) && !a.anywhere.goes());
+    }
+
+    #[test]
+    fn a_call_takes_the_picture_and_leaves_the_words() {
+        let mut rt = rune::Runtime::new(app(), crate::ui::anywhere::view, SIZE, rune::Env::new(true, 2.0));
+        rt.update(|a, tx| {
+            a.drafts.insert(KEY.to_owned(), TextEdit::new("fix it"));
+            a.shot_came(0, "This window.png", vec![1]);
+            assert!(a.anywhere_call(tx) && a.call.is_none() && a.anywhere.rings(), "its picture is on its way");
+            let n = a.files[KEY][0].n;
+            a.attached(KEY, n, Ok(json!({ "id": "f", "name": "This window.png", "mime": "image/png", "size": 1 })));
+            assert!(a.anywhere_beat());
+            let c = a.call.as_ref().unwrap();
+            assert_eq!(c.adding.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["This window.png"]);
+            assert!(!a.anywhere.rings() && !a.files.contains_key(KEY));
+            assert_eq!(a.anywhere_words(), "fix it");
+            assert!(a.page != crate::state::Page::Calls, "the app stays where it was");
+            a.hang_up();
+        });
+    }
+
+    /// All that can be under your words fits the box, with the longest of the usual names.
+    #[test]
+    fn call_fits_beside_keep_on_pad() {
+        let mut a = app();
+        for k in ["call.on", ON, crate::pad::SHOW] {
+            a.conf.insert(k.to_owned(), json!({ "value": true }));
+        }
+        a.pick.project = "wisp-header-activity".to_owned();
+        a.pick.agent = "antigravity".to_owned();
+        a.drafts.insert(KEY.to_owned(), TextEdit::new("fix it"));
+        let mut rt = rune::Runtime::new(a, crate::ui::anywhere::view, SIZE, rune::Env::new(true, 2.0));
+        rt.frame(1.0 / 60.0);
+        let at = |k: &str| rt.elements().iter().find(|e| e.key.as_deref() == Some(k)).unwrap().rect;
+        let (keep, call, send) = (at("anywhere-keep"), at("anywhere-call"), at("anywhere-send"));
+        assert!(keep[0] + keep[2] <= call[0] && call[0] + call[2] <= send[0], "{keep:?} {call:?} {send:?}");
+        assert!(send[0] + send[2] <= SIZE.0 - 15.0, "{send:?}");
     }
 
     #[test]

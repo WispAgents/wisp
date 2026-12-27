@@ -122,8 +122,8 @@ pub fn file_of(task: &str, path: &str) -> String {
 
 /// What a changed picture is kept under, as it was and as it is.
 #[must_use]
-pub fn changed(path: &str) -> [String; 2] {
-    [format!("was:{path}"), format!("now:{path}")]
+pub fn changed(task: &str, path: &str) -> [String; 2] {
+    [format!("was:{task}:{path}"), format!("now:{task}:{path}")]
 }
 
 /// One side of a changed picture, as git gave both.
@@ -133,21 +133,22 @@ fn side_of(v: &Value, side: &str) -> Result<Vec<u8>, String> {
 
 impl App {
     /// A changed picture came on screen in Review.
-    pub fn want_changed(&mut self, path: &str) {
-        let [was, now] = changed(path);
+    pub fn want_changed(&mut self, task: &str, path: &str) {
+        let [was, now] = changed(task, path);
         if self.pics.by.contains_key(&now) {
             return;
         }
         self.pics.by.insert(was, Pic::Coming);
         self.pics.by.insert(now, Pic::Coming);
-        self.read_changed(path);
+        self.read_changed(task, path);
     }
 
-    fn read_changed(&mut self, path: &str) {
-        let Some((dir, base)) = self.work() else { return };
-        let (id, path) = (self.draft_key().to_owned(), path.to_owned());
+    fn read_changed(&mut self, task: &str, path: &str) {
+        let Some((dir, base)) = self.seen(task).work() else { return };
+        let (id, path) = (task.to_owned(), path.to_owned());
+        let of = id.clone();
         self.then(&id, "git.picture", json!({ "dir": dir, "base": base, "path": path }), move |s, r| {
-            for (key, side) in changed(&path).iter().zip(["was", "now"]) {
+            for (key, side) in changed(&of, &path).iter().zip(["was", "now"]) {
                 let pic = match &r {
                     Ok(v) => side_of(v, side),
                     Err(e) => Err(e.clone()),
@@ -159,9 +160,10 @@ impl App {
 
     /// The files were read again: the ones shown may be others by now. What's there stays until they come.
     pub fn pics_again(&mut self) {
-        let shown: Vec<String> = self.pics.by.keys().filter_map(|k| k.strip_prefix("now:")).map(str::to_owned).collect();
+        let (task, [_, now]) = (self.draft_key().to_owned(), changed(self.draft_key(), ""));
+        let shown: Vec<String> = self.pics.by.keys().filter_map(|k| k.strip_prefix(now.as_str())).map(str::to_owned).collect();
         for path in shown {
-            self.read_changed(&path);
+            self.read_changed(&task, &path);
         }
     }
 

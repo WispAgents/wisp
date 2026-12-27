@@ -11,7 +11,7 @@ use wisp_view::model::s;
 use super::desk::act;
 use super::{Look, button, ic, icon_button, warned, words};
 use crate::icons;
-use crate::panel::{At, File, Keep, Stand, pr_item, run_item, tone};
+use crate::panel::{At, File, Keep, Seen, Stand, Tab, pr_item, run_item, tone};
 use crate::review::{self, Act, Line, More, Step, count, list, n, yes};
 use crate::state::App;
 use crate::theme;
@@ -25,23 +25,26 @@ const HEAD_H: f32 = 40.0;
 const NUM_W: f32 = 44.0;
 const SIDE: f32 = 20.0;
 
-pub fn view(app: &App, id: &str, l: &Look) -> El {
-    let look = *l;
+/// A task's changes, `w` wide.
+pub fn view(app: &App, id: &str, w: f32, l: &Look) -> El {
+    let (look, of, by) = (*l, id.to_owned(), id.to_owned());
+    let app = &app.seen(id);
     let list = col().key("review").grow(1.0).min_h(0.0).w_full().scroll(rune::ScrollSpec::default()).child(
-        col()
-            .w_full()
-            .pb(24.0)
-            .growth(rune::GrowthSpec::default())
-            .virtual_rows(app.panel.at.len(), ROW_H, at_key, move |s: &App, i| one(s, i, &look)),
+        col().w_full().pb(24.0).growth(rune::GrowthSpec::default()).virtual_rows(
+            app.panel.at.len(),
+            ROW_H,
+            move |s: &App, i| at_key(&s.seen(&by), i),
+            move |s: &App, i| one(&s.seen(&of), i, w, &look),
+        ),
     );
     col().grow(1.0).min_h(0.0).w_full().child(list).children(foot(app, id, l))
 }
 
-fn path_of(s: &App, i: usize) -> &str {
+fn path_of<'a>(s: &Seen<'a>, i: usize) -> &'a str {
     s.panel.files.iter().flatten().nth(i).map_or("", |f| f.d.path.as_str())
 }
 
-fn at_key(s: &App, i: usize) -> Cow<'_, str> {
+fn at_key(s: &Seen, i: usize) -> Cow<'static, str> {
     match s.panel.at.get(i).copied() {
         Some(At::Top) => "top".into(),
         Some(At::Files) => "files".into(),
@@ -63,7 +66,7 @@ fn at_key(s: &App, i: usize) -> Cow<'_, str> {
     }
 }
 
-fn one(app: &App, i: usize, l: &Look) -> El {
+fn one(app: &Seen, i: usize, w: f32, l: &Look) -> El {
     let Some(at) = app.panel.at.get(i).copied() else { return el() };
     let files = app.panel.files.as_deref().unwrap_or_default();
     match at {
@@ -81,9 +84,8 @@ fn one(app: &App, i: usize, l: &Look) -> El {
         At::Say(f) => files.get(f).map_or_else(el, |x| {
             let r = row().min_h(28.0).pl(SIDE + 20.0).pr(12.0).gap(6.0).center_y();
             if x.is_pic() && app.panel.of.is_empty() {
-                let whole = if l.phone { l.width } else { super::panel::width(app, l.width - l.side) };
-                let room = whole - SIDE * 2.0 - 14.0;
-                return row().w_full().pl(SIDE + 12.0).pr(SIDE).py(8.0).child(super::pics::changed(app, &x.d.path, room, l));
+                let room = w - SIDE * 2.0 - 14.0;
+                return row().w_full().pl(SIDE + 12.0).pr(SIDE).py(8.0).child(super::pics::changed(app, app.id, &x.d.path, room, l));
             }
             let bare = app.panel.bare.contains(&x.d.path);
             if !x.d.masked && !bare {
@@ -101,7 +103,7 @@ fn one(app: &App, i: usize, l: &Look) -> El {
 
 // ---- the pull request and what's left -----------------------------------------------------------------------------------
 
-fn top(app: &App, l: &Look) -> El {
+fn top(app: &Seen, l: &Look) -> El {
     let by = app.reviewer();
     let f = app.facts(&by);
     let mut c = col().w_full().px(SIDE).pt(4.0).pb(8.0);
@@ -209,7 +211,7 @@ fn pick_menu(app: &App, tx: &mut rune::Tx) {
     });
 }
 
-fn title(app: &App, pr: Option<&Value>, l: &Look) -> El {
+fn title(app: &Seen, pr: Option<&Value>, l: &Look) -> El {
     let Some(p) = pr else {
         // an own worktree goes without saying: the page's header names its branch
         let theirs = app.work().is_none() && app.panel.files.as_ref().is_some_and(|f| !f.is_empty());
@@ -271,15 +273,15 @@ fn title(app: &App, pr: Option<&Value>, l: &Look) -> El {
 }
 
 /// The task goes on fixing what fails on this one by itself.
-fn kept_fixing(app: &App, p: &Value) -> bool {
-    let items = app.task(app.draft_key()).map_or_else(Vec::new, crate::panel::ship_items);
+fn kept_fixing(app: &Seen, p: &Value) -> bool {
+    let items = app.task(app.id).map_or_else(Vec::new, crate::panel::ship_items);
     items.iter().any(|i| i.url == s(p, "url") && matches!(i.keep, Keep::On | Keep::Fixing(_)))
 }
 
 /// Whether the task goes on fixing what fails on it: a switch, and where that stands.
-fn kept(app: &App, pr: Option<&Value>, l: &Look) -> Option<El> {
+fn kept(app: &Seen, pr: Option<&Value>, l: &Look) -> Option<El> {
     let p = pr.filter(|p| s(p, "state") == "OPEN")?;
-    let (id, url) = (app.draft_key().to_owned(), s(p, "url").to_owned());
+    let (id, url) = (app.id.to_owned(), s(p, "url").to_owned());
     let it = crate::panel::ship_items(app.task(&id)?).into_iter().find(|i| i.url == url)?;
     let on = matches!(it.keep, Keep::On | Keep::Fixing(_));
     let says = match &it.keep {
@@ -359,7 +361,7 @@ fn pr_menu(app: &App, tx: &mut rune::Tx) {
 }
 
 /// One thing between the work and its merge.
-fn line(app: &App, x: &Line, f: &review::Facts, l: &Look) -> El {
+fn line(app: &Seen, x: &Line, f: &review::Facts, l: &Look) -> El {
     let open = app.panel.more.contains(&x.id);
     let asking = app.panel.asking == x.id;
     let id = x.id.clone();
@@ -423,7 +425,7 @@ fn mark(t: review::Tone, l: &Look) -> El {
     super::panel::stand_mark(tone(t), l)
 }
 
-fn more(app: &App, m: More, f: &review::Facts, l: &Look) -> El {
+fn more(app: &Seen, m: More, f: &review::Facts, l: &Look) -> El {
     let Some(p) = f.pr else { return el() };
     match m {
         More::Running => checks(p, &["pending"], l),
@@ -469,7 +471,7 @@ fn checks(p: &Value, which: &[&str], l: &Look) -> El {
     c
 }
 
-fn findings(app: &App, f: &review::Facts, l: &Look) -> El {
+fn findings(app: &Seen, f: &review::Facts, l: &Look) -> El {
     let mut c = col().w_full().gap(12.0);
     for (i, x) in f.findings().into_iter().enumerate() {
         let file = s(x, "file").to_owned();
@@ -499,7 +501,7 @@ fn findings(app: &App, f: &review::Facts, l: &Look) -> El {
     c
 }
 
-fn risk(app: &App, f: &review::Facts, l: &Look) -> El {
+fn risk(app: &Seen, f: &review::Facts, l: &Look) -> El {
     let (at, v) = f.risk();
     let say = match at {
         "off" => return el(),
@@ -527,7 +529,7 @@ fn risk(app: &App, f: &review::Facts, l: &Look) -> El {
     c
 }
 
-fn talk(app: &App, p: &Value, l: &Look) -> El {
+fn talk(app: &Seen, p: &Value, l: &Look) -> El {
     let t = review::talk(p);
     let has = |k: &str| app.panel.more.contains(k);
     let mut c = col().w_full().gap(12.0);
@@ -693,8 +695,9 @@ impl App {
                 Some("quiet") => s.panel.look.quiet = !s.panel.look.quiet,
                 _ => return,
             }
+            s.look_alike();
             // two columns of code need the page
-            if s.panel.look.sided && picked == Some("sided") && !s.narrow.get() {
+            if s.panel.look.sided && picked == Some("sided") && !s.narrow.get() && s.out(Tab::Review, 0).is_none() {
                 s.panel.wide = true;
             }
             s.relay();
@@ -703,7 +706,7 @@ impl App {
     }
 }
 
-fn files_head(app: &App, files: &[File], l: &Look) -> El {
+fn files_head(app: &Seen, files: &[File], l: &Look) -> El {
     let (add, del) = files.iter().fold((0, 0), |a, f| (a.0 + f.d.add, a.1 + f.d.del));
     let read = files.iter().filter(|f| app.panel.read(f)).count();
     let of = if read > 0 { format!(", {read} read") } else { String::new() };
@@ -721,7 +724,7 @@ fn files_head(app: &App, files: &[File], l: &Look) -> El {
         .child(act("fold-all", if shut { "Show all" } else { "Fold all" }, l).mr(-8.0).on_press(App::fold_all))
 }
 
-fn head(app: &App, i: usize, f: &File, l: &Look) -> El {
+fn head(app: &Seen, i: usize, f: &File, l: &Look) -> El {
     let d = &f.d;
     let open = app.panel.open.contains(&d.path);
     let read = app.panel.read(f);
@@ -950,7 +953,7 @@ fn place(inner: El) -> El {
     row().w_full().pl(SIDE + NUM_W - 6.0).pr(SIDE).py(6.0).child(inner)
 }
 
-fn note(app: &App, k: usize, l: &Look) -> El {
+fn note(app: &Seen, k: usize, l: &Look) -> El {
     let Some(x) = app.panel.said.get(k) else { return el() };
     let mut said = under("note", l);
     for (i, (who, body)) in x.words.iter().enumerate() {
@@ -971,8 +974,8 @@ fn note(app: &App, k: usize, l: &Look) -> El {
     place(said.child(foot))
 }
 
-fn mine(app: &App, k: usize, l: &Look) -> El {
-    let Some(c) = app.comments.get(app.draft_key()).and_then(|c| c.get(k)) else { return el() };
+fn mine(app: &Seen, k: usize, l: &Look) -> El {
+    let Some(c) = app.comments.get(app.id).and_then(|c| c.get(k)) else { return el() };
     let Some(line) = c.line else { return el() };
     let (file, quote) = (c.on.clone(), c.quote.clone());
     let edit = move |s: &mut App, tx: &mut rune::Tx| s.write_on(&file, line, &quote, tx);
@@ -995,23 +998,25 @@ fn mine(app: &App, k: usize, l: &Look) -> El {
     )
 }
 
-fn write(app: &App, l: &Look) -> El {
+fn write(app: &Seen, l: &Look) -> El {
     let Some(w) = &app.panel.writing else { return el() };
     let ready = !w.text.text.trim().is_empty();
+    let of = app.id.to_owned();
     place(
         under("write", l)
             .child(super::tall(
                 "comment-in",
                 200.0,
                 text_input(&w.text, theme::row())
-                    .key("comment")
+                    .key(format!("comment-{}", app.id))
                     .label("Your comment")
                     .placeholder("What should change here?", l.t.mut_)
                     .color(l.t.ink)
                     .w_full()
                     .wrap()
                     .min_h(40.0)
-                    .on_edit_opt(|s: &mut App| s.panel.writing.as_mut().map(|w| &mut w.text))
+                    // its own task's, wherever you are: a box that isn't told it lost the keys asks for them back
+                    .on_edit_opt(move |s: &mut App| s.panel_of(&of)?.writing.as_mut().map(|w| &mut w.text))
                     .on_submit(|s: &mut App, _: &mut rune::Tx| s.keep_comment()),
             ))
             // a phone has no room for it beside the buttons
@@ -1039,7 +1044,7 @@ fn write(app: &App, l: &Look) -> El {
 
 // ---- the foot -------------------------------------------------------------------------------------------------------------
 
-fn step_name(app: &App, x: Step) -> String {
+fn step_name(app: &Seen, x: Step) -> String {
     match x {
         Step::Commit => "Commit".to_owned(),
         Step::Open => "Open pull request".to_owned(),
@@ -1059,8 +1064,9 @@ fn bar(l: &Look) -> El {
     row().w_full().min_h(56.0).px(SIDE).py(8.0).gap(8.0).center_y().fill(l.t.bg)
 }
 
-fn foot(app: &App, id: &str, l: &Look) -> Option<El> {
+fn foot(app: &Seen, id: &str, l: &Look) -> Option<El> {
     let inner = if let Some(m) = &app.panel.commit {
+        let of = id.to_owned();
         let title = app.task(id).map_or("", |t| s(t, "title")).to_owned();
         let staged = app.panel.files.iter().flatten().filter(|f| f.d.staged == Some(true)).count();
         let what =
@@ -1069,13 +1075,14 @@ fn foot(app: &App, id: &str, l: &Look) -> Option<El> {
             .child(
                 el().grow(1.0).min_w(0.0).px(12.0).py(8.0).radius(theme::round(8.0)).fill(l.t.up).child(
                     text_input(m, theme::row())
-                        .key("commit")
+                        // each task's is its own: two may be on screen
+                        .key(format!("commit-{id}"))
                         .label("Commit message")
                         .placeholder(title, l.t.mut_)
                         .color(l.t.ink)
                         .w_full()
                         .single_line()
-                        .on_edit_opt(|s: &mut App| s.panel.commit.as_mut())
+                        .on_edit_opt(move |s: &mut App| s.panel_of(&of)?.commit.as_mut())
                         .on_submit(|s: &mut App, _: &mut rune::Tx| s.commit()),
                 ),
             )

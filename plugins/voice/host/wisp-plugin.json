@@ -2,19 +2,35 @@
   "wispPlugin": 1,
   "id": "wisp.voice",
   "name": "Voice",
-  "version": "1.0.0-alpha.51",
+  "version": "1.0.0-alpha.52",
   "api": "^1",
   "description": "Speech to text and back on your own computer, the same in every wisp app: a mic streams its audio here and the words come back while you speak (ADR-0220), and wisp can speak on a call (ADR-0242)",
   "kind": "plugin",
   "server": { "builtin": "wisp_voice" },
   "provides": { "voice.service": { "version": "1.0.0" } },
   "requires": {},
-  "permissions": ["git:repo", "git:read", "proc:spawn{bin:*}", "proc:exec{bin:tar}", "net:connect{host:github.com}", "net:connect{host:release-assets.githubusercontent.com}", "net:connect{host:objects.githubusercontent.com}", "net:connect{host:127.0.0.1}"],
+  "permissions": ["git:repo", "git:read", "proc:spawn{bin:*}", "proc:exec{bin:tar}", "net:connect{host:github.com}", "net:connect{host:release-assets.githubusercontent.com}", "net:connect{host:objects.githubusercontent.com}", "net:connect{host:127.0.0.1}", "net:connect{host:streaming.assemblyai.com}", "net:connect{host:api.elevenlabs.io}", "secrets:read"],
   "activation": ["onStartup"],
   "contributes": {
     "commands": [
       { "id": "voice.status", "title": "Whether this computer can turn speech into text (wisp's voice engine, its model)", "readOnly": true },
-      { "id": "voice.install", "title": "Download wisp's voice model to this computer (~110 MB, once)" }
+      { "id": "voice.install", "title": "Download the picked voice model to this computer (once: ~110 MB, or ~490 MB for the accurate one)" }
+    ],
+    "settings": [
+      {
+        "key": "voice.model",
+        "type": "enum",
+        "values": ["moonshine-base", "parakeet-v3", "cloud"],
+        "default": "moonshine-base",
+        "title": "The speech model that hears you, when you dictate and on calls: moonshine-base is fast and knows English, parakeet-v3 understands accents better, is slower and downloads ~490 MB the first time, cloud sends your voice to the service in voice.cloud, with your own key"
+      },
+      {
+        "key": "voice.cloud",
+        "type": "enum",
+        "values": ["assemblyai", "elevenlabs"],
+        "default": "assemblyai",
+        "title": "The service that hears you when voice.model is cloud. Its key is the secret ASSEMBLYAI_API_KEY or ELEVENLABS_API_KEY. When it doesn't answer, this computer hears you"
+      }
     ]
   }
 }

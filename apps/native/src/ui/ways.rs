@@ -234,8 +234,9 @@ fn goes(id: &str, t: Option<&Value>, x: &Value, tail: Option<El>, l: &Look) -> E
 fn queued(app: &App, id: &str) -> Vec<(String, String, String)> {
     let Some(o) = app.open.as_ref().filter(|o| o.task == id) else { return Vec::new() };
     let mut list = o.queue();
-    // before its first turn, the first is what it starts with
-    if !list.is_empty() && o.turns().is_empty() {
+    // before its first turn, the first is what it starts with, unless you stopped it
+    let starts = app.task(id).is_none_or(|t| s(t, "state") == "running" || !s(t, "parentId").is_empty());
+    if starts && !list.is_empty() && o.turns().is_empty() {
         list.remove(0);
     }
     list

@@ -4,7 +4,7 @@
 // nothing and reach nothing. It only sends what it would like drawn and what it asks wisp; the app checks both.
 const PRELUDE = `(() => {
   let n = 0;
-  const waits = new Map(), handlers = new Map();
+  const waits = new Map(), handlers = new Map(), draws = new Map();
   self.onmessage = (e) => {
     const m = e.data || {};
     if (m.t === 'result') {
@@ -15,16 +15,33 @@ const PRELUDE = `(() => {
     } else if (m.t === 'event') {
       const h = handlers.get(m.on);
       if (h) h(m.value);
+    } else if (m.t === 'draw') {
+      const h = draws.get(m.name), say = (tree) => postMessage({ t: 'drawn', key: m.key, tree: tree || null });
+      Promise.resolve(m.value).then((v) => h && h(v)).then(say, (e) => { say(null); postMessage({ t: 'error', message: String((e && e.message) || e) }); });
     }
   };
   const call = (cmd, args) => new Promise((ok, no) => { n += 1; waits.set(n, [ok, no]); postMessage({ t: 'call', id: n, cmd: String(cmd), args: args === undefined ? {} : args }); });
   const box = (what, text) => new Promise((ok, no) => { n += 1; waits.set(n, [ok, no]); postMessage({ t: 'box', id: n, do: what, text }); });
+  const act = (what, value) => new Promise((ok, no) => { n += 1; waits.set(n, [ok, no]); postMessage({ t: 'act', id: n, do: what, value }); });
   self.wisp = Object.freeze({
     render: (tree) => postMessage({ t: 'render', tree }),
     call,
     on: (id, fn) => { handlers.set(String(id), fn); },
     open: (to) => postMessage({ t: 'open', to }),
     box: Object.freeze({ insert: (text) => box('insert', String(text)), read: () => box('read') }),
+    say: (text) => act('say', String(text)),
+    ask: (what) => act('ask', what),
+    write: (text) => act('write', String(text)),
+    copy: (text) => act('copy', String(text)),
+    go: (to) => act('go', String(to)),
+    mark: (task, bit) => act('mark', { task: String(task), bits: bit ? [bit] : [] }),
+    under: (task, bits) => act('under', { task: String(task), bits: bits || [] }),
+    foot: (bits) => act('foot', { bits: bits || [] }),
+    draw: (name, fn) => { draws.set(String(name), fn); },
+    redraw: () => act('redraw'),
+    action: (a, fn) => { const { id, title, key, slash, task, words } = a || {}; handlers.set('action.' + id, fn); return act('action', { id, title, key, slash, task: !!task, words }); },
+    keep: (name, value) => call('plugins.keep', { name: String(name), value: value === undefined ? null : value }),
+    kept: (name) => call('plugins.kept', { name: String(name) }),
   });
 })();
 `;

@@ -13,8 +13,26 @@ use wisp_proc::{ChildHandle, Proc, SpawnOpts, Stream};
 
 use crate::lock;
 
-/// The model `wisp-voice` loads (its folder under the models folder).
-pub const MODEL: &str = "sherpa-onnx-moonshine-base-en-quantized-2026-02-27";
+/// The setting that says which speech model hears the user (ADR-0292).
+pub const SETTING: &str = "voice.model";
+
+/// A speech model `wisp-voice` knows: its id there and in the setting, and a file that's there once it's downloaded.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Model {
+    pub id: &'static str,
+    pub file: &'static str,
+}
+
+/// The first is the usual one.
+pub const MODELS: [Model; 2] = [
+    Model { id: "moonshine-base", file: "sherpa-onnx-moonshine-base-en-quantized-2026-02-27/encoder_model.ort" },
+    Model { id: "parakeet-v3", file: "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/encoder.int8.onnx" },
+];
+
+/// The model a setting names; the usual one for none, or one this wisp doesn't know.
+pub fn model(set: Option<&Value>) -> &'static Model {
+    MODELS.iter().find(|m| set.and_then(Value::as_str) == Some(m.id)).unwrap_or(&MODELS[0])
+}
 /// The model that judges the end of a turn on a call.
 pub const TURN: &str = "smart-turn-v3.2-cpu.onnx";
 /// How long the engine may take to load its model (it takes ~0.3 s; a cold disk, a busy machine).
@@ -40,6 +58,8 @@ pub enum Ev {
     Judged(f32),
     /// on a call: a new turn began, what came before this was the last one's
     Next,
+    /// something the user should know, while it goes on (the cloud isn't what hears them, ADR-0296)
+    Note(String),
     Error(String),
 }
 
@@ -97,6 +117,8 @@ fn lines(buf: &mut Vec<u8>, data: &[u8]) -> Vec<String> {
 }
 
 pub struct Engine {
+    /// what it loaded
+    pub model: &'static Model,
     handle: ChildHandle,
     ctx: Ctx,
     sessions: Mutex<HashMap<String, Open>>,
@@ -118,13 +140,14 @@ pub fn stale<'a>(seen: impl IntoIterator<Item = (&'a str, Instant)>, now: Instan
 
 impl Engine {
     /// Starts `wisp-voice serve` and waits for its model to load.
-    pub async fn start(proc: &Proc, ctx: &Ctx, bin: &Path, models: &Path) -> Result<Arc<Self>> {
-        let args = vec!["serve".to_owned(), models.to_string_lossy().into_owned()];
+    pub async fn start(proc: &Proc, ctx: &Ctx, bin: &Path, models: &Path, model: &'static Model) -> Result<Arc<Self>> {
+        let args = vec!["serve".to_owned(), models.to_string_lossy().into_owned(), model.id.to_owned()];
         let child = proc
             .spawn(&bin.to_string_lossy(), &args, SpawnOpts { scope: Some(ctx.scope().clone()), ..SpawnOpts::default() })
             .map_err(|e| WireError::unavailable(format!("wisp-voice didn't start: {e}")))?;
         let (handle, mut rx) = child.split();
-        let eng = Arc::new(Self { handle, ctx: ctx.clone(), sessions: Mutex::new(HashMap::new()), last: Mutex::new(Instant::now()) });
+        let eng =
+            Arc::new(Self { model, handle, ctx: ctx.clone(), sessions: Mutex::new(HashMap::new()), last: Mutex::new(Instant::now()) });
         let (ready_tx, ready_rx) = oneshot::channel::<std::result::Result<(), String>>();
         let me = eng.clone();
         ctx.spawn(async move {
@@ -182,6 +205,11 @@ impl Engine {
 
     pub fn idle_for(&self) -> Duration {
         if lock(&self.sessions).is_empty() { lock(&self.last).elapsed() } else { Duration::ZERO }
+    }
+
+    /// Nobody is dictating or on a call.
+    pub fn free(&self) -> bool {
+        lock(&self.sessions).is_empty()
     }
 
     pub async fn stop(&self) {
@@ -295,9 +323,9 @@ impl Engine {
     }
 }
 
-/// `wisp-voice fetch <models>`: downloads the model, its progress to `on`, until it ends.
-pub async fn fetch(proc: &Proc, ctx: &Ctx, bin: &Path, what: &str, models: &Path, on: impl Fn(f64)) -> Result<()> {
-    let args = vec![what.to_owned(), models.to_string_lossy().into_owned()];
+/// `wisp-voice fetch <models> <model>`: downloads the model, its progress to `on`, until it ends.
+pub async fn fetch(proc: &Proc, ctx: &Ctx, bin: &Path, what: &str, models: &Path, model: &Model, on: impl Fn(f64)) -> Result<()> {
+    let args = vec![what.to_owned(), models.to_string_lossy().into_owned(), model.id.to_owned()];
     let child = proc
         .spawn(&bin.to_string_lossy(), &args, SpawnOpts { scope: Some(ctx.scope().clone()), no_stdin: true, ..SpawnOpts::default() })
         .map_err(|e| WireError::unavailable(format!("wisp-voice didn't start: {e}")))?;
@@ -341,6 +369,18 @@ const STALL: Duration = Duration::from_secs(60);
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_picked_model_is_one_the_setting_offers_and_the_usual_one_otherwise() {
+        let manifest: Value = serde_json::from_str(include_str!("../wisp-plugin.json")).unwrap_or_default();
+        let set = &manifest["contributes"]["settings"][0];
+        assert_eq!(set["key"], SETTING);
+        assert_eq!(set["values"], serde_json::json!([MODELS[0].id, MODELS[1].id, crate::cloud::CLOUD]));
+        assert_eq!(set["default"], MODELS[0].id);
+        assert_eq!(model(Some(&"parakeet-v3".into())).id, "parakeet-v3");
+        assert_eq!(model(Some(&"from-a-later-wisp".into())), &MODELS[0]);
+        assert_eq!(model(None), &MODELS[0]);
+    }
 
     #[test]
     fn a_dictation_whose_client_went_is_dropped_so_the_engine_can_idle_stop() {

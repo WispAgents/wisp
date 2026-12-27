@@ -111,6 +111,7 @@ pub fn obey(s: &mut App, tx: &mut Tx) -> bool {
     let word = s.told.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
     match word.as_deref() {
         Some("quit") => tx.quit(),
+        Some("close") if s.shut_tab(tx.focused()) => {}
         Some("close") => tx.close_window(),
         // a call's window on the desktop can't be tried without a call, nor a call without someone to speak
         #[cfg(debug_assertions)]
@@ -132,6 +133,10 @@ pub fn obey(s: &mut App, tx: &mut Tx) -> bool {
         #[cfg(debug_assertions)]
         Some("tray") => {
             s.tray_pressed(tx);
+        }
+        #[cfg(debug_assertions)]
+        Some("option c") => {
+            s.call_key(tx);
         }
         #[cfg(debug_assertions)]
         Some("key up") => {

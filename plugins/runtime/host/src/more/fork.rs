@@ -170,7 +170,7 @@ impl Runtime {
             .map(|t| Turn { id: TurnId::new(), session_id: s.id.clone(), ..t })
             .collect();
         if copies.is_empty() && !a.fresh {
-            return Err(RuntimeError::Invalid("a shared task to import has its turns (a full share)".into()));
+            return Err(RuntimeError::Invalid("a shared task to import has its turns".into()));
         }
         let summary = self.persist(&mut s, copies).await?;
         self.host.emit(crate::host::Emitted::Created(wisp_runtime_api::events::SessionCreated { session: (*summary).clone() }));

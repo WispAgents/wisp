@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 use wisp_view::model::s;
 
 use super::{Look, button, header, ic, words};
+use crate::desk::{Kind, Sheet, field};
 use crate::icons;
 use crate::settings::{PARTS, Part, about, choice, group, name_of, needs, unset};
 use crate::state::{App, Page};
@@ -181,7 +182,7 @@ fn mark(p: Part) -> &'static rune::Icon {
 /// What a part's own page has besides wisp's settings, for the search to find.
 const OWN: [(Part, &str, &str); 16] = [
     (Part::Look, "Light or dark", "Or as the system is"),
-    (Part::Look, "Theme", "Colours, appearance: GitHub, Dracula, Tokyo Night, Catppuccin, Gruvbox"),
+    (Part::Look, "Theme", "Colours, appearance: GitHub, Dracula, Tokyo Night, Catppuccin, Gruvbox, Glass, Horizon, Fern"),
     (Part::Look, "Text size", "Larger or smaller words, zoom"),
     (Part::General, "Check spelling", "As you write"),
     (Part::General, "Dictate into the prompt", "The microphone, your voice"),
@@ -239,8 +240,36 @@ pub fn group_of(app: &App, name: &str, l: &Look) -> Option<El> {
     let mut list: Vec<(usize, &Value)> =
         app.settings.iter().map(|x| (group(s(x, "key")), x)).filter(|(g, x)| g.1 == name && shows(app, x)).map(|(g, x)| (g.2, x)).collect();
     list.sort_by_key(|x| x.0);
-    let lines: Vec<El> = list.into_iter().map(|x| one(app, x.1, l)).collect();
+    let mut lines: Vec<El> = Vec::new();
+    for (_, x) in list {
+        lines.push(one(app, x, l));
+        if s(x, "key") == "voice.cloud" {
+            lines.extend(cloud_key(app, l));
+        }
+    }
     (!lines.is_empty()).then(|| super::desk::part(name, Vec::new(), lines, l))
+}
+
+/// The key of the service that hears you.
+fn cloud_key(app: &App, l: &Look) -> Option<El> {
+    let c = app.got("voice").get("cloud")?;
+    let (name, secret) = (s(c, "name").to_owned(), s(c, "secret").to_owned());
+    let has = c.get("key").and_then(Value::as_bool) == Some(true);
+    let says = match s(c, "trouble") {
+        "" if has => String::new(),
+        "" => "Until there is one, this computer hears you".to_owned(),
+        t => format!("{t}. This computer hears you until it works"),
+    };
+    let go = button("cloud-key", if has { "Change" } else { "Add" }, false, l).on_press(move |a: &mut App, tx: &mut rune::Tx| {
+        let secret = secret.clone();
+        let sheet = Sheet::new(&format!("{name} key"), "Save", move |a, v| {
+            a.act("secrets.set", json!({ "name": secret, "value": s(&v, "value") }), "Saved", &["voice", "secrets"]);
+        })
+        .note(format!("From your account at {name}. It stays in a file only you can read, and goes to {name} only."))
+        .with(field("value", "Key", Kind::Secret).must());
+        a.open_sheet(sheet, tx);
+    });
+    Some(setting("cloud-key", &format!("Your {} key", s(c, "name")), &says, go, l))
 }
 
 /// One setting beside what it's about.

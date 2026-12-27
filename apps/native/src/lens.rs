@@ -219,7 +219,7 @@ impl App {
             f.text.set_selection(from, at);
             f.text.insert(&o.insert);
         }
-        self.focus = Some("editor");
+        self.focus = Some(self.editor_now());
         self.lens.due = Some(Instant::now() + REST);
         self.link.wake_ms(REST.as_millis().try_into().unwrap_or(400) + 5);
     }
@@ -347,12 +347,12 @@ impl App {
             let id = s.draft_key().to_owned();
             let args = json!({ "id": id, "op": "rename", "path": f.path, "line": line, "col": col, "newName": to });
             let was = was.clone();
-            s.then(&id, "lsp.ask", args, move |s, r| match r {
+            s.then(&id.clone(), "lsp.ask", args, move |s, r| match r {
                 Ok(v) if n(&v, "count") > 0 => {
                     let files = v.get("files").and_then(Value::as_array).map_or(0, Vec::len);
                     s.say(format!("Renamed {was} to {to} in {}", many(files, "file")));
                     s.read_file_again();
-                    s.files_again();
+                    s.files_again_of(&id);
                 }
                 Ok(v) if wisp_view::model::s(&v, "lsp").is_empty() => {
                     s.say(
@@ -374,8 +374,8 @@ impl App {
         if what.is_empty() || files.is_empty() || what == with {
             return;
         }
-        if self.panel.file.as_ref().is_some_and(crate::files::Opened::changed) {
-            return self.say("Save the file that's open first".to_owned());
+        if self.panel.file.iter().chain(&self.panel.by).any(crate::files::Opened::changed) {
+            return self.say("Save the files that are open first".to_owned());
         }
         self.card = None;
         let task = self.draft_key().to_owned();
@@ -449,10 +449,11 @@ impl App {
         self.undoable(&say, move |a| {
             for (path, text, hash) in &was {
                 let args = json!({ "id": id, "path": path, "text": text, "hash": hash });
-                a.then(&id, "worktrees.save", args, |a, r| match r {
+                let of = id.clone();
+                a.then(&id, "worktrees.save", args, move |a, r| match r {
                     Ok(_) => {
                         a.read_file_again();
-                        a.files_again();
+                        a.files_again_of(&of);
                     }
                     Err(e) => a.say(e),
                 });

@@ -1345,6 +1345,10 @@ Source: `docs/v1-features.md` (each row's evidence and test). `[x]` built, `[ ]`
 - 0192: sandboxes on pluggable BYOC providers (`sandbox.provider@1`, plugins wisp.sandbox-docker, wisp.sandbox-aws, wisp.sandbox-gcp, wisp.sandbox-azure, wisp.sandbox-vercel, wisp.sandbox-cloudflare and wisp.sandbox-sbx, off by default `sandbox.byoc`); waves 1–3 of 4 (AWS, Google Cloud, Azure, Vercel, Cloudflare, Docker Sandboxes)
 - 0204: debugging agents as code: a workflow run's trace and why/inspect/timeline/replay/test/diff/rerun/export over it, `lint` at start, breakpoints; `trigger why`, `factory why`, `crew explain` (CLI + MCP; UI mocks next)
 - 0208: what went into a task's first request (`runtime.contextPeek`, on by default since ADR-0215): context on the first turn (wisp's view, `HarnessEvent::Context`, Claude's free `/context` probe), a chip under the first message opens it (mock A), the TUI's line
+- 0283: a plugin's own code runs without a place on screen (`shell.run`): actions with a key, in Search and in a task's menu, and hearing of tasks (`task.started/asks/done/failed`); `wisp.say/ask/write/copy/go` answer an action, never send
+- 0286: the same code puts words on a task's row, under its answer and under the prompt box, and draws code blocks and steps; a tab beside a task is `shell.beside`. 
+- 0287: `init.js` of your own (`wisp plugin init`), `/commands` from plugins, and data a plugin keeps (`wisp.keep`). Next (owner, 2026-12-27: "whatever i want"): renaming the app's own parts
+- 0288: `contributes.prompts`: what a plugin tells every agent, and rules that rewrite, add to or refuse a prompt you type. Open: refusing an agent's step (each harness's own hooks)
 
 ## 11. Work log (recent rounds)
 

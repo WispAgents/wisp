@@ -8,6 +8,7 @@ use super::settings::{chooses, segments, setting};
 use super::{Look, desk, ic};
 use crate::settings::Part;
 use crate::state::{App, Page};
+use crate::theme::Ground;
 use crate::{icons, theme};
 
 pub fn view(app: &App, l: &Look) -> Vec<El> {
@@ -122,7 +123,11 @@ fn small(t: &theme::Theme, l: &Look) -> El {
         .px(8.0)
         .py(12.0)
         .gap(8.0)
-        .fill(t.side)
+        .fill(match t.ground {
+            Ground::Flat => t.side,
+            Ground::Glass { side, .. } => side,
+            Ground::Sky { veil, .. } => veil,
+        })
         .child(task(t.ask, 0.95))
         .child(task(t.run, 0.7))
         .child(task(t.fin, 0.85));
@@ -150,8 +155,20 @@ fn small(t: &theme::Theme, l: &Look) -> El {
         .child(bar(t.mut_, 0.5))
         .child(el().grow(1.0))
         .child(prompt);
-    row()
-        .w_full()
+    let all = match t.ground {
+        // some desktop, as it would be seen through it
+        Ground::Glass { .. } => row().linear_gradient(
+            115_f32.to_radians(),
+            ["#e08a62", "#2f9b98", "#4668d8"]
+                .iter()
+                .zip([0.0, 0.35, 1.0])
+                .map(|(c, at)| (at, rune::hex(c).unwrap_or(t.bg)))
+                .collect::<Vec<_>>(),
+        ),
+        _ => t.sky(row()),
+    };
+    let page = if let Ground::Glass { bg, .. } = t.ground { page.fill(bg) } else { page };
+    all.w_full()
         .h(108.0)
         .radius(theme::round(12.0))
         .clip_rounded(theme::round(12.0))

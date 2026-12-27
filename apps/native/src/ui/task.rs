@@ -29,6 +29,32 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
         ));
         return col().w_full().h_full().child(header(None, None, Vec::new(), l)).child(super::column("task", c, l));
     };
+    let room = l.width - l.side;
+    let mid = middle(app, id, t, super::panel::taken(app, room, l), Stands::Page, l);
+    let panel = app.panel.tab.is_some();
+    if l.phone && !panel && app.panel.activity {
+        return super::activity::page(app, id, l);
+    }
+    let panel = panel.then(|| super::panel::view(app, id, room, l));
+    if l.phone || panel.is_none() {
+        return super::slide::beside(app, mid.w_full(), panel, l);
+    }
+    row().w_full().h_full().children((!super::panel::wide(app, room)).then_some(mid)).children(panel)
+}
+
+/// How a task stands on the page.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Stands {
+    /// the page is its own, with its panel
+    Page,
+    /// alone where there may be several
+    Alone,
+    /// one of several, and the one you're in
+    One,
+}
+
+/// The conversation with its bar and its prompt box. `taken`: what stands beside it in the room `l` says.
+pub fn middle(app: &App, id: &str, t: &Value, taken: f32, how: Stands, l: &Look) -> El {
     // a call's agent is done after every answer, and the call isn't
     let gone = put_away(t) && !app.calling(id);
     let acts = acts(app, id, t, gone, l);
@@ -39,20 +65,24 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
     } else {
         whereabouts(app, id, t, l)
     };
-    let room = l.width - l.side;
     // what the panel takes isn't there for a picture or your words
-    let taken = super::panel::taken(app, room, l);
     let look = Look { width: l.width - taken, ..*l };
     let feed = feed(app, id, &look);
     let tight = tight(app, l);
-    let mut head = super::header_by(
-        Some(s(t, "title")),
-        app.doer(t).map(|m| super::crew::doer(m, l)),
-        // beside the panel there's room for the title only
-        if !tight && (app.panel.tab.is_none() || !lead.is_empty()) { under } else { Vec::new() },
-        acts,
-        &Look { trail: if app.panel.tab.is_some() { 0.0 } else { l.trail }, ..if lead.is_empty() && !app.pad.back { *l } else { l.led() } },
-    );
+    let led =
+        Look { trail: if app.panel.tab.is_some() { 0.0 } else { l.trail }, ..if lead.is_empty() && !app.pad.back { *l } else { l.led() } };
+    let mut head = if how == Stands::One {
+        super::tiles::bar(app, id, t, true, under, acts, &led)
+    } else {
+        super::header_by(
+            Some(s(t, "title")),
+            app.doer(t).map(|m| super::crew::doer(m, l)),
+            // beside the panel there's room for the title only
+            if !tight && (app.panel.tab.is_none() || !lead.is_empty()) { under } else { Vec::new() },
+            acts,
+            &led,
+        )
+    };
     head = super::pad::led(app, super::with_menu(head, id), &lead, l);
     if !lead.is_empty() && l.phone {
         let to = lead.clone();
@@ -112,21 +142,15 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
     };
     let talk = col().grow(1.0).min_w(0.0).h_full();
     let talk = if crate::term::in_terminal(t) {
-        talk.child(super::shell::view(app, id, l))
+        talk.child(super::shell::view(app, id, 0, &crate::term::Place::Half(false), l))
     } else {
         talk.children(super::seek::view(app, l)).child(feed).children(latest(app, id, l)).child(foot)
     };
-    let talk = super::activity::beside(app, id, talk, room, l);
-    let mid = col().grow(1.0).min_w(0.0).h_full().child(head).child(talk).children(super::change::opened(app, l));
-    let panel = app.panel.tab.is_some();
-    if l.phone && !panel && app.panel.activity {
-        return super::activity::page(app, id, l);
-    }
-    let panel = panel.then(|| super::panel::view(app, id, room, l));
-    if l.phone || panel.is_none() {
-        return super::slide::beside(app, mid.w_full(), panel, l);
-    }
-    row().w_full().h_full().children((!super::panel::wide(app, room)).then_some(mid)).children(panel)
+    let room = l.width - l.side;
+    // one of several has its own room, with no panel in it
+    let panel = if how == Stands::Page && app.panel.tab.is_some() { super::panel::width(app, room) } else { 0.0 };
+    let talk = super::activity::beside(app, id, talk, room - panel, l);
+    col().grow(1.0).min_w(0.0).h_full().child(head).child(talk).children(super::change::opened(app, l))
 }
 
 /// Where a task works: its project's folder, its branch, and its own worktree when it has one.
@@ -205,15 +229,15 @@ fn latest(app: &App, id: &str, l: &Look) -> Option<El> {
 const FADE: f32 = 48.0;
 
 /// The task's turns, one a row, built only while it's on screen; what follows the last turn is the last row.
-fn feed(app: &App, id: &str, l: &Look) -> El {
+pub fn feed(app: &App, id: &str, l: &Look) -> El {
     let pad = if l.phone { 16.0 } else { 24.0 };
     let (look, of) = (*l, id.to_owned());
     let place = move |x: El| row().w_full().justify_center().child(x.w_full().max_w(look.col + pad * 2.0).px(pad));
-    let key = if app.beside.as_ref().is_some_and(|b| b.t.task == id) { beside_key } else { turn_key };
+    let whose = id.to_owned();
     let turns = col().key("turns").w_full().growth(rune::GrowthSpec::default()).virtual_rows(
         app.turns_of(id).len() + 1,
         TURN_H,
-        key,
+        move |s: &App, i| s.turns_of(&whose).get(i).map_or("tail".into(), |t| t.id.as_str().into()),
         move |s: &App, i| {
             let turns = s.turns_of(&of);
             match turns.get(i) {
@@ -223,7 +247,8 @@ fn feed(app: &App, id: &str, l: &Look) -> El {
         },
     );
     let here = matches!(&app.page, Page::Task(p) if p == id);
-    let follow = rune::ScrollSpec { stick_bottom: !(here && app.spot.still) };
+    let beside = !here && app.tile(id);
+    let follow = rune::ScrollSpec { stick_bottom: !(here && app.spot.still || beside && app.spot.stays(id)) };
     // what goes on below fades out before what stands over the box; at the end nothing does, and the last line is whole
     let fade = rune::ScrollFade::feather(FADE).end_only();
     let all = col().key(crate::spot::feed(id)).grow(1.0).min_h(0.0).w_full().scroll(follow);
@@ -232,6 +257,9 @@ fn feed(app: &App, id: &str, l: &Look) -> El {
     if here {
         let of = id.to_owned();
         all = all.on_scroll_offset_state(move |s: &mut App, at, tx| s.scrolled(&of, at, tx));
+    } else if beside {
+        let of = id.to_owned();
+        all = all.on_scroll_offset_state(move |s: &mut App, at, tx| s.scrolled_by(&of, at, tx));
     }
     all.child(turns)
 }
@@ -281,7 +309,10 @@ fn acts(app: &App, id: &str, t: &Value, gone: bool, l: &Look) -> Vec<El> {
         let listed = app.panel.activity;
         let list =
             icon_button("activity-open", &icons::LIST, "Activity", l).help("Activity").expanded(listed).on_press(App::toggle_activity);
-        acts.push(if listed { list.fill(l.t.up) } else { list });
+        // a narrow one of several keeps the room for its title: the menu has Activity too
+        if listed || !app.tiled() || l.width - l.side >= 480.0 {
+            acts.push(if listed { list.fill(l.t.up) } else { list });
+        }
         let side = icon_button("panel-open", &icons::SIDE, "Side panel", l).help("Side panel").on_press(App::toggle_panel);
         acts.push(if app.panel.tab.is_some() {
             side.fill(l.t.up)
@@ -315,9 +346,9 @@ fn acts(app: &App, id: &str, t: &Value, gone: bool, l: &Look) -> Vec<El> {
             );
         }
         acts.push(icon_button("settle", &icons::SETTLED, "Settle", l).on_press(move |s: &mut App| s.settle(&idv)));
-    } else if let Some(name) = can_ship(t).filter(|_| !working) {
+    } else if let Some(name) = can_ship(t).filter(|_| !working && (!app.tiled() || l.width - l.side >= 520.0)) {
         // Review has a next step of its own at its foot
-        acts.push(button("ship-it", &name, app.panel.tab != Some(crate::panel::Tab::Review), l).on_press(App::ship_sheet));
+        acts.push(button("ship-it", &name, !app.in_sight(crate::panel::Tab::Review), l).on_press(App::ship_sheet));
     }
     acts
 }
@@ -326,7 +357,11 @@ fn acts(app: &App, id: &str, t: &Value, gone: bool, l: &Look) -> Vec<El> {
 fn tail(app: &App, id: &str, l: &Look) -> El {
     let mut c = col().w_full();
     let runs = app.task(id).map_or_default(|t| super::runs::view(app, id, t, l));
-    if app.turns_of(id).is_empty() && runs.is_empty() {
+    let first = app.first_words(id).filter(|_| runs.is_empty() && app.away(id).is_none());
+    if let Some(turn) = &first {
+        // where its turn draws them, so nothing moves when it's there
+        c = c.child(col().w_full().mt(12.0).child(super::sender::view(app, id, turn, l).unwrap_or_else(|| asked(app, id, turn, l))));
+    } else if app.turns_of(id).is_empty() && runs.is_empty() {
         c = c.child(match app.away(id) {
             Some((name, true)) => {
                 let say = text(format!("Waking {name}")).font(theme::body()).color(l.t.mut_);
@@ -341,7 +376,10 @@ fn tail(app: &App, id: &str, l: &Look) -> El {
     c = c.children(super::rewind::gone(app, id, l));
     // a task beside this one has its own last turn, and says so over its own box
     if matches!(&app.page, Page::Task(p) if p == id) && !steps_say(app) {
-        c = c.children(app.task(id).and_then(|t| work::now(t, doing(app), l)));
+        c = c.children(app.task(id).and_then(|t| {
+            let ready = first.is_some().then(|| ("Preparing".to_owned(), String::new()));
+            work::now(t, ready.or_else(|| doing(app)), l)
+        }));
     }
     c = c.children(super::saved::offer(app, id, l)).children(runs).children(proposals(app, id, l));
     c = c.children(app.open_of(id).into_iter().flat_map(wisp_view::model::Transcript::btw).map(|x| aside(id, &x, l)));
@@ -488,14 +526,6 @@ fn aside(id: &str, x: &Value, l: &Look) -> El {
 /// A turn's height until it has been laid out once.
 const TURN_H: f32 = 260.0;
 
-fn turn_key(s: &App, i: usize) -> std::borrow::Cow<'_, str> {
-    s.turns.get(i).map_or_else(|| "tail".into(), |t| t.id.as_str().into())
-}
-
-fn beside_key(s: &App, i: usize) -> std::borrow::Cow<'_, str> {
-    s.beside.as_ref().and_then(|b| b.turns.get(i)).map_or_else(|| "tail".into(), |t| t.id.as_str().into())
-}
-
 pub(super) fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) -> El {
     if let Some(line) = super::sender::folded(app, id, turn, l) {
         return line;
@@ -607,7 +637,7 @@ pub(super) fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) 
     }
     c = c.children(halt);
     if matches!(turn.status.as_str(), "done" | "error" | "stopped") {
-        c = c.hover_group().child(ends::foot(app, id, turn, l));
+        c = c.children(super::bits::under(app, id, last, l)).hover_group().child(ends::foot(app, id, turn, l));
     }
     c.children(super::answers::under(app, id, &turn.id, l)).children(super::call::after(app, id, turn, l))
 }
@@ -809,7 +839,11 @@ fn row_view(app: &App, turn: &Turn, reducer: &Reducer, r: &Row, depth: u8, l: &L
             let said = if of_call(app, turn) { crate::state::unmarked(&said) } else { said };
             // why it failed is wisp's own words, an agent's answer is left as it wrote it
             let said = if turn.status == "error" { app.as_there(app.draft_key(), said) } else { said };
-            return passage(&format!("p-{}-{}", turn.id, r.id), &said, false, l);
+            let key = |i: usize| if i == 0 { format!("p-{}-{}", turn.id, r.id) } else { format!("p-{}-{}-{i}", turn.id, r.id) };
+            if !matches!(turn.status.as_str(), "done" | "error" | "stopped") {
+                return passage(&key(0), &said, false, l);
+            }
+            return super::bits::prose(app, &app.owner_of(turn), &said, l, |i, t| passage(&key(i), t, false, l));
         }
         // a question the next one took the place of was answered by nobody
         Mark::Reply if w.text.starts_with("Replaced by a newer question") => return el().key(format!("r-{}", r.id)),
@@ -886,7 +920,7 @@ fn row_view(app: &App, turn: &Turn, reducer: &Reducer, r: &Row, depth: u8, l: &L
                 inner = inner.child(row_view(app, turn, reducer, &x, depth + 1, l));
             }
         }
-        inner = inner.children(call.map(|i| ran(app, turn, i, l)));
+        inner = inner.children(call.map(|i| super::bits::step(app, &app.owner_of(turn), i, l).unwrap_or_else(|| ran(app, turn, i, l))));
         for x in &r.children {
             inner = inner.child(row_view(app, turn, reducer, x, depth + 1, l));
         }

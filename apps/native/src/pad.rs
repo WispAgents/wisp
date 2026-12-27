@@ -662,7 +662,7 @@ impl App {
         self.pad_show(&next, tx);
     }
 
-    /// Backspace at a line's start: out one step, then into the line above.
+    /// Backspace at a line's start: out one step, then into the line above. An empty first line goes.
     fn pad_join(&mut self, tx: &mut Tx) -> bool {
         let Some((id, e)) = &self.pad.edit else { return false };
         if e.range() != (0, 0) {
@@ -674,7 +674,15 @@ impl App {
         if all[i].depth > 0 && !text.trim().is_empty() {
             return self.pad_change(|all| outline::outdent(all, i));
         }
-        let Some(up) = i.checked_sub(1).map(|k| all[k].clone()) else { return true };
+        let Some(up) = i.checked_sub(1).map(|k| all[k].clone()) else {
+            if blank(&all[i]) {
+                self.pad_rest();
+                if let Some(next) = all.get(1) {
+                    self.pad_edit(&next.id, Some(0), tx);
+                }
+            }
+            return true;
+        };
         // words never join a line that runs as something else, and a task's own line stays
         if !text.trim().is_empty() && (up.task.is_some() || all[i].task.is_some()) {
             return true;

@@ -207,7 +207,27 @@ fn ui(v: Option<&Value>, p: &mut Problems) {
         };
         unknown_keys(
             x,
-            &["id", "attachTo", "component", "html", "at", "height", "kit", "config", "if", "priority", "title", "icon", "card"],
+            &[
+                "id",
+                "attachTo",
+                "component",
+                "html",
+                "at",
+                "height",
+                "kit",
+                "config",
+                "if",
+                "priority",
+                "title",
+                "icon",
+                "card",
+                "actions",
+                "hears",
+                "shows",
+                "adds",
+                "draws",
+                "steps",
+            ],
             &at,
             p,
         );
@@ -226,6 +246,7 @@ fn ui(v: Option<&Value>, p: &mut Problems) {
         }
         drawn_as_html(x, &at, p);
         crate::look_box::button(x, &at, p);
+        crate::run_entry::check(x, &at, p);
         if x.get("if").is_some_and(|v| !v.is_string()) {
             p.add(format!("{at}.if"), "must be an expression string");
         }
@@ -287,6 +308,9 @@ fn misc(o: &Map<String, Value>, p: &mut Problems) {
     }
     if let Some(b) = o.get("blocks") {
         blocks(b, p);
+    }
+    if let Some(x) = o.get("prompts") {
+        crate::prompts::check(x, p);
     }
     if o.get("triggerSources").is_some_and(|r| {
         !r.as_array().is_some_and(|a| a.iter().all(|x| x.as_str().is_some_and(|s| !s.is_empty() && !s.contains(char::is_whitespace))))

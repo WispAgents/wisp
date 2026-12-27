@@ -788,7 +788,7 @@ pub fn stray_flag(cmd: &str, own: &[&str], argv: &[String]) -> Option<String> {
 
 /// `wisp plugin …` (`plugin_cmd::run`, and main.rs's `new`).
 const PLUGIN_VERBS: &[&str] =
-    &["ls", "list", "enable", "disable", "on", "off", "install", "add", "trust", "untrust", "remove", "uninstall", "rm", "new"];
+    &["ls", "list", "enable", "disable", "on", "off", "install", "add", "trust", "untrust", "remove", "uninstall", "rm", "new", "init"];
 
 /// Built-in command groups besides [`VERB_PATHS`]: COMMANDS whose next word is a verb (`wisp grid dev`, `wisp skill
 /// install`), and plugins wisp's own words lead to (`machines`). `recipes` takes none. A group's plugin verbs from the

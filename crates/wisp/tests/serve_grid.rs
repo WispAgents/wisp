@@ -263,6 +263,17 @@ async fn sign_in_share_import_and_update_through_wisp_cloud() {
     assert_eq!((got["card"]["kind"].clone(), got["verified"].clone()), (json!("task"), json!(true)));
     let text = got["content"].to_string();
     assert!(!text.contains(secret) && text.contains("fix the add bug"), "{text}");
+    // bo takes it in as a task of their own, answers and all, in their folder
+    let here = db.join("proj").display().to_string();
+    let made = b.cmd("share.import", json!({ "bundle": got["content"], "cwd": here })).await;
+    let mine = b.cmd("runtime.get", json!({ "id": made["id"] })).await;
+    assert_eq!(mine["cwd"].as_str(), Some(here.as_str()));
+    let theirs = b.turns(made["id"].as_str().unwrap()).await;
+    assert!(theirs.len() == 1 && theirs[0]["prompt"].as_str().unwrap().contains("fix the add bug"), "{theirs:?}");
+    assert!(theirs[0]["presentation"]["blocks"].as_array().is_some_and(|x| !x.is_empty()), "{theirs:?}");
+    // its agent never saw that turn: the next one is told it
+    let told = b.cmd("runtime.handoffPreview", json!({ "id": made["id"], "agent": "claude" })).await;
+    assert_eq!(told["missed"], 1, "{told}");
     let tpage = web.get(&tlink).send().await.unwrap().text().await.unwrap();
     assert!(!tpage.contains(secret) && tpage.contains("fix the add bug"), "the page shows the scrubbed ask");
 

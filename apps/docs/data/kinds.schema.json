@@ -615,7 +615,7 @@
           "type": "boolean"
         },
         "header": {
-          "description": "webhook: the header that signs each call (`X-Hub-Signature-256`, `Sentry-Hook-Signature`, `Linear-Signature`,\n`X-PagerDuty-Signature`): an HMAC-SHA256 of the body under the secret, hex, with or without `sha256=`/`v1=`.\nWith it the secret is never sent, only checked (v1 hooks.js `hmacOk`).",
+          "description": "webhook: the header that signs each call (`X-Hub-Signature-256`, `Sentry-Hook-Signature`, `Linear-Signature`,\n`X-PagerDuty-Signature`): an HMAC-SHA256 of the body under the secret, hex, with or without `sha256=`/`v1=`.\nWith it the secret is never sent, only checked (v1 hooks.js `hmacOk`). `X-Gitlab-Token` is GitLab's: the secret itself.",
           "type": "string"
         },
         "if": {
@@ -1689,7 +1689,7 @@
           "type": "string"
         },
         "runtime.anywhere": {
-          "description": "Start a task from any app: on a Mac, Option-W opens a small box over the app you are in with a picture of its window, and holding it listens",
+          "description": "Start a task from any app: on a Mac, Option-W opens a small box over the app you are in with a picture of its window, and holding it listens; Option-C calls an agent",
           "type": "boolean"
         },
         "runtime.apps": {
@@ -1789,6 +1789,10 @@
         },
         "runtime.setupAnswerSets": {
           "description": "The API keys' capability sets (custom:<name>) you let answer an agent's setup cards (ADR-0113): none unless you list them"
+        },
+        "runtime.sideBySide": {
+          "description": "Tasks side by side: in the app, drag a task from the list onto the page to have several on screen, each as wide and as tall as you make it",
+          "type": "boolean"
         },
         "runtime.subagentModel": {
           "description": "The model Claude Code's subagents run on (task: the task's own)",
@@ -1898,7 +1902,10 @@
             "dracula",
             "tokyo-night",
             "catppuccin",
-            "gruvbox"
+            "gruvbox",
+            "glass",
+            "horizon",
+            "fern"
           ],
           "type": "string"
         },
@@ -1985,6 +1992,23 @@
           ],
           "type": "string"
         },
+        "voice.cloud": {
+          "description": "The service that hears you when voice.model is cloud. Its key is the secret ASSEMBLYAI_API_KEY or ELEVENLABS_API_KEY. When it doesn't answer, this computer hears you",
+          "enum": [
+            "assemblyai",
+            "elevenlabs"
+          ],
+          "type": "string"
+        },
+        "voice.model": {
+          "description": "The speech model that hears you, when you dictate and on calls: moonshine-base is fast and knows English, parakeet-v3 understands accents better, is slower and downloads ~490 MB the first time, cloud sends your voice to the service in voice.cloud, with your own key",
+          "enum": [
+            "moonshine-base",
+            "parakeet-v3",
+            "cloud"
+          ],
+          "type": "string"
+        },
         "worktrees.cleanup": {
           "description": "Idle worktrees go after this many days (unset: 7, counted from when wisp got it)",
           "enum": [
@@ -1997,7 +2021,7 @@
           "type": "string"
         },
         "worktrees.makeAhead": {
-          "description": "Make a new task's worktree while you type it, so Send starts at once (ADR-0198)",
+          "description": "Make a new task's worktree while you type it, so Send starts at once. One you don't send goes a few minutes later",
           "type": "boolean"
         },
         "worktrees.max": {
@@ -2339,7 +2363,7 @@
           "type": "boolean"
         },
         "header": {
-          "description": "webhook: the header that signs each call (`X-Hub-Signature-256`, `Sentry-Hook-Signature`, `Linear-Signature`,\n`X-PagerDuty-Signature`): an HMAC-SHA256 of the body under the secret, hex, with or without `sha256=`/`v1=`.\nWith it the secret is never sent, only checked (v1 hooks.js `hmacOk`).",
+          "description": "webhook: the header that signs each call (`X-Hub-Signature-256`, `Sentry-Hook-Signature`, `Linear-Signature`,\n`X-PagerDuty-Signature`): an HMAC-SHA256 of the body under the secret, hex, with or without `sha256=`/`v1=`.\nWith it the secret is never sent, only checked (v1 hooks.js `hmacOk`). `X-Gitlab-Token` is GitLab's: the secret itself.",
           "type": "string"
         },
         "if": {

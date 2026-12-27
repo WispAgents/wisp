@@ -34,13 +34,13 @@ pub fn takes(app: &App, room: f32) -> f32 {
     if app.panel.activity && room - w >= TALK { w } else { 0.0 }
 }
 
-/// The conversation with Activity at its side, on the same page: no line, no bar of its own. `room` is all of the page's.
+/// The conversation with Activity at its side, on the same page, both under the task's bar: no line, no bar of its own.
+/// `room` is what the two share.
 pub fn beside(app: &App, id: &str, talk: El, room: f32, l: &Look) -> El {
     let page = row().key("talk").w_full().grow(1.0).min_h(0.0).child(talk);
     if !app.panel.activity || l.phone {
         return page;
     }
-    let room = room - if app.panel.tab.is_some() { super::panel::width(app, room) } else { 0.0 };
     let w = width(app, room);
     // nothing shows where its edge is but the pointer: it's part of the page
     let grip = el().key("list-grip").w(9.0).h_full().absolute(-4.0, 0.0).cursor(rune::Cursor::ResizeColumn).on_drag(

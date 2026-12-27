@@ -3,11 +3,9 @@ name: android
 # Builds the Android app's Play bundle (mobile/, see mobile/README.md → Google Play): a signed
 # wisp-android-<versionName>-<versionCode>.aab, kept as the run's artifact. The app is wisp's native one
 # (apps/native, ADR-0229): `rune.sh` builds it for arm64 and x86-64 and Gradle packs it with the Java around
-# it (the Keystore, sshj, notifications). On main (a push that
-# touches the app or what it's built from) it builds the bundle; only a release publishes it: the push
-# that bumps mobile/package.json's version (the release PR), or a run by hand (`gh workflow run android`).
-# Other pushes keep the bundle as the artifact and send nothing to Play, so each merge doesn't start a
-# Play review. A release goes to Play's internal testing and to the PLAY_TESTERS_TRACK variable's
+# it (the Keystore, sshj, notifications). It runs on a release,
+# the push that bumps mobile/package.json's version (ADR-0291), or by hand (`gh workflow run android`);
+# no other merge builds it. A release goes to Play's internal testing and to the PLAY_TESTERS_TRACK variable's
 # closed track (alpha by default: early access, ADR-0169), and a version bump also goes to the
 # PLAY_PROMOTE_TRACK variable's track (production by default). A prerelease version (one with a `-`,
 # e.g. 1.0.0-alpha.1) is never promoted: it stays on the testing tracks whatever PLAY_PROMOTE_TRACK
@@ -27,15 +25,7 @@ name: android
 on:
   push:
     branches: [main]
-    # what the bundle is built from; gradle copies plugins/machines/core/bootstrap.sh with Cargo.toml's wisp version
-    paths:
-      - mobile/**
-      - '!mobile/ios/**'
-      - apps/native/**
-      - crates/wisp-view/**
-      - plugins/machines/core/bootstrap.sh
-      - Cargo.toml
-      - .github/workflows/android.yml
+    paths: [mobile/package.json] # a release's version bump (ADR-0291)
   workflow_dispatch:
 
 concurrency:

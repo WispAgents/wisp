@@ -139,7 +139,8 @@ impl App {
                 self.read("setup-kinds", "resources.kinds", json!({}));
                 self.read("setup", "resources.export", json!({}));
             }
-            Part::Look | Part::Answers | Part::Calls | Part::Notifications | Part::Tasks | Part::Pulls | Part::Keys => {}
+            Part::Calls => self.read("voice", "voice.status", json!({})),
+            Part::Look | Part::Answers | Part::Notifications | Part::Tasks | Part::Pulls | Part::Keys => {}
         }
     }
 
@@ -181,13 +182,13 @@ fn idle(minutes: u64) -> String {
 /// Every key, and pressing a new one for it.
 fn keys(app: &App, l: &Look) -> Vec<El> {
     use crate::keys::{FIXED, KNOWN, key_of, shown};
-    let one = |k: &'static crate::keys::Known| {
-        let taking = app.taking.as_deref() == Some(k.id);
-        let now = key_of(&app.keys, k);
+    let one = |id: &str, name: &str, under: &str, own: &str, now: &str| {
+        let taking = app.taking.as_deref() == Some(id);
+        let (it, back, first) = (id.to_owned(), id.to_owned(), own.to_owned());
         let cap = row()
-            .key(format!("key-{}", k.id))
+            .key(format!("key-{id}"))
             .role("button")
-            .label(format!("{}, {}. Change the key", k.name, if taking { "Press a key".to_owned() } else { shown(now) }))
+            .label(format!("{name}, {}. Change the key", if taking { "Press a key".to_owned() } else { shown(now) }))
             .focusable(true)
             .min_w(l.tall(38.0))
             .h(l.tall(28.0))
@@ -201,14 +202,16 @@ fn keys(app: &App, l: &Look) -> Vec<El> {
                     .color(if taking { l.t.bg } else { l.t.ink })
                     .nowrap(),
             )
-            .on_press(|s: &mut App| s.taking = if s.taking.as_deref() == Some(k.id) { None } else { Some(k.id.to_owned()) });
+            .on_press(move |s: &mut App| s.taking = if s.taking.as_ref() == Some(&it) { None } else { Some(it.clone()) });
         let cap = if taking { cap } else { cap.hover_fill(l.t.hov) };
         let mut right = row().gap(6.0).center_y();
-        if now != k.key {
-            right = right.child(super::desk::act("back", "Undo", l).on_press(|s: &mut App| s.bind(k.id, k.key)));
+        if now != own {
+            right = right.child(super::desk::act("back", "Undo", l).on_press(move |s: &mut App| s.bind(&back, &first)));
         }
-        setting(k.id, k.name, "", right.child(cap), l).min_h(44.0).py(4.0)
+        setting(id, name, under, right.child(cap), l).min_h(44.0).py(4.0)
     };
+    let known = |k: &crate::keys::Known| one(k.id, k.name, "", k.key, key_of(&app.keys, k));
+    let theirs: Vec<El> = app.acts().iter().map(|a| one(&a.id, &a.title, &a.from, &a.own, &a.key)).collect();
     let fixed = FIXED.iter().map(|(name, key)| {
         row()
             .key((*name).to_owned())
@@ -218,11 +221,15 @@ fn keys(app: &App, l: &Look) -> Vec<El> {
             .child(text(*name).font(theme::row()).color(l.t.ink).grow(1.0).truncate())
             .child(note(key, l))
     });
-    vec![
-        part("Anywhere", Vec::new(), KNOWN.iter().filter(|k| !k.task).map(one).collect(), l).mt(12.0),
-        part("With a task open", Vec::new(), KNOWN.iter().filter(|k| k.task).map(one).collect(), l),
+    let mut out = vec![
+        part("Anywhere", Vec::new(), KNOWN.iter().filter(|k| !k.task).map(known).collect(), l).mt(12.0),
+        part("With a task open", Vec::new(), KNOWN.iter().filter(|k| k.task).map(known).collect(), l),
         part("Always the same", Vec::new(), fixed.collect(), l),
-    ]
+    ];
+    if !theirs.is_empty() {
+        out.insert(2, part("From your plugins", Vec::new(), theirs, l));
+    }
+    out
 }
 
 fn general(app: &App, l: &Look) -> Vec<El> {

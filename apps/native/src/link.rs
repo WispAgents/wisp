@@ -269,6 +269,17 @@ impl Link {
         Self { at: "".into(), tx: nowhere(), out: Arc::default() }
     }
 
+    /// The same, and what's asked of it: each command with what it takes and what waits for its answer.
+    #[cfg(test)]
+    pub fn caught() -> (Self, impl FnMut() -> Vec<(String, Value, For)>) {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let asked = move || {
+            let cmd = |x| if let In::Cmd(cmd, args, _, why) = x { Some((cmd, args, why)) } else { None };
+            rx.try_iter().filter_map(cmd).collect()
+        };
+        (Self { at: "".into(), tx, out: Arc::default() }, asked)
+    }
+
     pub fn waker(&self, w: &Waker) {
         let mut o = self.out.lock().unwrap_or_else(PoisonError::into_inner);
         let waiting = !o.news.is_empty();

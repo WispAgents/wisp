@@ -446,6 +446,7 @@ impl App {
     fn try_line(&mut self) {
         self.pocket.tried = Some(crate::sys::Instant::now());
         self.link.try_now();
+        self.pocket_look();
         self.link.wake_ms(u64::try_from(TRIED.as_millis()).unwrap_or_default() + 50);
     }
 

@@ -9,7 +9,7 @@ use wisp_view::model::s;
 
 use crate::link::{For, Then};
 use crate::state::App;
-use crate::theme::Theme;
+use crate::theme::{Ground, Theme};
 
 /// A colour as a stylesheet writes it: `#rgb` to `#rrggbbaa`, `rgb()`, `rgba()`, black and white. None: not one.
 fn color(v: &Value) -> Option<Color> {
@@ -220,6 +220,10 @@ pub fn worn(theme: Theme, styles: &Value) -> Theme {
             wear(&mut t, own);
         }
     }
+    // a page or a sidebar of a plugin's own colour is that colour
+    if (t.bg, t.side) != (theme.bg, theme.side) {
+        t.ground = Ground::Flat;
+    }
     t
 }
 
@@ -273,6 +277,7 @@ impl App {
                     a.pieces.clear();
                     a.change.open = None;
                 }
+                a.run_acts();
                 a.pieces_kept();
                 a.home_pieces();
                 // a page opened by its address comes before what it draws
@@ -304,6 +309,24 @@ impl App {
         &self.worn[usize::from(self.dark_now.get())]
     }
 
+    /// Whether the window lets what's behind it through, as the theme on the screen asks.
+    pub fn clear_window(&mut self, tx: &mut rune::Tx) {
+        let clear = matches!(self.now().ground, Ground::Glass { .. });
+        if clear != self.clear {
+            tx.set_window_transparent(clear);
+        }
+        // what's laid behind it is light or dark as the window is said to be, not as the page is drawn
+        let says = self.dark.filter(|_| clear);
+        if (clear, says) != (self.clear, self.clear_dark) {
+            tx.set_color_scheme(match says {
+                None => rune::ColorScheme::System,
+                Some(true) => rune::ColorScheme::Dark,
+                Some(false) => rune::ColorScheme::Light,
+            });
+        }
+        (self.clear, self.clear_dark) = (clear, says);
+    }
+
     /// The name of the plugin whose look has colours of its own for what's on the screen, over any theme.
     #[must_use]
     pub fn painted_by(&self) -> Option<String> {
@@ -325,6 +348,7 @@ impl App {
         self.set_scenes(&all);
         self.home_pieces();
         self.stop_box();
+        self.run_acts();
     }
 }
 
@@ -332,9 +356,21 @@ impl App {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::{color, on, worn};
-    use crate::theme::Theme;
+    use crate::theme::{Ground, Theme};
     use rune::Color;
     use serde_json::json;
+
+    #[test]
+    fn a_page_of_a_plugins_colour_is_only_that_colour() {
+        for id in ["glass", "horizon"] {
+            let t = Theme::named(id, true);
+            assert_eq!(t.ground == Ground::Flat, id == "glass" && !crate::theme::SEES_THROUGH);
+            assert_eq!(worn(t, &json!([])).ground, t.ground);
+            assert_eq!(worn(t, &json!([{ "look": { "corners": 4 } }])).ground, t.ground);
+            assert_eq!(worn(t, &json!([{ "look": { "dark": { "background": "#102030" } } }])).ground, Ground::Flat);
+            assert_eq!(worn(t, &json!([{ "partStyles": { ":root": { "--rail": "#102030" } } }])).ground, Ground::Flat);
+        }
+    }
 
     #[test]
     fn two_looks_never_mix_their_colours() {

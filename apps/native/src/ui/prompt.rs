@@ -123,7 +123,7 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
     let bar = bar.children(dictate::mic(app, l)).children(super::call::press(app, l)).child(send_or_stop(app, id, empty, working, l));
     let at = dictate::took(app, app.draft_key(), l).or(at.filter(|_| !l.tight()));
     let dock = dock(l).children(stood(app, above, l)).children(at);
-    row().key("dock").w_full().justify_center().child(dock.child(inside(app, field, bar, has, l)))
+    row().key("dock").w_full().justify_center().child(dock.child(inside(app, field, bar, has, l)).children(super::bits::foot(app, has, l)))
 }
 
 /// The line over a task's box: where it's done, its pull request and its helpers, each in a word.

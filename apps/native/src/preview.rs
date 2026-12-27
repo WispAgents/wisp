@@ -201,8 +201,7 @@ impl App {
         app.map_or_else(|| path.to_owned(), |p| format!("localhost:{p}{path}"))
     }
 
-    pub fn read_preview(&mut self, id: &str) {
-        let nth = self.nth(crate::panel::Tab::Preview);
+    pub fn read_preview(&mut self, id: &str, nth: u32) {
         self.turn_preview(id, nth);
         if self.preview.task != id {
             self.preview = self.fresh_preview(id, nth);
@@ -544,7 +543,7 @@ impl App {
     pub fn page_ask(&self, id: &str) -> Option<String> {
         let (seq, path, note) = asked(self.task(id)?)?;
         let news = self.page_asks.get(id).is_none_or(|was| seq > *was);
-        (news && self.panel.tab != Some(crate::panel::Tab::Preview)).then_some(if note.is_empty() { path } else { note })
+        (news && !self.in_sight(crate::panel::Tab::Preview)).then_some(if note.is_empty() { path } else { note })
     }
 
     /// It has your answer: a press, its page opened some other way, or a message to it. Said to its wisp too, so your
@@ -590,7 +589,7 @@ impl App {
 
     /// Pointing at the page.
     pub fn designing(&self) -> bool {
-        self.preview.pointing && self.panel.tab == Some(crate::panel::Tab::Preview)
+        self.preview.pointing && self.in_sight(crate::panel::Tab::Preview)
     }
 
     /// Everything where it was before pointing began.
@@ -711,7 +710,7 @@ impl App {
 
     /// The task's own page is where the panel looks now.
     pub fn sees_preview(&self) -> bool {
-        self.panel.tab == Some(Tab::Preview) && matches!(&self.page, Page::Task(id) if *id == self.preview.task)
+        self.in_sight(Tab::Preview) && matches!(&self.page, Page::Task(id) if *id == self.preview.task)
     }
 }
 

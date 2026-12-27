@@ -9,9 +9,11 @@ pub mod ask;
 mod auto;
 mod autopick;
 pub mod autos;
+mod bits;
 pub mod blocks;
 pub mod boxes;
 pub mod call;
+mod calls;
 pub mod change;
 pub mod check;
 mod cloud;
@@ -20,6 +22,7 @@ mod connect;
 mod context;
 pub mod cover;
 pub mod crew;
+mod cutoff;
 pub mod desk;
 mod device;
 mod dictate;
@@ -80,8 +83,10 @@ pub mod stuff;
 mod talks;
 pub mod task;
 pub mod team;
+pub mod tiles;
 pub mod tips;
 mod trace;
+mod tree;
 pub mod trees;
 pub mod used;
 pub mod uses;
@@ -99,7 +104,7 @@ use wisp_view::model::{s, updated};
 use crate::icons;
 use crate::scene::On;
 use crate::state::{App, Page, now_ms};
-use crate::theme::{self, Theme};
+use crate::theme::{self, Ground, Theme};
 
 /// Below this width it's a phone: one page at a time, the list in a drawer, finger-sized rows.
 pub const PHONE: f32 = 760.0;
@@ -176,11 +181,17 @@ impl Look {
         if self.phone { self.top } else { self.clock }
     }
 
-    /// What a page's bar leaves free at its start when the sidebar is away: the window's buttons and the one that
-    /// brings it back.
+    /// What a page's bar leaves free at its start when the sidebar is away: the window's buttons, the one that brings it
+    /// back and Search.
     #[must_use]
     pub fn inset(&self) -> f32 {
-        if self.phone || self.side > 0.0 { 0.0 } else { self.lead + 40.0 }
+        if self.phone || self.side > 0.0 { 0.0 } else { self.lead + 40.0 + self.next_button() }
+    }
+
+    /// From one button of the window's bar to the next.
+    #[must_use]
+    pub fn next_button(&self) -> f32 {
+        if self.finger { 44.0 } else { 34.0 }
     }
 
     /// For a bar with something before it, which left that room already.
@@ -244,8 +255,10 @@ fn page(app: &App, l: &Look) -> El {
         p if !app.loaded && !matches!(p, Page::Settings(_)) => here::view(app, l),
         _ if app.on_call().is_some_and(|c| c.full) => app.on_call().map_or_else(el, |c| call::view(app, c, l)),
         Page::New => home::view(app, l),
+        Page::Task(id) if app.tiles_on() && app.task(id).is_some() => tiles::view(app, id, l),
         Page::Task(id) => task::view(app, id, l),
         Page::Launch(id) => boxes::page(app, id, l),
+        Page::Calls => calls::view(app, l),
         Page::Crew => crew::view(app, l),
         Page::Member(id) => crew::member(app, id, l),
         Page::Scheduled => autos::view(app, l),
@@ -322,10 +335,16 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             .child(col().w_full().mt(look.top).children(bars))
             .child(col().w_full().grow(1.0).min_h(0.0).child(page(app, &Look { top: 0.0, ..look })))
     };
-    let mut root = el()
+    let mut root = match t.ground {
+        // what's behind the window, blurred: the page and the sidebar are drawn on it
+        Ground::Glass { .. } if app.clear => {
+            el().child(el().key("behind").absolute(0.0, 0.0).w_full().h_full().system_material(rune::SystemMaterial::Popover))
+        }
+        _ => t.sky(el().fill(t.bg)),
+    };
+    root = root
         .w_full()
         .h_full()
-        .fill(t.bg)
         // a page is there at once: by itself everything new would fade in over what it replaces
         .instant_changes()
         .on_spellcheck(app.spells, |s: &mut App, on, _| {
@@ -358,10 +377,16 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     if look.side > 0.0 {
         base = base.child(side::view(app, &look));
     }
+    let made_of = match t.ground {
+        Ground::Glass { bg, .. } if app.clear => bg,
+        _ => rune::Color::TRANSPARENT,
+    };
     let under = app.scenes.under(if app.page == Page::New { On::Home } else { On::Page }, t.dark, 0.0);
-    base = base.child(slide::across(col().key("page").grow(1.0).min_w(0.0).h_full().pb(keys).children(under).child(page), &look));
+    base = base
+        .child(slide::across(col().key("page").grow(1.0).min_w(0.0).h_full().pb(keys).fill(made_of).children(under).child(page), &look));
+    base = base.children(cutoff::view(app, &look));
     if !phone {
-        base = base.child(side::fold(&look));
+        base = base.child(side::fold(&look)).child(side::search(app, &look));
     }
     if phone && app.drawer {
         let over = if app.slide.list_coming() {
@@ -389,6 +414,13 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     } else {
         base = base.children(remarks::writer(app, &look));
     }
+    // code of plugins that runs with nothing to see
+    base = base.children(
+        app.ran
+            .iter()
+            .filter(|p| p.place == crate::acts::RUN)
+            .map(|p| el().key(format!("ran-{}", p.id)).absolute(0.0, 0.0).child(piece::hidden(p))),
+    );
     if let Some(p) = app.pop.filter(|_| app.field_for().is_none()) {
         let top = |key: &str| cx.window_layout(key).map(|r| r[1]);
         let lift = top("pick-agent").zip(top("box")).map(|(a, b)| a - b);
@@ -439,7 +471,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let whole = root
         .children(films::large(app, &look))
         .children(app.zoom.as_ref().map(|k| pics::whole(app, k, &look)))
-        .children(lens::offers(app, || cx.caret("editor"), &look))
+        .children(lens::offers(app, || cx.caret(app.editor_now()), &look))
         .children(said(app, &look))
         .children(system_menu(app, &look));
     crate::turn::end(cx);
@@ -501,6 +533,13 @@ fn card(app: &App, look: &Look) -> Option<El> {
         Card::Vault => vault::pick(app, look),
         Card::Files => file::finder(app, look),
     })
+}
+
+/// What's dragged is one for the whole process: one test at a time.
+#[cfg(test)]
+pub(crate) fn one_drag() -> std::sync::MutexGuard<'static, ()> {
+    static HAND: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    HAND.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// A right click on it offers what the task can do.

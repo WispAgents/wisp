@@ -64,13 +64,14 @@ impl App {
     /// The transcript of a task on screen: the page's, or the one beside it.
     pub fn open_of(&self, id: &str) -> Option<&Transcript> {
         let beside = || self.beside.as_ref().map(|b| &b.t).filter(|t| t.task == id);
-        self.open.as_ref().filter(|o| o.task == id).or_else(beside).or_else(|| self.talks.get(id).map(|b| &b.t))
+        let more = || self.talks.get(id).or_else(|| self.tiles.seats.get(id)).map(|b| &b.t);
+        self.open.as_ref().filter(|o| o.task == id).or_else(beside).or_else(more)
     }
 
     pub fn turns_of(&self, id: &str) -> &[Turn] {
         match &self.beside {
             Some(b) if b.t.task == id => &b.turns,
-            _ => self.talks.get(id).map_or(&self.turns, |b| &b.turns),
+            _ => self.talks.get(id).or_else(|| self.tiles.seats.get(id)).map_or(&self.turns, |b| &b.turns),
         }
     }
 
@@ -97,7 +98,8 @@ impl App {
         if self.beside.is_some() && !self.panel.fresh {
             return self.show(Some(Tab::Side));
         }
-        match self.sides_of(&id).first().map(|x| x.0.clone()) {
+        // one that has a place among the tasks isn't the panel's too
+        match self.sides_of(&id).into_iter().map(|x| x.0.clone()).find(|k| !self.tiled() || !self.tile(k)) {
             Some(k) => self.open_beside(&k),
             None => self.fresh_side(),
         }
@@ -131,7 +133,7 @@ impl App {
                 // you went to another task meanwhile: it's in this one's list
                 Ok(v) => {
                     let id = v.pointer("/session/id").and_then(Value::as_str).unwrap_or_else(|| s(&v, "id")).to_owned();
-                    if here && me.panel.tab == Some(Tab::Side) && me.panel.fresh {
+                    if here && me.in_sight(Tab::Side) && me.panel.fresh {
                         me.open_beside(&id);
                     }
                 }
@@ -164,6 +166,9 @@ impl App {
         if main == id {
             return self.show(None);
         }
+        if self.tiled() && self.tile(id) {
+            return self.go(Page::Task(id.to_owned()));
+        }
         self.panel.fresh = false;
         if self.beside.as_ref().is_none_or(|b| b.t.task != id) {
             self.leave_beside();
@@ -185,7 +190,7 @@ impl App {
         let all = of.filter(|k| self.task(k).is_some_and(|t| wisp_view::model::is_call(t) && !s(t, "parentId").is_empty()));
         let want: Vec<String> = all.enumerate().filter(|(i, k)| *i < LATEST || self.heard.contains(*k)).map(|x| x.1.clone()).collect();
         for k in want {
-            if self.talks.contains_key(&k) {
+            if self.talks.contains_key(&k) || self.tiles.seats.contains_key(&k) {
                 continue;
             }
             self.on(&k).watch(format!("session:{k}"), true);
@@ -226,7 +231,7 @@ impl App {
         if !over {
             return;
         }
-        let shown = self.panel.tab == Some(Tab::Side) && !self.panel.fresh;
+        let shown = self.in_sight(Tab::Side) && !self.panel.fresh;
         self.leave_beside();
         let next = self.page_task().and_then(|id| self.sides_of(id).first().map(|x| x.0.clone()));
         if let Some(k) = next.filter(|_| shown) {

@@ -2,7 +2,20 @@
 
 use std::cell::Cell;
 
-use rune::{Color, Family, TextStyle, hex};
+use rune::{Color, El, Family, TextStyle, hex};
+use wisp_view::themes;
+
+/// Only a Mac's window changes to a see-through one while it's open: elsewhere it would be made anew, with the pages in
+/// it (ADR-0298).
+pub const SEES_THROUGH: bool = cfg!(target_os = "macos");
+
+/// What the page and the sidebar are made of (`wisp_view::themes::Ground`), for one side of a theme.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Ground {
+    Flat,
+    Glass { bg: Color, side: Color },
+    Sky { passes: [Color; 3], veil: Color },
+}
 
 #[derive(Clone, Copy, PartialEq)]
 pub struct Theme {
@@ -24,6 +37,7 @@ pub struct Theme {
     pub on_main: Color,
     /// the send button's own, when a theme gives it one
     pub send: Option<(Color, Color)>,
+    pub ground: Ground,
 }
 
 impl Theme {
@@ -48,6 +62,7 @@ impl Theme {
                 main: c("#ededed"),
                 on_main: c("#111111"),
                 send: None,
+                ground: Ground::Flat,
             }
         } else {
             Self {
@@ -67,6 +82,7 @@ impl Theme {
                 main: c("#1b1b1b"),
                 on_main: c("#ffffff"),
                 send: None,
+                ground: Ground::Flat,
             }
         }
     }
@@ -76,8 +92,18 @@ impl Theme {
     /// The theme of this name (`settings.theme`), light or dark; wisp's own when there's none of that name here.
     #[must_use]
     pub fn named(id: &str, dark: bool) -> Self {
-        let Some(p) = wisp_view::themes::named(id).map(|t| t.side(dark)) else { return Self::of(dark) };
+        let Some(t) = wisp_view::themes::named(id) else { return Self::of(dark) };
+        let p = t.side(dark);
         let c = |s: &str| hex(s).unwrap_or(Color::BLACK);
+        let part = |s: &str, n: u8| c(s).alpha(f32::from(n) / 100.0);
+        let ground = match t.ground {
+            themes::Ground::Glass { bg, side } if SEES_THROUGH => Ground::Glass { bg: part(p.bg, bg), side: part(p.side, side) },
+            themes::Ground::Flat | themes::Ground::Glass { .. } => Ground::Flat,
+            themes::Ground::Sky { light, dark: night } => {
+                let sky = if dark { night } else { light };
+                Ground::Sky { passes: sky.passes.map(c), veil: part(sky.veil.0, sky.veil.1) }
+            }
+        };
         Self {
             bg: c(p.bg),
             side: c(p.side),
@@ -92,8 +118,16 @@ impl Theme {
             bad: c(p.bad),
             main: c(p.main),
             on_main: c(p.on_main),
+            ground,
             ..Self::of(dark)
         }
+    }
+
+    /// `e` with a sky's gradient on it, a little off straight down.
+    #[must_use]
+    pub fn sky(&self, e: El) -> El {
+        let Ground::Sky { passes: [a, b, c], .. } = self.ground else { return e };
+        e.linear_gradient(165_f32.to_radians(), [(0.0, a), (0.5, b), (1.0, c)])
     }
 
     /// What an alert stands on. The light look's own amber is dark enough to read, so a wash of it is only mud.

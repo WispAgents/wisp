@@ -209,6 +209,20 @@ impl Runtime {
             leads.extend(crate::more::lead_of(&s));
             self.end_unfinished(s, t).await?;
         }
+        // a task whose worktree was being made when wisp stopped: nothing makes it now, its prompt waits, held
+        let unmade: Vec<String> = self
+            .lock_list()
+            .values()
+            .filter(|s| s.state == SessionState::Running && s.turn_count == 0 && s.queued > 0)
+            .map(|s| s.id.0.clone())
+            .collect();
+        for id in unmade {
+            let mut s = self.repo.session(&id).await?;
+            if s.queue_held {
+                s.state = SessionState::Review;
+                self.persist(&mut s, Vec::new()).await?;
+            }
+        }
         // a lead still in Working on its delegates, or with their report queued: it goes on from where it was
         let working: Vec<String> = self
             .lock_list()
@@ -738,6 +752,16 @@ impl Runtime {
 
     /// `runtime.create`: a new task, and its first turn starts.
     pub async fn create(self: &Arc<Self>, a: StartArgs) -> Result<Created> {
+        self.make(a, false).await
+    }
+
+    /// A new task whose first turn waits for its worktree (`worktree_ready` starts it). It's in Working meanwhile: it
+    /// read as finished for the seconds that took, and phones said so.
+    pub(crate) async fn create_for_worktree(self: &Arc<Self>, a: StartArgs) -> Result<Created> {
+        self.make(StartArgs { hold: true, ..a }, true).await
+    }
+
+    async fn make(self: &Arc<Self>, a: StartArgs, for_worktree: bool) -> Result<Created> {
         if a.prompt.trim().is_empty() {
             return Err(RuntimeError::Invalid("a task needs a prompt".into()));
         }
@@ -838,7 +862,9 @@ impl Runtime {
         if a.hold {
             s.queue.push(item);
             s.queue_held = true;
-            s.state = SessionState::Review;
+            if !for_worktree {
+                s.state = SessionState::Review;
+            }
             self.persist(&mut s, Vec::new()).await?;
             return Ok(Created { id: s.id, turn_id: None });
         }
@@ -900,6 +926,9 @@ impl Runtime {
         // a Stop while its worktree was made: the first turn stays held (the Stop held the queue; this lifted it)
         s.queue_held = self.creating.stopped(id) && !s.queue.is_empty();
         if s.queue.is_empty() || s.queue_held {
+            if s.state == SessionState::Running {
+                s.state = SessionState::Review;
+            }
             self.persist(&mut s, Vec::new()).await?;
             return Ok(None);
         }

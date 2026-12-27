@@ -124,9 +124,10 @@ pub const KNOWN: [Known; 24] = [
 /// A browser keeps ⌘N to itself: there it's the letter alone.
 pub const NEW: &str = if cfg!(target_arch = "wasm32") { "N" } else { "\u{2318}N" };
 pub const SEARCH: &str = "\u{2318}K";
+pub const PAD: &str = "\u{21e7}\u{2318}P";
 
 /// The ones that are always the same.
-pub const FIXED: [(&str, &str); 19] = [
+pub const FIXED: [(&str, &str); 24] = [
     ("Search everything", SEARCH),
     ("Find in a task", "\u{2318}F"),
     ("Find or replace in its files", "\u{21e7}\u{2318}F"),
@@ -136,9 +137,14 @@ pub const FIXED: [(&str, &str); 19] = [
     ("Pick an answer it offers", "1 to 9"),
     ("Move a task up or down", "\u{2325}\u{2191} \u{2325}\u{2193}"),
     ("Move a project, on its heading", "\u{2325}\u{2191} \u{2325}\u{2193}"),
+    ("Side by side: one, by its place", "\u{2325}\u{2318}1 to \u{2325}\u{2318}9"),
+    ("The one on that side", "\u{2325}\u{2318}\u{2190}\u{2192}\u{2191}\u{2193}"),
+    ("It alone, or all of them", "\u{2325}\u{2318}\u{21a9}"),
+    ("Put it away", "\u{2325}\u{2318}X"),
     ("Delete a task", "\u{232b}"),
     (if cfg!(target_arch = "wasm32") { "New task" } else { "New task, while you type too" }, NEW),
     ("The sidebar, while you type too", "\u{2318}B"),
+    ("Pad, while you type too", PAD),
     ("Larger, smaller", "\u{2318}+ \u{2318}\u{2212}"),
     ("The size it came with", "\u{2318}0"),
     ("The shell, there and back", "\u{2303}`"),
@@ -258,8 +264,13 @@ impl App {
             self.keys.insert(k.id.to_owned(), String::new());
             self.say(format!("{} has no key now", k.name));
         }
-        match KNOWN.iter().find(|k| k.id == id) {
-            Some(k) if k.key == key => self.keys.remove(id),
+        let acts = self.acts();
+        for a in acts.iter().filter(|a| !key.is_empty() && a.id != id && a.key == key) {
+            self.keys.insert(a.id.clone(), String::new());
+            self.say(format!("{} has no key now", a.title));
+        }
+        match KNOWN.iter().map(|k| (k.id, k.key)).chain(acts.iter().map(|a| (a.id.as_str(), a.own.as_str()))).find(|k| k.0 == id) {
+            Some(k) if k.1 == key => self.keys.remove(id),
             _ => self.keys.insert(id.to_owned(), key.to_owned()),
         };
         self.taking = None;
@@ -308,7 +319,7 @@ impl App {
                 if h.then == Then::Told {
                     self.toasts.pop();
                 }
-                if letter && h.at.elapsed() < h.waits(&self.keys) {
+                if letter && h.at.elapsed() < self.waits_for(&h) {
                     self.begin(&format!("{}{typed}", h.key), tx);
                     return true;
                 }
@@ -345,11 +356,17 @@ impl App {
         true
     }
 
+    /// How long a held letter waits: what a plugin's action does can't be taken back.
+    fn waits_for(&self, h: &Held) -> Duration {
+        if does(&self.keys, &h.key).is_none() && self.act_on(&h.key).is_some() { SLOW } else { h.waits(&self.keys) }
+    }
+
     /// A press is answered within a tenth of a second, also when what it does waits out a second letter.
     fn tell(&mut self) -> bool {
         let Some(h) = self.held.as_ref().filter(|h| h.then == Then::Waits && h.at.elapsed() >= SOON) else { return false };
-        let left = h.waits(&self.keys).saturating_sub(h.at.elapsed());
-        let Some(name) = does(&self.keys, &h.key).map(|k| k.name) else { return false };
+        let left = self.waits_for(h).saturating_sub(h.at.elapsed());
+        let act = || self.act_on(&h.key).map(|a| a.title);
+        let Some(name) = does(&self.keys, &h.key).map(|k| k.name.to_owned()).or_else(act) else { return false };
         if left.is_zero() {
             return false;
         }
@@ -364,7 +381,7 @@ impl App {
         if self.tell() {
             return true;
         }
-        if !self.held.as_ref().is_some_and(|h| matches!(h.then, Then::Waits | Then::Told) && h.at.elapsed() >= h.waits(&self.keys)) {
+        if !self.held.as_ref().is_some_and(|h| matches!(h.then, Then::Waits | Then::Told) && h.at.elapsed() >= self.waits_for(h)) {
             return false;
         }
         let Some(h) = self.held.take() else { return false };
@@ -411,7 +428,13 @@ impl App {
 
     /// Runs what a key means. False: nothing here.
     pub fn press_key(&mut self, typed: &str, tx: &mut Tx) -> bool {
-        let Some(k) = does(&self.keys, typed) else { return self.nth_answer(typed) };
+        let Some(k) = does(&self.keys, typed) else {
+            if let Some(a) = self.act_on(typed) {
+                self.start_act(&a.id, None);
+                return true;
+            }
+            return self.nth_answer(typed);
+        };
         let open = match &self.page {
             Page::Task(id) => Some(id.clone()),
             _ => None,
@@ -469,7 +492,7 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use super::{Do, KNOWN, Then, does, fit, size_by};
-    use crate::state::App;
+    use crate::state::{App, Page};
 
     /// The app stood still between the two: the second is seen before the first one's wait was found over.
     #[test]
@@ -521,5 +544,36 @@ mod tests {
         assert!(does(&mine, "e").is_none());
         mine.insert("side".to_owned(), String::new());
         assert!(does(&mine, "[").is_none());
+    }
+
+    #[test]
+    fn the_pad_opens_while_you_write_and_the_projects_keep_their_key() {
+        let mut rt =
+            rune::Runtime::new(App::with(crate::link::Link::offline()), crate::ui::view, (1280.0, 800.0), rune::Env::new(true, 2.0));
+        rt.update(|s, _| {
+            s.hear(vec![crate::link::News::Snapshot("list".to_owned(), Vec::new())]);
+        });
+        let press = |rt: &mut rune::Runtime<App>, shift: bool| {
+            rt.update(|s, tx| {
+                s.find = None;
+                s.go(Page::New);
+                tx.focus("prompt", false);
+            });
+            for _ in 0..10 {
+                rt.frame(0.02);
+            }
+            let mods = rune::Mods { cmd: true, shift, ..rune::Mods::default() };
+            rt.update(move |s, tx| {
+                assert!(tx.text_focused());
+                assert!(crate::on_key(s, &rune::KeyEvent { key: rune::Key::Command('p'), mods }, tx));
+            });
+            (rt.state.page == Page::Pad, rt.state.find.as_ref().is_some_and(|f| f.projects))
+        };
+        assert_eq!(press(&mut rt, true), (false, true), "with no Pad it's the projects' too");
+        rt.update(|s, _| {
+            s.conf.insert(crate::pad::SHOW.to_owned(), serde_json::json!(true));
+        });
+        assert_eq!(press(&mut rt, true), (true, false));
+        assert_eq!(press(&mut rt, false), (false, true));
     }
 }

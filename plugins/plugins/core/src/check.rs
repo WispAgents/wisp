@@ -53,6 +53,7 @@ pub const HTML_PLACES: [&str; 4] = ["shell.side", "shell.toolbar", "shell.home",
 
 /// What a plugin draws in one place, and the file it draws it from.
 #[derive(Debug, Clone, Default, PartialEq)]
+#[allow(clippy::struct_excessive_bools)] // each a key of the manifest
 pub struct Entry {
     pub id: String,
     pub place: String,
@@ -67,6 +68,15 @@ pub struct Entry {
     /// a button in the prompt box: its icon, and that a press only runs its code
     pub icon: Option<Value>,
     pub silent: bool,
+    /// code that runs by itself (ADR-0283): what people can start in it, and what it hears of
+    pub actions: Vec<Value>,
+    pub hears: Vec<String>,
+    /// where it puts a few words of its own, and what of an agent's answer it draws (ADR-0286)
+    pub shows: Vec<String>,
+    pub draws: Vec<String>,
+    pub steps: Vec<String>,
+    /// its code adds actions as it runs (ADR-0287)
+    pub adds: bool,
 }
 
 /// Each `contributes.ui` entry an untrusted UI may have (a place it may show, a `.js` module or an `.html` page in its
@@ -92,6 +102,12 @@ pub fn entries(contributes: &BTreeMap<String, Value>) -> Vec<Entry> {
                 height: x.get("height").and_then(Value::as_f64),
                 icon: x.get("icon").cloned(),
                 silent: !crate::box_button::has_card(x),
+                actions: x.get("actions").and_then(Value::as_array).cloned().unwrap_or_default(),
+                hears: crate::run_piece::words_of(x, "hears"),
+                adds: x.get("adds") == Some(&Value::Bool(true)),
+                shows: crate::run_piece::words_of(x, "shows"),
+                draws: crate::run_piece::words_of(x, "draws"),
+                steps: crate::run_piece::words_of(x, "steps"),
             })
         })
         .collect()
@@ -183,13 +199,16 @@ pub fn code_only(text: &str) -> String {
 }
 
 /// What its code can't do in its Worker, and the wisp API it reaches for that isn't there.
-fn code_problems(path: &str, code: &str, card: bool, r: &mut Report) {
+fn code_problems(path: &str, code: &str, place: &str, card: bool, r: &mut Report) {
     for (re, why) in BLOCKED.iter() {
         if re.is_match(code) {
             r.problems.push(format!("{path} {why}"));
         }
     }
-    let api = &kit().api;
+    let mut api = kit().api.clone();
+    if place == wisp_kernel::run_entry::RUN {
+        api.extend(crate::run_piece::API.map(str::to_owned));
+    }
     if let Some(re) = caps(&API) {
         let mut seen: Vec<&str> = Vec::new();
         for name in re.captures_iter(code).filter_map(|c| c.get(1)).map(|m| m.as_str()) {
@@ -200,7 +219,7 @@ fn code_problems(path: &str, code: &str, card: bool, r: &mut Report) {
             }
         }
     }
-    if card && !caps(&RENDER).is_some_and(|re| re.is_match(code)) {
+    if card && place != wisp_kernel::run_entry::RUN && !caps(&RENDER).is_some_and(|re| re.is_match(code)) {
         r.problems.push(format!("{path} never calls wisp.render: it shows nothing"));
     }
     if caps(&TAKEN_APART).is_some_and(|re| re.is_match(code)) {
@@ -263,10 +282,14 @@ fn module(path: &str, text: &str, (place, card): (&str, bool), m: &Manifest, com
         r.problems.push(format!("{path} is {} bytes: a module is {limit} bytes ({} KB) at most", text.len(), limit / 1024));
     }
     let code = code_only(text);
-    code_problems(path, &code, card, r);
+    code_problems(path, &code, place, card, r);
     crate::box_button::code(path, &code, place, m, r);
     if !card {
         crate::box_button::silent(path, &code, r);
+    }
+    let need = crate::run_piece::KEEPS_NEED;
+    if ["wisp.keep(", "wisp.kept("].iter().any(|k| code.contains(k)) && !m.permissions.iter().any(|g| perm::covers(g, need)) {
+        r.problems.push(format!("{path} keeps data of its own, which needs \"{need}\": add it to permissions"));
     }
     components(path, text, r);
     calls(path, text, m, commands, r);
@@ -330,14 +353,27 @@ fn ui(m: &Manifest, files: &BTreeMap<String, String>, commands: &[CommandInfo], 
             r.problems.push(format!("{at}: {why}"));
             continue;
         };
-        r.does.push(format!("shows {}{title}, drawn from {path}", p.words));
+        let runs = place == wisp_kernel::run_entry::RUN;
+        if !runs {
+            r.does.push(format!("shows {}{title}, drawn from {path}", p.words));
+        }
         if !p.drawn {
             r.notes.push(format!("{at}: wisp doesn't draw {} from a module: give contributes.blocks a `view` instead", p.words));
         }
         match files.get(&path) {
             None => r.problems.push(format!("{at}: {path} isn't given: pass its text in files[\"{path}\"]")),
-            Some(text) => module(&path, text, (&place, crate::box_button::has_card(x)), m, commands, r),
+            Some(text) => {
+                module(&path, text, (&place, crate::box_button::has_card(x)), m, commands, r);
+                if let Some(e) = entries(&m.contributes).iter().find(|e| runs && x.get("id").and_then(Value::as_str) == Some(e.id.as_str()))
+                {
+                    crate::run_piece::code(&path, text, e, m, r);
+                }
+            }
         }
+    }
+    let runs = entries(&m.contributes).iter().filter(|e| e.place == wisp_kernel::run_entry::RUN).count();
+    if runs > 1 {
+        r.problems.push(format!("contributes.ui: {runs} pieces of code that run by themselves: one at most, with all its actions"));
     }
     let home = entries(&m.contributes).iter().filter(|e| e.place == "shell.home").count();
     if home > HOME {
@@ -377,6 +413,8 @@ fn looks(m: &Manifest, files: &BTreeMap<String, String>, pictures: Option<&Pictu
         r.does.extend(wisp_kernel::look::words(l));
         scenes(l, files, pictures, r);
     }
+    r.does.extend(crate::prompts::words(m));
+    r.problems.extend(crate::prompts::problems(m));
     if let Some(p) = m.contributes.get("partStyles") {
         r.notes.extend(crate::part_styles::ignored(p));
     }

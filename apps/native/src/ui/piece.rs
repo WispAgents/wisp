@@ -70,7 +70,7 @@ fn gap(has: &Map<String, Value>) -> f32 {
     of(has, "gap").parse::<usize>().ok().and_then(|i| STEPS.get(i)).copied().unwrap_or(8.0)
 }
 
-fn tone(name: &str, l: &Look) -> rune::Color {
+pub fn tone(name: &str, l: &Look) -> rune::Color {
     match name {
         "muted" | "faint" | "neutral" | "ink-2" => l.t.mut_,
         "accent" | "info" => l.t.run,
@@ -108,6 +108,11 @@ fn pressed_row(id: String, on: &str, (title, sub): (&str, &str), at: &str, l: &L
         .hover_fill(l.t.up)
         .cursor(rune::Cursor::Pointer)
         .on_press(move |s: &mut App| s.piece_event(&id, &ev, None))
+}
+
+/// A code block or a step, as its plugin drew it.
+pub fn drawn(app: &App, p: &Piece, n: &Node, l: &Look) -> El {
+    draw(app, Some(p), n, "d", l)
 }
 
 /// What a block of an answer is drawn as: nothing in it can be pressed.

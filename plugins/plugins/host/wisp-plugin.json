@@ -2,7 +2,7 @@
   "wispPlugin": 1,
   "id": "wisp.plugins",
   "name": "Plugins",
-  "version": "1.0.0-alpha.51",
+  "version": "1.0.0-alpha.52",
   "api": "^1",
   "description": "The plugin manager: which plugins this wisp has, switching them on and off (the plugin kind)",
   "server": {
@@ -63,6 +63,9 @@
       },
       { "id": "plugins.trust", "title": "Trust a plugin you installed (or take the trust back): it reloads" },
       { "id": "plugins.folder", "title": "Where this wisp keeps your plugins (its home's plugins folder)", "readOnly": true },
+      { "id": "plugins.keep", "title": "A plugin keeps something of its own" },
+      { "id": "plugins.kept", "title": "What a plugin kept", "readOnly": true },
+      { "id": "plugins.init", "title": "Load your own init.js (made with a start to change when there is none)" },
       { "id": "plugins.ui", "title": "What your untrusted plugins show in the app (their UI modules)", "readOnly": true },
       { "id": "plugins.file", "title": "A picture or a shader the look of a plugin of yours is drawn from", "readOnly": true },
       { "id": "plugins.offer", "title": "What a plugin of yours would do, read from its folder, before you keep it", "readOnly": true },

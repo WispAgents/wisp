@@ -113,17 +113,24 @@ pub fn does(m: &Manifest, commands: &[CommandInfo]) -> Vec<Does> {
     for w in m.contributes.get("look").map(wisp_kernel::look::words).unwrap_or_default() {
         add("look", w);
     }
+    for w in crate::prompts::words(m) {
+        add("writes", w);
+    }
     for u in list("ui") {
         let title = u.get("title").and_then(Value::as_str).filter(|t| !t.is_empty()).unwrap_or(&name);
         match Some(crate::check::place_of(&u).as_str()) {
             Some("shell.side") => add("page", format!("A page in the sidebar: {title}")),
             Some("shell.toolbar") => add("button", format!("A button on every task: {title}")),
+            Some("shell.beside") => add("page", format!("A tab beside every task: {title}")),
             Some("shell.block") => add("block", format!("Draws in agents' answers: {title}")),
             Some("shell.settings") => add("pane", format!("A page in Settings, Plugins: {title}")),
             Some("shell.home") => add("page", format!("A section on New task: {title}")),
             Some("shell.box") => add("button", format!("A button in every prompt box: {title}")),
             _ => {}
         }
+    }
+    for (kind, w) in crate::check::entries(&m.contributes).iter().flat_map(crate::run_piece::words) {
+        add(kind, w);
     }
     for b in list("blocks") {
         if let Some(t) = b.get("type").and_then(Value::as_str) {
@@ -147,6 +154,10 @@ pub fn does(m: &Manifest, commands: &[CommandInfo]) -> Vec<Does> {
     let (mut reads, mut writes): (Vec<&str>, Vec<&str>) = (Vec::new(), Vec::new());
     let typed = crate::box_button::reads(m);
     for g in m.permissions.iter().filter(|g| *g != crate::box_button::READ) {
+        if g == crate::run_piece::KEEPS_NEED {
+            add("setting", "Keeps data of its own on this wisp".to_owned());
+            continue;
+        }
         // what a program of its own asks for, which no command of wisp's covers
         let (ns, rest) = g.split_once(':').unwrap_or((g, ""));
         let more = match ns {

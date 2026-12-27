@@ -177,11 +177,10 @@ async fn create(ctx: &Ctx, call: &Call, slot: &Slot, kinds: &Kinds, mut a: Start
     let terminal = args.terminal;
     let wants_tree = args.worktree == Some(true) && !args.hold && args.cwd.as_deref().is_some_and(|c| !c.is_empty());
     let setup = if wants_tree { crate::specs::project_setup(Some(kinds), &args).await } else { Vec::new() };
-    args.hold |= wants_tree;
     let (cwd, title, mode) = (args.cwd.clone().unwrap_or_default(), args.title.clone().unwrap_or_default(), args.mode);
     let (reuse, tidy) = (args.worktree_key.clone(), args.worktree_tidy);
     args.surface.clone_from(&call.caller().surface);
-    let made = rt.create(args).await.map_err(WireError::from)?;
+    let made = if wants_tree { rt.create_for_worktree(args).await } else { rt.create(args).await }.map_err(WireError::from)?;
     let made = if wants_tree {
         // the mode the run has (none asked is Full auto, a cap applied), not the argument: `wisp "…" --mode auto` sends
         // none, so the worktree was made for mode "" and its setup waited for trust that the auto run never asks (audit E D5)

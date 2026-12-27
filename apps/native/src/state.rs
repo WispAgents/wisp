@@ -60,9 +60,9 @@ pub struct Nav {
     /// whose card is open beside their face, whose should be, and when that's settled
     pub card: Option<String>,
     pub want: Option<(Option<String>, crate::sys::Instant)>,
-    /// since when ⌘ is held, alone
-    pub held: Option<crate::sys::Instant>,
-    /// long enough that the first tasks say their number
+    /// since when ⌘ is held, alone or (`true`) with ⌥
+    pub held: Option<(crate::sys::Instant, bool)>,
+    /// long enough that the first tasks say their number; with ⌥, those side by side
     pub numbers: bool,
 }
 
@@ -73,6 +73,8 @@ pub enum Page {
     Task(String),
     /// a task whose sandbox is still coming up
     Launch(String),
+    /// whom to call, beside the calls you have
+    Calls,
     Crew,
     /// a crew member, by id
     Member(String),
@@ -248,10 +250,13 @@ pub struct App {
     /// a phone's width, and the tallest it was at that width: without its keyboard
     pub tallest: std::cell::Cell<(f32, f32)>,
     pub panel: Panel,
+    pub tiles: crate::tiles::Tiles,
     /// the open task's shell, and the app it runs
     pub shell: Option<crate::term::Term>,
+    /// the other one on the screen, in the half you are not in
+    pub shell_by: Option<crate::term::Term>,
     pub run: Option<crate::term::Term>,
-    pub room: Option<crate::term::Room>,
+    pub rooms: [Option<crate::term::Room>; 2],
     pub preview: crate::preview::Preview,
     pub web: Option<crate::web::Web>,
     pub stuff: crate::stuff::Shelf,
@@ -267,6 +272,10 @@ pub struct App {
     pub pane: Option<crate::apps::Pane>,
     /// what your plugins show in Settings, while it's open
     pub pieces: Vec<crate::piece::Piece>,
+    /// what they run with nothing to see ([`crate::acts`])
+    pub ran: Vec<crate::piece::Piece>,
+    /// what plugins put in the app by themselves
+    pub bits: crate::bits::Bits,
     /// the window is dark right now, whoever decided it
     pub dark_now: std::cell::Cell<bool>,
     /// this window is the one in use, as far as a plugin's page need know
@@ -306,6 +315,8 @@ pub struct App {
     pub devices: crate::devices::Devices,
     /// each task's further shells and previews, and the previews that aren't looked at now, their pages as they were
     pub more: BTreeMap<String, Vec<crate::more::More>>,
+    /// how each task's panel is laid out
+    pub layouts: BTreeMap<String, crate::halves::Layout>,
     pub pages: Vec<(crate::preview::Preview, Option<crate::web::Web>)>,
     /// each task's side discussions, the last one first; they aren't its helpers (ADR-0241)
     pub sides: BTreeMap<String, Vec<String>>,
@@ -424,7 +435,7 @@ pub struct App {
     /// comments waiting to go with each task's next message
     pub comments: BTreeMap<String, Vec<crate::review::Comment>>,
     /// files changed and not saved, by the task they're in: there again when you come back
-    pub left: BTreeMap<String, crate::files::Opened>,
+    pub left: BTreeMap<String, Vec<crate::files::Opened>>,
     /// the findings you said no to, by task
     pub gone: BTreeMap<String, BTreeSet<String>>,
     /// lines of files with the words looked for, and the one picked
@@ -432,6 +443,8 @@ pub struct App {
     pub hit: usize,
     /// a page to open in the browser
     pub visit: Option<String>,
+    /// words a plugin's action copies, once there's a clipboard at hand
+    pub copies: Option<String>,
     /// the task you were on before this page
     pub before: Option<String>,
     /// the pages you came through, for a phone's Back
@@ -535,6 +548,7 @@ pub struct App {
     pub watch_seen: BTreeMap<String, i64>,
     /// the prompt the pointer is on (or a finger tapped)
     pub hover: Option<String>,
+    pub cut: crate::cutoff::Cut,
     pub toasts: Vec<crate::toasts::Toast>,
     pub toast_n: u64,
     /// a field has the keyboard, so a letter is one of its words and not a key
@@ -550,6 +564,10 @@ pub struct App {
     pub dark: Option<bool>,
     /// the theme it wears: the wisp's, or the last it had while it hasn't said
     pub theme: String,
+    /// the window lets what's behind it through
+    pub clear: bool,
+    /// and is light or dark whatever the system is
+    pub clear_dark: Option<bool>,
     /// the microphone is in the prompt box
     pub mic: bool,
     /// how large everything is drawn, in percent
@@ -585,6 +603,8 @@ pub struct App {
     pub call: Option<crate::call::Call>,
     /// the others: on hold, the one left last at the end
     pub on_hold: Vec<crate::call::Call>,
+    /// what Calls calls in a project, once you picked one there
+    pub call_agent: String,
     /// where its window was left
     pub call_at: crate::call::Place,
     /// and on the desktop
@@ -698,10 +718,11 @@ impl App {
             }
         }
         #[cfg(target_arch = "wasm32")]
-        if let Some(at) = web_sys::window().and_then(|w| w.location().href().ok())
-            && crate::route::page_of(&at).is_some_and(|p| p != Page::New)
-        {
-            me.come_from(&at);
+        if let Some(at) = web_sys::window().and_then(|w| w.location().href().ok()) {
+            if crate::route::page_of(&at).is_some_and(|p| p != Page::New) {
+                me.come_from(&at);
+            }
+            me.bring(&at);
         }
         me
     }
@@ -727,9 +748,14 @@ impl App {
         // in a browser the address says where to be
         self.back_to = kept.get("open").and_then(Value::as_str).filter(|_| cfg!(not(target_arch = "wasm32"))).map(str::to_owned);
         self.take_more(kept.get("more").unwrap_or(&Value::Null));
+        self.tiles.cols = crate::tiles::taken(kept.pointer("/tiles/1").unwrap_or(&Value::Null));
+        kept.pointer("/tiles/0").and_then(Value::as_str).unwrap_or_default().clone_into(&mut self.tiles.at);
+        self.tiles.back = kept.pointer("/tiles/2").and_then(Value::as_str).map(str::to_owned);
+        self.take_layouts(kept.get("panels").unwrap_or(&Value::Null));
         self.spot.take_up(kept.get("places").unwrap_or(&Value::Null));
         s(kept, "cleans").clone_into(&mut self.cleans);
         self.no_tips = kept.get("noTips") == Some(&Value::Bool(true));
+        self.cut.answered = kept.get("cut").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
         self.spared.1 = kept.get("spared").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
         self.panel.activity = kept.pointer("/activity/0") == Some(&Value::Bool(true)) && !crate::pocket::is();
         #[allow(clippy::cast_possible_truncation)] // a width in points
@@ -809,9 +835,11 @@ impl App {
             kept: Vec::new(),
             turns: Vec::new(),
             panel: Panel::default(),
+            tiles: crate::tiles::Tiles::default(),
             shell: None,
+            shell_by: None,
             run: None,
-            room: None,
+            rooms: [None; 2],
             preview: crate::preview::Preview::default(),
             web: None,
             stuff: crate::stuff::Shelf::default(),
@@ -821,6 +849,8 @@ impl App {
             answered: BTreeSet::new(),
             pane: None,
             pieces: Vec::new(),
+            ran: Vec::new(),
+            bits: crate::bits::Bits::default(),
             dark_now: std::cell::Cell::new(true),
             looked_at: std::cell::Cell::new(true),
             pics: crate::pics::Pics::default(),
@@ -839,6 +869,7 @@ impl App {
             marked: BTreeMap::new(),
             devices: crate::devices::Devices::default(),
             more: BTreeMap::new(),
+            layouts: BTreeMap::new(),
             pages: Vec::new(),
             sides: BTreeMap::new(),
             kids: BTreeMap::new(),
@@ -908,6 +939,7 @@ impl App {
             hits: Vec::new(),
             hit: 0,
             visit: None,
+            copies: None,
             before: None,
             way: Vec::new(),
             swiped: false,
@@ -955,6 +987,7 @@ impl App {
             picking: None,
             watch_seen: BTreeMap::new(),
             hover: None,
+            cut: crate::cutoff::Cut::default(),
             toasts: Vec::new(),
             toast_n: 0,
             typing_now: false,
@@ -964,6 +997,8 @@ impl App {
             slide: crate::ui::slide::Slide::default(),
             dark: None,
             theme: wisp_view::themes::OWN.to_owned(),
+            clear: false,
+            clear_dark: None,
             mic: false,
             size: 100,
             spells: true,
@@ -974,6 +1009,7 @@ impl App {
             sampling: None,
             call: None,
             on_hold: Vec::new(),
+            call_agent: String::new(),
             call_at: crate::call::Place::default(),
             afloat: crate::afloat::Afloat::default(),
             anywhere: crate::anywhere::Anywhere::default(),
@@ -1090,15 +1126,21 @@ impl App {
         Some(self.drafts.entry(k).or_insert_with(|| TextEdit::new("")))
     }
 
+    #[allow(clippy::too_many_lines)] // what each part of a page forgets as you leave it
     pub fn go(&mut self, page: Page) {
         self.anywhere.went = true;
         if self.page == page {
             self.drawer = false;
-            return;
+            return self.tiles_same();
         }
         self.pad_left();
         self.pad.back = false;
-        self.left_page();
+        // from one task on screen to another: neither was left
+        let within = self.tiles_go(&page);
+        if !within {
+            self.left_page();
+            self.tiles.full = false;
+        }
         // what a face said while you pointed at it goes with the page you left
         (self.nav.card, self.nav.want) = (None, None);
         if let Page::Task(id) = &self.page {
@@ -1111,28 +1153,43 @@ impl App {
         }
         self.pieces.clear();
         (self.change.asking, self.change.open) = (false, None);
+        self.note_layout();
         self.leave_beside();
         self.leave_talks();
         self.unfollow();
         let turns = std::mem::take(&mut self.turns);
+        let dirty = std::mem::take(&mut self.dirty);
         if let Some(t) = self.open.take() {
-            self.put_by(t, turns);
+            if within {
+                self.tiles.seats.insert(t.task.clone(), crate::beside::Seat { t, turns, dirty, settled: true });
+            } else {
+                self.put_by(t, turns);
+            }
         }
-        self.dirty = Dirty::No;
         self.end_design();
-        if let (Some(id), Some(f)) = (&self.before, self.panel.file.take().filter(crate::files::Opened::changed)) {
-            self.left.insert(id.clone(), f);
+        if let (Some(id), Page::Task(_)) = (self.before.clone(), &self.page) {
+            let mine = self.unsaved();
+            if !mine.is_empty() {
+                self.left.insert(id, mine);
+            }
         }
         // the panel stays open where you left it, for the task you go to
-        self.panel = self.panel.next();
-        self.pics.clear();
-        self.films.clear();
-        self.covers.clear();
+        let was = self.panel.next();
+        let was = std::mem::replace(&mut self.panel, was);
+        if let Some(id) = self.page_task().filter(|id| self.stands(id)) {
+            self.tiles.outs.insert(id.to_owned(), was);
+        }
+        if !within {
+            self.pics.clear();
+            self.films.clear();
+            self.covers.clear();
+            self.opened.clear();
+            self.longer.clear();
+        }
         self.end_mini();
         self.zoom = None;
         self.watching = None;
         self.to_run = None;
-        self.opened.clear();
         self.spot.open(&page);
         self.end_seek();
         self.hover = None;
@@ -1142,7 +1199,6 @@ impl App {
         self.ask = None;
         self.shut_sheet();
         (self.card, self.keys_of, self.taking, self.shown, self.whole) = (None, None, None, None, false);
-        self.longer.clear();
         self.suggest = None;
         self.drawer = false;
         if let Page::Member(id) = &page {
@@ -1151,6 +1207,7 @@ impl App {
         match &page {
             // it's in sight in the sidebar too, wherever you came to it from
             Page::Task(id) => self.reveal = Some(format!("tasks/{id}")),
+            Page::Calls => self.link.cmd("crew.list", json!({}), For::Crew),
             Page::Crew | Page::Member(_) => {
                 self.link.cmd("crew.list", json!({}), For::Crew);
                 self.link.cmd("crew.graph", json!({}), For::Hands);
@@ -1172,17 +1229,26 @@ impl App {
             _ => {}
         }
         if let Page::Task(id) = &page {
-            self.wake_for(id);
-            self.on(id).watch(format!("session:{id}"), true);
-            let (open, turns) = self.from_kept(id);
-            (self.open, self.turns) = (Some(open), turns);
-            self.panel.file = self.left.remove(id);
+            if let Some(b) = self.tiles.seats.remove(id) {
+                (self.open, self.turns, self.dirty) = (Some(b.t), b.turns, b.dirty);
+            } else {
+                self.wake_for(id);
+                self.on(id).watch(format!("session:{id}"), true);
+                let (open, turns) = self.from_kept(id);
+                (self.open, self.turns) = (Some(open), turns);
+            }
+            if let Some(was) = self.tiles.outs.remove(id) {
+                self.panel = self.panel.with(was);
+            }
+            self.panel.by = self.left.remove(id).unwrap_or_default();
             self.drafts.entry(id.clone()).or_insert_with(|| TextEdit::new(""));
             if self.task(id).is_some_and(|t| t.get("unread").and_then(Value::as_bool) == Some(true)) {
                 self.on(id).cmd("runtime.markRead", json!({ "id": id, "unread": false }), For::Other);
             }
         }
         self.turn_to(page);
+        self.seat();
+        self.take_layout();
         self.home_pieces();
         self.past.versus.clear();
         self.read_runs();
@@ -1223,7 +1289,7 @@ impl App {
             if let Some(b) = &mut self.beside {
                 b.dirty = Dirty::All;
             }
-            for b in self.talks.values_mut() {
+            for b in self.talks.values_mut().chain(self.tiles.seats.values_mut()) {
                 b.dirty = Dirty::All;
             }
         }
@@ -1342,7 +1408,7 @@ impl App {
                         let link = self.on(id).clone();
                         let seat = self.beside.as_mut().map(|b| (&mut b.t, &mut b.dirty));
                         let main = self.open.as_mut().map(|o| (o, &mut self.dirty));
-                        let talks = self.talks.values_mut().map(|b| (&mut b.t, &mut b.dirty));
+                        let talks = self.talks.values_mut().chain(self.tiles.seats.values_mut()).map(|b| (&mut b.t, &mut b.dirty));
                         if let Some((o, dirty)) = main.into_iter().chain(seat).chain(talks).find(|x| x.0.task == id) {
                             o.snapshot(rows);
                             // the first look is the latest turns; the older ones' answers and steps come right after,
@@ -1356,9 +1422,8 @@ impl App {
                 },
                 News::Ops(ops) => list |= self.ops(ops),
                 News::Live(v) => {
-                    for o in
-                        self.open.iter_mut().chain(self.beside.as_mut().map(|b| &mut b.t)).chain(self.talks.values_mut().map(|b| &mut b.t))
-                    {
+                    let more = self.talks.values_mut().chain(self.tiles.seats.values_mut()).map(|b| &mut b.t);
+                    for o in self.open.iter_mut().chain(self.beside.as_mut().map(|b| &mut b.t)).chain(more) {
                         o.live = LiveText::frames(o.live.take(), &v, &o.task);
                     }
                 }
@@ -1388,6 +1453,7 @@ impl App {
                 self.link.cmd("crew.list", json!({}), For::Crew);
             }
         }
+        self.open_begun();
         self.read_runs();
         self.read_trace();
         self.look_calls();
@@ -1396,8 +1462,9 @@ impl App {
         self.read_ways_out();
         self.read_wants();
         self.check_beside();
+        self.check_tiles();
         self.read_panel();
-        self.old_toasts() || drew
+        self.cut_gone() | self.old_toasts() || drew
     }
 
     /// A new task starts in the project you were last in, until you pick another.
@@ -1477,9 +1544,11 @@ impl App {
             let ids: BTreeSet<String> = list.iter().map(|o| o.id.clone()).collect();
             let places = |t: &Tasks| ids.iter().map(|id| t.place(id)).collect::<Vec<_>>();
             let before = places(&self.tasks);
-            let was = ids.iter().map(|id| (id.clone(), self.stood(id))).collect();
+            let was: Vec<_> = ids.iter().map(|id| (id.clone(), self.stood(id))).collect();
+            let at: Vec<String> = ids.iter().filter(|id| self.at_it(id)).cloned().collect();
             self.tasks.fold(None, list);
             self.rewant(ids.iter());
+            self.tell_acts(&was, &at);
             self.heard(was);
             // it's over: what it didn't take goes on as a message of its own
             let rows = &self.tasks.rows;
@@ -1532,7 +1601,7 @@ impl App {
         if let Some(b) = &mut self.beside {
             take_in(&mut b.t, &mut b.dirty, ops);
         }
-        for b in self.talks.values_mut() {
+        for b in self.talks.values_mut().chain(self.tiles.seats.values_mut()) {
             take_in(&mut b.t, &mut b.dirty, ops);
         }
     }
@@ -1684,6 +1753,7 @@ impl App {
             (For::Names(k), Ok(v)) => {
                 let all = v.get("files").and_then(Value::as_array).into_iter().flatten();
                 self.names.insert(k, all.filter_map(|x| x.as_str().map(str::to_owned)).collect());
+                self.lay_tree();
                 if self.suggest.is_some() || self.draft_ends_at() {
                     self.suggest();
                 }
@@ -1928,7 +1998,7 @@ impl App {
         if let Some(b) = &mut self.beside {
             reread(&b.t, &mut b.turns, &mut b.dirty);
         }
-        for b in self.talks.values_mut() {
+        for b in self.talks.values_mut().chain(self.tiles.seats.values_mut()) {
             reread(&b.t, &mut b.turns, &mut b.dirty);
         }
     }
@@ -1951,7 +2021,10 @@ impl App {
         self.on(id).cmd(cmd, args, For::Moved(id.to_owned(), Box::new(was.clone())));
         self.toast(said, Some(Undo::Task(id.to_owned(), was)));
         self.back = None;
-        if self.page == Page::Task(id.to_owned()) {
+        self.put_parts_away(id);
+        if self.tiled() && self.tile(id) {
+            self.put_tile_away(id);
+        } else if self.page == Page::Task(id.to_owned()) {
             self.go(next);
         }
     }
@@ -2161,7 +2234,7 @@ fn reread(o: &Transcript, turns: &mut Vec<Turn>, dirty: &mut Dirty) {
     }
 }
 
-fn read_turn(session: &Value, t: &Value) -> Turn {
+pub fn read_turn(session: &Value, t: &Value) -> Turn {
     let pick = |k: &str| if s(t, k).is_empty() { s(session, k).to_owned() } else { s(t, k).to_owned() };
     let started = t.get("started_at").and_then(Value::as_i64).unwrap_or(0);
     let call = crate::sender::on_call(session, t);

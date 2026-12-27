@@ -7,7 +7,7 @@ use super::{Look, ic, icon_button, key_hint, when};
 use crate::icons;
 use crate::scene::On;
 use crate::state::{App, Page, Side};
-use crate::theme;
+use crate::theme::{self, Ground};
 
 const TASK_H: f32 = 32.0;
 
@@ -37,8 +37,18 @@ fn place(key: &str, i: &'static Icon, label: &str, on: bool, tail: Option<El>, l
 }
 
 fn pad(app: &App, l: &Look) -> El {
-    let hint = (!l.finger).then(|| key_hint(&crate::keys::shown(&app.raw_key(crate::keys::Do::Pad)), l));
+    let hint = (!l.finger).then(|| key_hint(crate::keys::PAD, l));
     place("go-pad", &icons::LIST, "Pad", app.page == Page::Pad, hint, l).on_press(|s: &mut App| s.go(Page::Pad))
+}
+
+/// Your calls, or whom to call; it says when one waits for your answer.
+fn calls(app: &App, l: &Look) -> El {
+    let need = app.calls_on().filter(|c| c.needs().is_some()).count();
+    let says = if need == 1 { "1 needs you".to_owned() } else { format!("{need} need you") };
+    let tail = (need > 0).then(|| text(says.clone()).font(theme::small()).color(l.t.ask).nowrap().shrink_by(0.0));
+    place("go-calls", &icons::CALL, "Calls", app.in_calls(), tail, l)
+        .label(if need > 0 { format!("Calls, {says}") } else { "Calls".to_owned() })
+        .on_press(App::open_calls)
 }
 
 /// The apps of My Stuff you keep in the sidebar.
@@ -63,22 +73,16 @@ pub fn view(app: &App, l: &Look) -> El {
     let hint = row().gap(8.0).center_y().children(count).children((!l.finger).then(|| key_hint(crate::keys::NEW, l)));
     let later = super::lists::for_later(app).len();
     let row_h = l.line(46.0, TASK_H);
-    let mut top = col()
-        .key("places")
-        .w_full()
-        .child(
-            place("go-new", &icons::EDIT, "New task", app.page == Page::New && app.find.is_none(), Some(hint), l)
-                // the page also says what needs you, so its count is here
-                .label(if need > 0 { format!("New task, {need} for you") } else { "New task".to_owned() })
-                .on_press(|s: &mut App, tx: &mut rune::Tx| {
-                    s.go(Page::New);
-                    tx.focus("prompt", false);
-                }),
-        )
-        .child(
-            place("go-find", &icons::SEARCH, "Search", app.find.is_some(), (!l.finger).then(|| key_hint(crate::keys::SEARCH, l)), l)
-                .on_press(|s: &mut App, tx: &mut rune::Tx| s.open_find(tx)),
-        );
+    let new = place("go-new", &icons::EDIT, "New task", app.page == Page::New && app.find.is_none(), Some(hint), l)
+        // the page also says what needs you, so its count is here
+        .label(if need > 0 { format!("New task, {need} for you") } else { "New task".to_owned() })
+        .on_press(|s: &mut App, tx: &mut rune::Tx| {
+            s.go(Page::New);
+            tx.focus("prompt", false);
+        });
+    // a phone has no bar over it for Search to stand in
+    let new = if l.phone { row().w_full().center_y().child(col().grow(1.0).min_w(0.0).child(new)).child(find(app, l)) } else { new };
+    let mut top = col().key("places").w_full().child(new).children(app.calls().then(|| calls(app, l)));
     top = top.children(app.pad_on().then(|| pad(app, l)));
     for at in crate::change::placed(&["crew", "automations", "stuff", "later"], &app.shape.hide, &app.shape.order) {
         top = match at {
@@ -119,7 +123,14 @@ pub fn view(app: &App, l: &Look) -> El {
     let first = if low { over.take() } else { None };
     // over a scene a heading that stayed would need a ground of its own: it goes up with its tasks
     let under = app.scenes.under(On::Side, l.t.dark, 0.0);
-    let stays = under.is_none();
+    let ground = match l.t.ground {
+        // a phone's lies over the page
+        _ if l.phone => l.t.side,
+        Ground::Glass { side, .. } if app.clear => side,
+        Ground::Sky { veil, .. } => veil,
+        _ => l.t.side,
+    };
+    let stays = under.is_none() && ground == l.t.side;
     let list = col().key("tasks").grow(1.0).min_h(0.0).w_full().mt(8.0).scroll(rune::ScrollSpec::default());
     // it opens at the top, not at the tasks that came first: what you see is held in place only once you've scrolled
     let list = if low || !app.nav.down || app.lifted().is_some() { list.no_scroll_anchor() } else { list };
@@ -144,7 +155,7 @@ pub fn view(app: &App, l: &Look) -> El {
         .key("side")
         .w(if l.phone { over_w(l) } else { l.side })
         .h_full()
-        .fill(l.t.side)
+        .fill(ground)
         .children(under)
         .px(8.0)
         .pt(if l.phone { l.top + 12.0 } else { super::BAR + l.clock })
@@ -278,6 +289,19 @@ pub fn fold(l: &Look) -> El {
         .on_press(App::toggle_side)
 }
 
+fn find(app: &App, l: &Look) -> El {
+    icon_button("go-find", &icons::SEARCH, "Search", l)
+        .help(format!("Search ({})", crate::keys::SEARCH))
+        .fill(if app.find.is_some() { l.t.line } else { rune::Color::TRANSPARENT })
+        .on_press(|s: &mut App, tx: &mut rune::Tx| s.open_find(tx))
+}
+
+/// Search, beside what puts the sidebar away: before it, or after it once the sidebar is.
+pub fn search(app: &App, l: &Look) -> El {
+    let x = if l.side > 0.0 { l.side - 44.0 - l.next_button() } else { l.lead + l.next_button() };
+    find(app, l).absolute(x, l.clock + (super::BAR - if l.finger { 44.0 } else { 32.0 }) / 2.0)
+}
+
 /// The sidebar's edge, to drag.
 fn grip(l: &Look) -> El {
     el().key("side-grip").w(9.0).h_full().absolute(l.side - 5.0, 0.0).cursor(rune::Cursor::ResizeColumn).on_drag(
@@ -358,26 +382,28 @@ fn side_key(s: &App, i: usize) -> std::borrow::Cow<'_, str> {
 }
 
 /// A task in hand, over the list.
-struct Held(String);
+pub struct Held(pub String);
+
+/// How it looks while you drag it.
+pub fn in_hand(title: &str, l: &Look) -> El {
+    row()
+        .h(32.0)
+        .max_w(240.0)
+        .px(12.0)
+        .center_y()
+        .radius(theme::round(8.0))
+        .fill(l.t.bg)
+        .border(1.0, l.t.line)
+        .shadow(4.0, 16.0, l.t.shade)
+        .child(text(title.to_owned()).font(theme::row()).color(l.t.ink).truncate())
+}
 
 /// A row you can drag to another place in its list, with a line where it would land.
 fn moves(app: &App, id: &str, title: &str, h: f32, r: El, l: &Look) -> El {
     let (me, on, over, to, look, title) = (id.to_owned(), id.to_owned(), id.to_owned(), id.to_owned(), *l, title.to_owned());
     let mut r = r
         .draggable(move |_: &App| Some(rune::DragPayload::new(Held(me.clone()))))
-        .drag_preview(move |_: &App| {
-            let l = &look;
-            row()
-                .h(32.0)
-                .max_w(240.0)
-                .px(12.0)
-                .center_y()
-                .radius(theme::round(8.0))
-                .fill(l.t.bg)
-                .border(1.0, l.t.line)
-                .shadow(4.0, 16.0, l.t.shade)
-                .child(text(title.clone()).font(theme::row()).color(l.t.ink).truncate())
-        })
+        .drag_preview(move |_: &App| in_hand(&title, &look))
         .accepts_payload(move |s: &App, p: &rune::DragPayload| p.downcast_ref::<Held>().is_some_and(|x| s.may_land(&x.0, &on)))
         .on_payload_hover(move |s: &mut App, p: &rune::PayloadHover, _: &mut rune::Tx| {
             s.over = p.point().map(|at| (over.clone(), at.y > h / 2.0));
@@ -450,6 +476,7 @@ fn ends(app: &App, i: usize, t: &serde_json::Value, l: &Look) -> El {
     )
 }
 
+#[allow(clippy::too_many_lines)] // one kind of row after another
 fn line(app: &App, i: usize, l: &Look) -> El {
     let h = l.line(46.0, TASK_H);
     match app.side.get(i) {
@@ -532,15 +559,24 @@ fn line(app: &App, i: usize, l: &Look) -> El {
                 .children(began(t).map(|(i, says)| ic(i, 14.0, l.t.mut_).key("began").label(says.clone()).help(says)))
                 .children(super::work::aims(t).then(|| ic(&icons::GOAL, 14.0, l.t.mut_).key("aims").label("Works until its goal holds")))
                 .children(app.doer(t).map(|m| super::crew::face(m, 16.0)))
+                .children(super::bits::marks(app, id, l))
                 .child(ends(app, i, t, l));
             // why it stopped, and who does it where: more than one line holds
             let whose = app.doer(t).map_or(String::new(), |m| s(m, "name").to_owned());
             let says = [super::home::failure(app, t).unwrap_or_default(), whose, super::home::by(app, id, t)];
             r = r.help(says.into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(". "));
-            if app.page == Page::Task(id.clone()) {
+            if app.page == Page::Task(id.clone()) && !app.in_calls() {
                 r = r.fill(l.t.line).hover_fill(l.t.line);
+            } else if app.tiled() && app.stands(id) {
+                r = r.fill(l.t.up);
             }
-            let r = super::with_menu(r, id).on_press(move |s: &mut App| s.go(Page::Task(go.clone())));
+            let r = super::with_menu(r, id).on_press(move |s: &mut App| s.read_task(&go));
+            let beside = id.clone();
+            let r = if app.tiles_on() {
+                r.on_press_with(rune::Mods { alt: true, ..rune::Mods::default() }, move |s: &mut App| s.open_tile(&beside))
+            } else {
+                r
+            };
             let r = if l.phone {
                 super::slide::swiped(app, id, super::slide::acts(app, id), r, 12.0, l)
             } else {

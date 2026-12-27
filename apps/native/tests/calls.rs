@@ -197,6 +197,40 @@ fn who_works_on_a_call_and_its_model_are_picked() {
     }
 }
 
+/// The speech model is in Settings, by what each one is good at.
+#[test]
+fn what_hears_you_is_picked_in_settings() {
+    for size in [(1280.0, 800.0), (390.0, 844.0), (320.0, 640.0)] {
+        let mut rt = open(size, Page::Settings(wisp_native::settings::Part::Calls), true);
+        rt.update(|s, _| {
+            s.settings = vec![
+                json!({ "key": "voice.model", "value": "moonshine-base", "decl": { "type": "enum", "values": ["moonshine-base", "parakeet-v3", "cloud"], "title": "Speech" } }),
+                json!({ "key": "voice.cloud", "value": "assemblyai", "decl": { "type": "enum", "values": ["assemblyai", "elevenlabs"], "title": "Service" } }),
+            ];
+        });
+        for _ in 0..60 {
+            rt.frame(1.0 / 60.0);
+        }
+        let r = find(&rt, "set-voice.model").unwrap_or_else(|| panic!("no picker at {size:?}"));
+        assert!(r[0] >= 0.0 && r[0] + r[2] <= size.0 + 0.5, "{r:?} is past the edge at {size:?}");
+        assert!(find(&rt, "set-voice.cloud").is_none() && find(&rt, "cloud-key").is_none(), "only with Cloud");
+        rt.update(|s, _| {
+            s.settings[0]["value"] = json!("cloud");
+            s.conf.insert("voice.model".to_owned(), json!({ "value": "cloud" }));
+            s.read("voice", "voice.status", json!({}));
+            s.reads.get_mut("voice").unwrap().v =
+                Some(json!({ "cloud": { "name": "AssemblyAI", "secret": "ASSEMBLYAI_API_KEY", "key": false } }));
+        });
+        for _ in 0..60 {
+            rt.frame(1.0 / 60.0);
+        }
+        for key in ["set-voice.cloud", "cloud-key"] {
+            let r = find(&rt, key).unwrap_or_else(|| panic!("no {key} at {size:?}"));
+            assert!(r[0] >= 0.0 && r[0] + r[2] <= size.0 + 0.5, "{key} {r:?} is past the edge at {size:?}");
+        }
+    }
+}
+
 /// Who works for a call is in its task, as a subagent is in its lead's: while it goes on and after, on a desktop and a phone.
 /// A crew member's job is their own task, and one from before is the task the first job began.
 #[test]
@@ -228,5 +262,61 @@ fn a_calls_helpers_are_in_its_task() {
             assert_eq!(rt.state.kids.get("c"), Some(&vec!["h".to_owned()]), "{call} {helper}");
             assert!(find(&rt, "helpers-all").is_some() || find(&rt, "act-Helpers").is_some(), "{call} {helper} at {size:?}");
         }
+    }
+}
+
+/// Calls has your crew and your projects at every width, with the calls you have as tabs over them; nothing runs into another.
+#[test]
+fn whom_to_call_fits_beside_your_calls() {
+    for size in [(1280.0, 800.0), (760.0, 600.0), (390.0, 844.0), (320.0, 640.0)] {
+        for calls in 0..4 {
+            let mut rt = open(size, Page::Calls, true);
+            rt.update(|s, _| {
+                let web = json!({ "body": { "path": "/code/web" } });
+                s.hear(vec![News::Snapshot("config".to_owned(), vec![Row { e: "project".to_owned(), id: "web".to_owned(), v: web }])]);
+                s.agents = ["Claude Code", "Codex"].map(|n| Agent { id: n.into(), name: n.into(), ..Agent::default() }).into();
+                for n in 1..=calls {
+                    s.pretend_call(n, "t");
+                }
+                s.new_call();
+            });
+            for _ in 0..60 {
+                rt.frame(1.0 / 60.0);
+            }
+            let at = format!("{calls} at {size:?}");
+            for key in ["call-ada", "call-in-web", "call-agent"] {
+                let r = find(&rt, key).unwrap_or_else(|| panic!("no {key} with {at}"));
+                assert!(r[0] >= 0.0 && r[0] + r[2] <= size.0 && r[3] >= 32.0, "{key} {r:?} with {at}");
+            }
+            assert_eq!(find(&rt, "call-new").is_some(), calls > 0, "{at}");
+            let mut end = 0.0;
+            for e in rt.elements().iter().filter(|e| !e.exiting) {
+                if e.key.as_deref().is_some_and(|k| k.starts_with("tab-") || k == "held-calls" || k == "call-new") {
+                    assert!(e.rect[0] >= end - 0.5 && e.rect[0] + e.rect[2] <= size.0 + 0.5, "{:?} {:?} after {end}, {at}", e.key, e.rect);
+                    end = e.rect[0] + e.rect[2];
+                }
+            }
+        }
+    }
+}
+
+/// Search stands beside what puts the sidebar away, and still does once it's away; a phone has it beside New task.
+#[test]
+fn search_is_beside_the_sidebars_button() {
+    for (size, hidden) in [((1280.0, 800.0), false), ((1280.0, 800.0), true), ((390.0, 844.0), false)] {
+        let mut rt = open(size, Page::New, true);
+        rt.update(|s, _| {
+            s.drawer = size.0 < 400.0;
+            if hidden {
+                s.toggle_side();
+            }
+        });
+        for _ in 0..60 {
+            rt.frame(1.0 / 60.0);
+        }
+        let find = |k: &str| find(&rt, k).unwrap_or_else(|| panic!("no {k} at {size:?}, {hidden}"));
+        let (search, other) = (find("go-find"), find(if size.0 < 400.0 { "go-new" } else { "fold" }));
+        assert!((search[1] + search[3] / 2.0 - other[1] - other[3] / 2.0).abs() <= 1.0, "{search:?} {other:?}");
+        assert!(search[0] + search[2] <= other[0] + 0.5 || other[0] + other[2] <= search[0] + 0.5, "{search:?} {other:?}");
     }
 }

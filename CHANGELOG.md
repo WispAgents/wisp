@@ -7,7 +7,101 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
-- **trywisp.dev shows team hubs.** The home page ends with what a team's hub does: what starts each job, which agent or workflow does
+- **After wisp restarts, a card names the tasks it cut off.** *Carry on with all* sets every one going again; *Not now* puts the card
+  away, and they stay on Home. It asks once for each restart, and never about tasks you stopped yourself. In the app on computers and
+  phones, and in the browser.
+- **Three more themes.** *Glass* is see-through on a Mac: your desktop shows blurred through the window, more in the sidebar than in
+  the page. On other computers, phones, in the browser and the terminal it's the same greys, solid. *Horizon* is one quiet gradient
+  across the window, night blue to plum in dark and pale blue to peach in light. *Fern* is greens. Pick them in Settings → Look
+  (ADR-0298).
+- **Call an agent from any app.** With *Start a task from any app* on, ⌥C on a Mac starts a call over the app you're in, and ⌥W's box
+  and wisp's menu bar window have a Call button. From the box, the picture of your window goes on the call. During a call ⌥C hides its
+  window and brings it back, as before.
+- **A service in the cloud can be what hears you, with your own key.** Settings → Calls → *What hears you* → Cloud, then AssemblyAI
+  or ElevenLabs and your key, for when the models on your computer don't get your accent. Your voice goes to the service you
+  pick, and it bills you. When it doesn't answer, this computer hears you and wisp says why. Off until you pick it (ADR-0296).
+  Some accounts may open only a few connections a minute, and each dictation is one.
+- **A team's hub works on GitLab repos**, on gitlab.com and your own server. Give it an access token
+  (`wisp team secret <team> GITLAB_TOKEN`) and it clones, fetches and pushes with it, as its agents and sandboxes do; a clone
+  that fails says which token is missing. Webhook triggers take GitLab's `X-Gitlab-Token` (`header: X-Gitlab-Token`). The
+  secret for a server with a `-` in its name now has `__` there (`GITLAB_TOKEN_MY__GIT_ACME_COM`); the old name still works (ADR-0290).
+- **Pick the speech model that hears you.** Settings → Calls → *What hears you*: Accurate (Parakeet v3) makes half the mistakes of
+  Fast on English spoken with an accent, when you dictate and on calls. It's slower and downloads 490 MB the first time you talk.
+  Fast stays the default (ADR-0292).
+
+### Fixed
+
+- **A task's buttons stay at the right when Activity is open.** With *Tasks side by side* on, Activity stood beside the whole page and
+  pushed them to its left. It's part of its task now, under the task's title and buttons, also with several on screen.
+- **The box over your other apps answers you.** Esc closes it and keeps your words. Once you send a task, a line at the bottom of the
+  screen says it's starting, that it started, or why it didn't. In the menu bar wisp is its mark instead of its name, and its window
+  lists your newest finished tasks under what's working, each with its agent and how long ago. Esc closes that one too.
+- **A call hears you from the moment you press it.** What you said before the agent's hello was lost, or lost its beginning: the app
+  threw your voice away until the voice had loaded. It's kept now (the last 10 seconds) and heard as soon as the call is picked up.
+  A short sentence is no longer taken for a cough when the computer is busy, either.
+- **`wisp` works in a task's own shell.** Every command there answered *HTTP 403*. An agent can now run what it's allowed to, and a
+  command it may not run, like changing your settings, says why.
+- **A new task no longer reads as finished while its worktree is made.** For those few seconds it sat in *Needs you* on every
+  screen and phones got a "finished" notification just as it started. It's in *Working* from the start now.
+- **A new task's agent starts sooner.** Its worktree is made while you type, so Send doesn't wait for it. One you don't send is
+  removed 3 minutes after your last key, or as soon as you type for another project. Settings → Worktrees → *Make it while you
+  type* turns it off (ADR-0293).
+- **A task's folder is safe with *Make it while you type* on.** Clearing unused worktrees could remove one a task had taken.
+- **A new task opens the moment you press Enter.** With a worktree of its own it took 2 to 5 seconds, the time to make it. Its page is
+  there at once now, with your prompt in it and *Preparing* until the agent starts. On desktop, phones and web.
+- **Start a task from any app no longer closes the app.** On a Mac, switching it on crashed wisp while its place in the menu bar
+  was made.
+- **A shared task opens in the app.** *Open in wisp* on a share's page only opened a browser, on an empty New task. It now has
+  *Open in the app*, on Mac, Windows, Linux (the .deb) and phones, and the shared task is there in New task, in the browser too.
+  The app has to be this version or later.
+- **A shared task can be imported.** Its card in New task has *Import as a task* for every share, with the answers if they were
+  shared. It was there only for a kind of share the app never makes. `wisp open <link> --import` takes them all too.
+- **A team you change while a queued follow-up starts stays changed.** The follow-up's start put the task's old team back.
+- **Backspace deletes an empty first line of the Pad.** It did nothing there, so the only line couldn't be deleted with it.
+- **The home page of trywisp.dev shows a call.** Talk to an agent about a bug, look at a page before and after, choose between three
+  designs, or switch to another call: four real pictures of the app, on a computer and on a phone.
+
+## [1.0.0-alpha.52] - 2026-12-27
+
+### Added
+
+- **Tasks side by side.** Drag a task from the list onto the page and have several on screen, each as wide and as tall as you make
+  it. The others make room while you hold it. Move one by its title, let it go over the list or press its ✕ to put it away,
+  double-press a title to give it the window, and Esc to have the others back. Each one streams; press one to be in it, or use ⌥⌘
+  and the arrows. The app opens with them where you left them. Off by default: Settings → Tasks → *Tasks side by side* (ADR-0285).
+- **Review, Preview and Shell among the tasks.** With *Tasks side by side* on, drag one of these tabs out of the side panel, or
+  right-click it and *Put it among the tasks*: it stands beside the conversations and stays with the task it came from, which its
+  title names. Two reviews can be read next to each other, and a shell stays in sight while you work in another task.
+- **Keys for tasks side by side.** ⌥⌘1–9 goes to one of them by its place, ⌥⌘ and an arrow to the one on that side, ⌥⌘↵ gives it the
+  window and back, ⌥⌘X puts it away. Hold ⌥⌘ and each says its number. ⌘1–9 is still the sidebar's. They work from a shell too.
+- **Files are tabs in the side panel, and a tab can split it.** Each file opens in a tab of its own, from a path in an answer, the new
+  *Files* tab, or the +, which now finds any file by its name or its words. Drag a tab to the panel's bottom, top or side to see two
+  things at once: a file over its shell, two files, two shells. Drag it back, or along the tabs to put them in your order. A right
+  click on a tab does the same. Each task keeps its files and its layout, and an open file is read again when the agent changes it.
+  Notes and Resources moved into the +. Phones have the file tabs, one page at a time (ADR-0284).
+- **Plugins can have actions and keys, and act when a task changes.** A plugin's action is a line in Search (⌘K), in a task's menu
+  if it's about a task, and on a key of its own, which Settings → Keys lets you change like any other. It can ask you something in
+  a form, put words in the prompt box, copy, open a task or a page, and move the app about. A plugin can also be told when a task
+  starts, asks, finishes or fails. It still runs fenced in, with only what you allowed, and never sends a prompt. Ask *Change wisp*
+  for "a key that writes my standup". On desktop, web and iPhone (ADR-0283).
+- **Plugins can set house rules for prompts.** A plugin can tell every agent something, write a long prompt for a short one (`ship it`),
+  add words to prompts that mention a thing, or refuse one, saying why. No code: its card shows all of it. In the app, the TUI,
+  `wisp run` and on phones (ADR-0288).
+- **An `init.js` of your own, like Vim's.** `wisp plugin init` (or *Load your init.js* in Search) makes `~/.wisp/init.js` and runs it in
+  the app: a few lines add a key, a line in Search, a `/command`, words on your tasks, or your own drawing of a code block. Change
+  it, load it again. It reads your tasks and nothing more until a line in it says what else it may do (ADR-0287).
+- **Plugins can have `/commands` and remember things.** A plugin's command is listed as you type `/` and gets the words after it. What
+  a plugin keeps stays on your wisp, for every device, and goes when you remove it (ADR-0287).
+- **Plugins can show things beside your tasks and draw in answers.** A tab next to Review and Preview, a few words on a task's row
+  in the list, a line under its answer and one under the prompt box, and their own drawing of a code block (a query plan as rows,
+  a CSV as a table) or of what a step ran. Ask *Change wisp* for "show my open pull requests under the prompt box". On desktop,
+  web and iPhone (ADR-0286).
+- **trywisp.dev shows the terminal app.** The window on the home page has *TUI* after App, Code and CLI: the same tasks in `wisp tui`.
+- **trywisp.dev on a phone opens Wisp Agents in the browser.** *Open in the browser* is a button at the top, under *Get the iPhone app* or
+  *Get the Android app*.
+- **trywisp.dev shows where agents run.** The home page ends with your computers, the cloud, and a sandbox for each agent: in Wisp
+  Agents Cloud, or on your own AWS, Google Cloud, Azure, Cloudflare, Vercel or Docker, with the guide for AWS.
+- **trywisp.dev shows team hubs.** The home page has what a team's hub does: what starts each job, which agent or workflow does
   it, and what comes back.
 - **Dictation shows which words may still change, and you can cancel it.** Words the ear hasn't settled on are grey and turn black
   once they stay. While you talk the prompt box's bar is *Cancel*, the wave and *Done*. *Cancel*, or Esc, takes out what you said and
@@ -19,7 +113,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   Needs you and Done: drag a card to Working to start it. Select words to ask an agent about them, run them, break them into
   tasks or have them said clearer. Paste a list and it shows where each line would go (a new task, a follow-up to one you have, already
   merged) before anything starts. Agents can suggest lines, for you to keep or drop. ⌥W's box has *Keep on Pad* (⌥↵), and
-  `wisp pad` works in a terminal. Off by default: Settings → Tasks → *Pad* (ADR-0278).
+  `wisp pad` works in a terminal. ⇧⌘P opens it, while you type too. Off by default: Settings → Tasks → *Pad* (ADR-0278).
 - **Pick who does quick jobs on a call.** Settings, Calls, *Quick jobs on a call*: a subagent, as until now, so the agent you talk with
   stays free, or the same agent, which does it and then answers. It works in the task's folder and mode, asks you on the call's screen
   where the task would ask, and still gives long jobs to a subagent. The model you talk with is now a list to pick from, under *Model
@@ -32,6 +126,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   hold, and its helpers go on. Your calls are tabs at the top of the call's page, with *Needs you* on one that waits for your
   answer; press one to go back to it, and its agent goes on from where it was and tells you what came meanwhile. The small window
   and the phone's bar say how many are on hold, and a press switches. Hang up ends only the call you're on (ADR-0276).
+- **Put the call you're on on hold.** Hold is beside Mute: the microphone is free, its helpers go on, and Resume takes it up again. All
+  your calls can be on hold at once, with none hung up (ADR-0294).
+- **Calls is in the sidebar.** It goes to the call you're on. With none it says whom you can call: anyone in your crew, or an agent in one
+  of your projects. **+** after the call tabs opens the same, while your call goes on. Search is now the icon beside the one that hides
+  the sidebar, and stays there once it's hidden; on a phone it's beside New task. ⌘K is the same (ADR-0295).
 - **Pick the voice you talk with on a call.** Settings has a page for Calls, and *Voice on a call* there has the twelve voices: you hear
   each as you pick it. On a call it's in the top bar, and the agent speaks with the new one from its next sentence. A crew member with no
   voice of their own has this one; their *Edit* plays them too. Until now only a crew member's voice could be changed (ADR-0271).
@@ -70,6 +169,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **The phone app says when an update is out.** A line on Home, and in Settings, General, says *Update available* and opens Google
   Play or TestFlight. It shows only once the store can install the new build. Hide it on Home and it stays hidden until the
   build after that one.
+- **Bring in what you did with other agents.** Before your first task, Home says how many sessions Claude Code, Codex, opencode,
+  Cursor, Grok and Antigravity left on the computer. It opens a list by project, the last 30 days ticked, with a search and an
+  agent to pick, and one press brings them in. Each is then a task you go on with in the same session. The last 7 days are in your
+  list, older ones in Settled. Find it again in Settings, *Past sessions*.
+- **AWS sandboxes that start in seconds.** Pick *AWS (Lambda MicroVMs)* when you add a place for sandboxes. AWS prepares the
+  sandbox image once, in a few minutes, then each sandbox starts from it. *AWS (ECS Fargate)* stays for sandboxes that
+  run longer than 8 hours.
+- **A sandbox that gets killed no longer takes its task with it.** On your own Docker or cloud, wisp keeps a copy of the task
+  here while it runs: the conversation, commits and changes. If the sandbox runs out of memory or is stopped from outside,
+  the task stays in your list with why it ended and its log. Reply to go on in a new sandbox.
 
 ### Changed
 
@@ -100,49 +209,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   8 GB, two for 16, eight at most), and one you haven't written to for 10 minutes stops: its next message takes about a second
   more, and nothing of the conversation is lost. Change both in Settings, Agents: *How many stay running* and *Stop one after*
   (ADR-0252).
-
-### Fixed
-
-- **opencode 2 can search the web in a task.** The first time, opencode asks who may search, a question a task had no way to show:
-  the turn failed with "Cancelled a request for input this run cannot answer: Web Search". Now a task searches with whichever
-  provider opencode picks. A provider you chose in opencode, or search turned off there, stays as it is, and a task that
-  asks before it fetches a page asks before it searches too.
-- **Repeating yourself no longer loses what you say next.** While dictating or on a call, "I am, I am sure the header is wrong" came
-  out as "I am,": a natural repeat was taken for a loop the speech model makes up, and the words after it were dropped. Dictation
-  also moves to a newer wisp's speech engine by itself now; until now only a call did that.
-- **A pull request isn't said to have no checks right after a push.** An agent waiting on one was told its repo likely runs no CI
-  when a commit was pushed during the wait and GitHub hadn't listed its checks yet. Each new commit's checks get their time to show.
-- **Three settings that never showed in the app.** *How many stay running* (Agents), the project for tasks from a message, and
-  where new sandboxes go stayed hidden even with the switch they depend on turned on.
-- **The home page of trywisp.dev shows a call.** Talk to an agent about a bug, look at a page before and after, choose between three
-  designs, or switch to another call: four real pictures of the app, on a computer and on a phone.
-- **The comparison pages on trywisp.dev say what is true today.** They missed our simulators and voice calls, and said T3
-  Code can't start work by itself. Every page was checked again against the other tool's own docs.
-- **A task cut off by a crash remembers what it was doing when you follow up.** If wisp was killed during a task's first turn,
-  *Follow up to pick it back up* began a new conversation, and the agent asked what the task was. wisp kept the agent's
-  conversation only when a turn ended; it keeps it from the moment the agent names it.
-- **A new task starts on an agent you can use.** With nothing picked yet it took the first agent, Claude Code, signed in or not. It
-  now skips the ones that are signed out, so on a new cloud computer it's opencode, which needs no account. What you pick stays.
-- **The phone waits for your cloud computer to wake.** It gave up after 4 seconds and asked you to try again, when a cloud computer
-  takes up to a minute the first time. Now it says so and opens by itself.
-
-## [1.0.0-alpha.51] - 2026-12-26
-
-### Added
-
-- **Bring in what you did with other agents.** Before your first task, Home says how many sessions Claude Code, Codex, opencode,
-  Cursor, Grok and Antigravity left on the computer. It opens a list by project, the last 30 days ticked, with a search and an
-  agent to pick, and one press brings them in. Each is then a task you go on with in the same session. The last 7 days are in your
-  list, older ones in Settled. Find it again in Settings, *Past sessions*.
-- **AWS sandboxes that start in seconds.** Pick *AWS (Lambda MicroVMs)* when you add a place for sandboxes. AWS prepares the
-  sandbox image once, in a few minutes, then each sandbox starts from it. *AWS (ECS Fargate)* stays for sandboxes that
-  run longer than 8 hours.
-- **A sandbox that gets killed no longer takes its task with it.** On your own Docker or cloud, wisp keeps a copy of the task
-  here while it runs: the conversation, commits and changes. If the sandbox runs out of memory or is stopped from outside,
-  the task stays in your list with why it ended and its log. Reply to go on in a new sandbox.
-
-### Changed
-
 - **The phone apps come out with every wisp release.** Each release now also goes to Google Play's testing tracks and to
   TestFlight. They had stayed at 1.0.0-alpha.39's version since 12 December, apart from builds sent by hand.
 - **Own worktree or project folder is picked where you pick the computer.** The menu over the box that says where a new task
@@ -155,6 +221,33 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A phone keeps up with the computers on your account.** Its list was made as you signed in and never again: a computer you added
+  later wasn't there, and one that signed in to the grid again had a new address the phone never learned, so it couldn't be reached.
+  Now the list follows your account each time you open the app, come back to it, open *Computers* or press *Retry*: new computers
+  come, moved ones are found, removed ones leave. On Android and iPhone.
+- In a browser, code is coloured and words are spell-checked on a task's own page too: their files were looked for beside the page.
+- **A new task no longer says it's finished before it began.** When its worktree took more than two seconds to make, the
+  notification "It's finished" could come while the task was still being set up.
+- **opencode 2 can search the web in a task.** The first time, opencode asks who may search, a question a task had no way to show:
+  the turn failed with "Cancelled a request for input this run cannot answer: Web Search". Now a task searches with whichever
+  provider opencode picks. A provider you chose in opencode, or search turned off there, stays as it is, and a task that
+  asks before it fetches a page asks before it searches too.
+- **Repeating yourself no longer loses what you say next.** While dictating or on a call, "I am, I am sure the header is wrong" came
+  out as "I am,": a natural repeat was taken for a loop the speech model makes up, and the words after it were dropped. Dictation
+  also moves to a newer wisp's speech engine by itself now; until now only a call did that.
+- **A pull request isn't said to have no checks right after a push.** An agent waiting on one was told its repo likely runs no CI
+  when a commit was pushed during the wait and GitHub hadn't listed its checks yet. Each new commit's checks get their time to show.
+- **Three settings that never showed in the app.** *How many stay running* (Agents), the project for tasks from a message, and
+  where new sandboxes go stayed hidden even with the switch they depend on turned on.
+- **The comparison pages on trywisp.dev say what is true today.** They missed our simulators and voice calls, and said T3
+  Code can't start work by itself. Every page was checked again against the other tool's own docs.
+- **A task cut off by a crash remembers what it was doing when you follow up.** If wisp was killed during a task's first turn,
+  *Follow up to pick it back up* began a new conversation, and the agent asked what the task was. wisp kept the agent's
+  conversation only when a turn ended; it keeps it from the moment the agent names it.
+- **A new task starts on an agent you can use.** With nothing picked yet it took the first agent, Claude Code, signed in or not. It
+  now skips the ones that are signed out, so on a new cloud computer it's opencode, which needs no account. What you pick stays.
+- **The phone waits for your cloud computer to wake.** It gave up after 4 seconds and asked you to try again, when a cloud computer
+  takes up to a minute the first time. Now it says so and opens by itself.
 - **A task's Disk is measured wherever it works.** *Activity* said "Not measured" for good when a task worked in the project's
   own folder, and for hours in a new worktree on a busy computer. Now the open task's folder is measured in the background, and
   *Activity* and *Resources* say how much of it is builds (`target/`, `node_modules/`, `.next/`, `.turbo/`). In a shared folder

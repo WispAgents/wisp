@@ -19,6 +19,8 @@ pub mod look;
 pub mod look_box;
 pub mod manifest;
 pub mod part_styles;
+pub mod prompts;
+pub mod run_entry;
 pub mod scene;
 pub mod scope;
 pub mod services;

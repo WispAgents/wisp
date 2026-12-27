@@ -40,21 +40,51 @@ pub fn repo_ok(repo: &str) -> bool {
     }
 }
 
-/// What to do when a hub can't clone its repo: its own `gh auth status` is nothing a person can fix; the team's GitHub
-/// access is (a deploy that planned cleanly failed here, in a real agent-led setup, with only the `gh` hint).
-pub fn access_hint(hub: bool) -> &'static str {
-    if hub {
-        " On a hub, that's the team's GitHub access: connect the grid's GitHub App on the team's page \
-         (wisp team github <team> connect) and pick this repo, or set a token (wisp team secret <team> GH_TOKEN), then \
-         deploy again."
-    } else {
-        ""
+/// The host a repo's address names, with its port over https: `None` for `acme/app` and github.com.
+fn other_host(repo: &str) -> Option<String> {
+    let rest = repo.split_once("://").map_or_else(|| repo.strip_prefix("git@"), |(_, r)| Some(r))?;
+    let end = if repo.contains("://") { rest.find('/') } else { rest.find([':', '/']) };
+    let host = rest[..end.unwrap_or(rest.len())].rsplit('@').next().unwrap_or_default().to_ascii_lowercase();
+    (!host.is_empty() && host != "github.com").then_some(host)
+}
+
+/// What to do when a hub can't clone its repo: its own `gh auth status` is nothing a person can fix; the team's access to
+/// the repo's host is (a deploy that planned cleanly failed here, in a real agent-led setup, with only the `gh` hint).
+/// GitLab's token is named as wisp.gitlab reads it (ADR-0290).
+pub fn access_hint(repo: &str, hub: bool) -> String {
+    if !hub {
+        return String::new();
     }
+    let Some(host) = other_host(repo) else {
+        return " On a hub, that's the team's GitHub access: connect the grid's GitHub App on the team's page \
+                (wisp team github <team> connect) and pick this repo, or set a token (wisp team secret <team> GH_TOKEN), then \
+                deploy again."
+            .into();
+    };
+    let lead = if host.starts_with("gitlab.") {
+        " On a hub, that's the team's GitLab access: set".to_owned()
+    } else {
+        format!(" On a hub, that's the team's access to {host}. If it's a GitLab server, set")
+    };
+    let name = if host == "gitlab.com" {
+        "GITLAB_TOKEN".to_owned()
+    } else {
+        format!("GITLAB_TOKEN_{}", host.to_ascii_uppercase().replace('-', "__").replace(['.', ':'], "_"))
+    };
+    let https = if repo.starts_with("https://") { "" } else { " Write the repo as its https:// address: a hub has no SSH key." };
+    format!(
+        "{lead} a token that can read and write the repo (wisp team secret <team> {name}), restart the hub \
+         (wisp team restart <team>), then deploy again.{https}"
+    )
 }
 
 /// git's reason, and on a hub what to do instead of git's own `gh auth status` hint (nobody signs in to a hub's `gh`).
-pub fn clone_failed(message: &str, hub: bool) -> String {
-    if hub { format!("{}{}", message.replace(" Private repo? Check `gh auth status`.", ""), access_hint(true)) } else { message.to_owned() }
+pub fn clone_failed(message: &str, repo: &str, hub: bool) -> String {
+    if hub {
+        format!("{}{}", message.replace(" Private repo? Check `gh auth status`.", ""), access_hint(repo, true))
+    } else {
+        message.to_owned()
+    }
 }
 
 /// The project kind, with repo projects cloned on apply.
@@ -86,7 +116,7 @@ impl ProjectKind {
         let url = if repo.contains("://") || repo.starts_with("git@") { repo.to_owned() } else { format!("https://github.com/{repo}") };
         let got = self.ctx.run::<wisp_git_api::commands::Clone>(call, wisp_git_api::CloneRequest { url, parent }).await.map_err(|e| {
             let hub = std::env::var("WISP_HUB").is_ok_and(|v| v == "1");
-            wisp_kernel::WireError::invalid(format!("project {name}: {repo} couldn't be cloned: {}", clone_failed(&e.message, hub)))
+            wisp_kernel::WireError::invalid(format!("project {name}: {repo} couldn't be cloned: {}", clone_failed(&e.message, repo, hub)))
         })?;
         let at = got.dir.as_str();
         if std::path::Path::new(at) != dir {
@@ -182,14 +212,29 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_hub_that_cant_clone_from_gitlab_names_the_token_that_server_takes() {
+        let hint = |repo: &str| access_hint(repo, true);
+        for repo in ["https://gitlab.com/acme/app", "https://me@GitLab.com/acme/app.git", "git@gitlab.com:acme/app.git"] {
+            let h = hint(repo);
+            assert!(h.contains("GitLab access") && h.contains("<team> GITLAB_TOKEN)") && !h.contains("GitHub"), "{h}");
+            assert_eq!(h.contains("no SSH key"), repo.starts_with("git@"), "{h}");
+        }
+        let own = hint("https://my-git.acme.com:8443/acme/app");
+        assert!(own.contains("If it's a GitLab server") && own.contains("GITLAB_TOKEN_MY__GIT_ACME_COM_8443)"), "{own}");
+        for repo in ["https://github.com/o/r", "git@github.com:o/r.git", "ssh://git@github.com/o/r", "o/r"] {
+            assert!(hint(repo).contains("GH_TOKEN"), "{repo}");
+        }
+    }
+
+    #[test]
     fn a_hub_that_cant_clone_says_to_connect_github() {
-        assert!(access_hint(true).contains("wisp team github <team> connect"));
-        assert!(access_hint(true).contains("wisp team secret <team> GH_TOKEN"));
-        assert_eq!(access_hint(false), "", "a person's own wisp keeps git's own hint");
+        assert!(access_hint("o/r", true).contains("wisp team github <team> connect"));
+        assert!(access_hint("o/r", true).contains("wisp team secret <team> GH_TOKEN"));
+        assert_eq!(access_hint("o/r", false), "", "a person's own wisp keeps git's own hint");
         let git = "Couldn’t clone o/r: it doesn’t exist, or this login can’t see it. Private repo? Check `gh auth status`.";
-        assert!(!clone_failed(git, true).contains("gh auth status"), "{}", clone_failed(git, true));
-        assert!(clone_failed(git, true).starts_with("Couldn’t clone o/r: it doesn’t exist, or this login can’t see it. On a hub"));
-        assert_eq!(clone_failed(git, false), git);
+        assert!(!clone_failed(git, "o/r", true).contains("gh auth status"), "{}", clone_failed(git, "o/r", true));
+        assert!(clone_failed(git, "o/r", true).starts_with("Couldn’t clone o/r: it doesn’t exist, or this login can’t see it. On a hub"));
+        assert_eq!(clone_failed(git, "o/r", false), git);
     }
 
     #[test]

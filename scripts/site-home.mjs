@@ -31,6 +31,7 @@ export function fieldVersion(docs, data) {
   return h.digest('hex').slice(0, 10);
 }
 
+const WEB_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19M12 2.5c3 2.6 4.5 5.8 4.5 9.5s-1.5 6.9-4.5 9.5c-3-2.6-4.5-5.8-4.5-9.5S9 5.1 12 2.5z"/></svg>';
 const n = (x) => x.toLocaleString('en-US');
 
 export const homeHead = (v) => `<script>document.documentElement.dataset.theme=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'</script>
@@ -78,14 +79,39 @@ const RUNS = [
   ['It’s Thursday at 9', ['docs', 'release', 'bench'], 'Release check', 'Tests, security, notes'],
 ];
 // A spirit finds its colour by id: with the hero's id, it would lose it on phones, where the hero's twin is hidden.
-const face = (name) => spiritSvg(CREW.find((c) => c.name === name).code).replace('id="g', 'id="hub-g').replace('url(#g', 'url(#hub-g');
+const own = (code, at) => spiritSvg(code).replace('id="g', `id="${at}-g`).replace('url(#g', `url(#${at}-g`);
+const code = (name) => CREW.find((c) => c.name === name).code;
 const hub = `<section id="hub" aria-labelledby="hub-h">
     <h2 id="hub-h">Manage your team’s agents and workflows.</h2>
     <p class="lead">Give your team one hub. Everyone uses the same agents, and the work runs there, even with every laptop closed.</p>
     <ul class="runs">
-      ${RUNS.map(([when, who, name, back]) => `<li><span>${when}</span><i></i><div><span class="faces">${who.map(face).join('')}</span><b>${name}</b></div><i></i><span>${back}</span></li>`).join('\n      ')}
+      ${RUNS.map(([when, who, name, back]) => `<li><span>${when}</span><i></i><div><span class="faces">${who.map((w) => own(code(w), 'hub')).join('')}</span><b>${name}</b></div><i></i><span>${back}</span></li>`).join('\n      ')}
     </ul>
     <p class="get"><a href="/docs/guides/declare/team-hubs/" data-cta="team-hub">Set up your team’s hub</a></p>
+  </section>`;
+
+/** Where a task can run: open ground, or a sandbox of its own in our cloud or on your provider's account. */
+const GROUND = [['This computer', 'Nothing to set up', 'fixer'], ['Another of yours', 'Over SSH, or through the cloud', 'reviewer'], ['One in our cloud', 'With your laptop closed', 'release']];
+const BOXES = [['AWS', code('triage')], ['Google Cloud', code('docs')], ['Azure', code('nightly')], ['Cloudflare', code('bench')], ['Vercel', code('spare')], ['Docker', 'blob.teal.happy.smile.beanie']];
+// A sandbox: boards the colour of the page's buttons, sand, something to play with, the name on the front.
+const DUNE = ['M22 80C48 62 72 68 94 64S140 66 158 80', 'M22 80C42 68 62 60 88 65S138 60 158 80', 'M22 80C50 60 76 69 100 66S142 69 158 80'];
+const castle = (x) => `<path class="wet" d="M${x} 86v-17h4v3h4v-3h5v3h4v-3h4v17z"/><path class="wet door" d="M${x + 8} 86v-5a2.5 2.5 0 0 1 5 0v5z"/>`;
+const pail = (x) => `<path d="M${x + 2} 70q8-13 16 0" fill="none" stroke="#7c3f2c" stroke-width="1.6"/><path d="M${x} 69h20l-3 18h-14z" fill="#e0694b"/><path d="M${x} 69h20l-.7 4h-18.6z" fill="#f08b6c"/>`;
+const flag = (x) => `<path class="wet" d="M${x - 9} 87q9-15 20 0z"/><path d="M${x} 79V52" stroke="#5b4a33" stroke-width="1.8" stroke-linecap="round"/><path d="M${x + 1} 52l14 5-14 5z" fill="#2fb39f"/>`;
+const TOY = [castle(130), pail(22), flag(140), pail(134), castle(26), flag(30)];
+const crate = ([name, spirit], i) => `<li><svg viewBox="0 -6 180 154" aria-hidden="true"><path class="back" d="M32 56H148V82H32Z"/><path class="side" d="M32 56 8 88V92H32ZM148 56 172 88V92H148Z"/><path class="sand" d="${DUNE[i % 3]}L172 92H8Z"/><ellipse class="shade" cx="90" cy="81" rx="33" ry="5"/>${own(spirit, 'box').replace('width="256" height="256"', 'class="who" x="48" y="1" width="84" height="89.25"')}${TOY[i]}<path class="sand front" d="M8 93C24 85 40 86 58 80S122 76 140 83 162 88 172 93Z"/><rect class="board" x="5" y="92" width="170" height="56" rx="6"/><path class="edge" d="M5 98H175"/><rect class="rim" x="0" y="87" width="180" height="10" rx="5"/></svg><b>${name}</b></li>`;
+// Ours: the same box, as wide as two.
+const ours = `<li class="ours"><svg viewBox="0 -6 384 154" aria-hidden="true"><path class="back" d="M32 56H352V82H32Z"/><path class="side" d="M32 56 8 88V92H32ZM352 56 376 88V92H352Z"/><path class="sand" d="M22 80C70 58 130 66 192 64S318 60 362 80L376 92H8Z"/><ellipse class="shade" cx="192" cy="81" rx="33" ry="5"/>${own('flame.rose.happy.grin.none', 'box').replace('width="256" height="256"', 'class="who" x="150" y="1" width="84" height="89.25"')}${castle(74)}${pail(262)}${flag(318)}<path class="sand front" d="M8 93C40 84 90 86 140 81S232 76 276 83 352 87 376 93Z"/><rect class="board" x="5" y="92" width="374" height="56" rx="6"/><path class="edge" d="M5 98H379"/><rect class="rim" x="0" y="87" width="384" height="10" rx="5"/></svg><b>Wisp Agents Cloud</b></li>`;
+const anywhere = `<section id="anywhere" aria-labelledby="any-h">
+    <h2 id="any-h">Run agents anywhere, or each in its own sandbox.</h2>
+    <p class="lead">Start a task on your computer, on another one, or in the cloud. Or give it a fresh computer that goes when the task does.</p>
+    <ul class="ground">${GROUND.map(([name, how, who]) => `<li>${own(code(who), 'any')}<p><b>${name}</b><span>${how}</span></p></li>`).join('')}</ul>
+    <h3>Sandboxes in our cloud, or bring your own provider</h3>
+    <ul class="boxes">
+      ${ours}
+      ${BOXES.map(crate).join('\n      ')}
+    </ul>
+    <p class="get"><a href="/docs/guides/run/aws-sandboxes/" data-cta="sandboxes-aws">Set up sandboxes on AWS</a><a href="/docs/guides/run/machines/" data-cta="places">All the places to run</a></p>
   </section>`;
 
 /** The window's three views. Radios and CSS: it works before any script, and with the arrow keys. */
@@ -95,6 +121,8 @@ function views({ esc, shot, DESK, PHONE }) {
   const pick = (f, i) => `<label class="file${inTask(f) ? ' in' : ''}"><input type="radio" name="file" value="${i}"${i ? '' : ' checked'} /><span>${esc(name(f))}</span></label>`;
   const code = DEMO.files.map((f, i) => `<figure class="page" data-file="${i}"><figcaption>.wisp/${esc(f.path)}</figcaption><ol tabindex="0" aria-label="${esc(name(f))}">${f.text.trimEnd().split('\n').map((l) => `<li><code>${paint(l, f.path, esc) || ' '}</code></li>`).join('')}</ol></figure>`).join('');
   const cli = DEMO.cli.map((c) => `<p><b>$ ${esc(c.cmd)}</b></p><pre>${esc(c.out.trimEnd())}</pre>`).join('');
+  // the terminal app's screen, cell for cell: a wide one, and the one a phone's width gets
+  const screen = (size, cols) => `<div class="screen ${size}" style="--cols:${cols};--rows:${DEMO.tui[size].length}">${DEMO.tui[size].map((row) => `<div>${row.map(([t, c]) => `<span${c ? ` class="${c}"` : ''} style="--n:${[...t].length}">${/low|high/.test(c) ? '' : esc(t)}</span>`).join('')}</div>`).join('')}</div>`;
   return `<div class="view v-app">
         ${desk({ shot, DESK }, 'native-task', 'native-pocket', 'The desktop app: a finished task that limits /login, with the project’s other tasks beside it', { eager: true })}
         <div class="hand">${shot('native-home', PHONE, [390, 844], 'The phone app: two tasks work, four are finished', { sizes: '230px' })}</div>
@@ -103,10 +131,11 @@ function views({ esc, shot, DESK, PHONE }) {
         <div class="tree" role="radiogroup" aria-label="Files in .wisp"><p>.wisp</p>${DEMO.files.filter((f) => !inTask(f)).map((f) => pick(f, DEMO.files.indexOf(f))).join('')}<p class="dir">tasks</p>${DEMO.files.filter(inTask).map((f) => pick(f, DEMO.files.indexOf(f))).join('')}</div>
         ${code}
       </div>
-      <div class="view v-cli"><div class="term-in" tabindex="0" role="region" aria-label="The same tasks from the command line">${cli}</div></div>`;
+      <div class="view v-cli"><div class="term-in" tabindex="0" role="region" aria-label="The same tasks from the command line">${cli}</div></div>
+      <div class="view v-tui" role="img" aria-label="The terminal app: the same finished task, with the project’s other tasks beside it">${screen('wide', 128)}${screen('small', 46)}</div>`;
 }
 
-export function homeBody(data, { REPO, DL, GRID, OS_ICON, SEND_ICON, esc, shot, DESK, PHONE }) {
+export function homeBody(data, { REPO, DL, GRID, OS_ICON, esc, shot, DESK, PHONE }) {
   const os = [['mac', 'macOS', 'wisp-mac-arm64.dmg', 'mac-arm64'], ['windows', 'Windows', 'wisp-windows-x64-setup.exe', 'win-x64'], ['linux', 'Linux', 'wisp-linux-x64.AppImage', 'linux-appimage']];
   const see = (k, label, on) => `<label><input type="radio" name="view" value="${k}"${on ? ' checked' : ''} /><span>${label}</span></label>`;
   const sits = (...ix) => `<span class="sits" aria-hidden="true">${ix.map((i) => spiritSvg(CREW[i].code)).join('')}</span>`;
@@ -125,10 +154,11 @@ export function homeBody(data, { REPO, DL, GRID, OS_ICON, SEND_ICON, esc, shot, 
   <div class="cta only-phone" data-where="hero">
     <a class="btn primary for-phone" data-for="iphone" href="/app.html#iphone" data-cta="phone-app-iphone">${OS_ICON.iphone}<span>Get the iPhone app</span></a>
     <a class="btn primary for-phone" data-for="android" href="/app.html#android" data-cta="phone-app-android">${OS_ICON.android}<span>Get the Android app</span></a>
-    <button class="btn ghost" type="button" data-send>${SEND_ICON}<span>Send it to my computer</span></button>
+    <a class="btn ghost" href="${GRID}/" data-cta="cloud-phone">${WEB_ICON}<span>Open in the browser</span></a>
+    <button class="plain" type="button" data-send>Send it to my computer</button>
   </div>
   <div class="stage">
-    <div class="rim">${sits(0, 4)}<fieldset class="see"><legend>The same work, seen in</legend>${see('app', 'App', true)}${see('code', 'Code')}${see('cli', 'CLI')}</fieldset>${sits(1, 6)}</div>
+    <div class="rim">${sits(0, 4)}<fieldset class="see"><legend>The same work, seen in</legend>${see('app', 'App', true)}${see('code', 'Code')}${see('cli', 'CLI')}${see('tui', 'TUI')}</fieldset>${sits(1, 6)}</div>
     <div class="win">
       ${views({ esc, shot, DESK, PHONE })}
     </div>
@@ -157,5 +187,6 @@ export function homeBody(data, { REPO, DL, GRID, OS_ICON, SEND_ICON, esc, shot, 
   </section>
   ${calls({ shot, DESK })}
   ${hub}
+  ${anywhere}
 </div>`;
 }

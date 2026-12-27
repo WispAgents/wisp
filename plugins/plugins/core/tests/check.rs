@@ -48,6 +48,22 @@ fn a_good_plugin_checks_ok_and_says_what_it_does_in_plain_words() {
 }
 
 #[test]
+fn code_shows_only_where_its_entry_says_and_draws_with_its_permission() {
+    let mut m = pane("user.mine", &json!([]));
+    m["contributes"]["ui"][0]["attachTo"]["id"] = json!("shell.run");
+    m["contributes"]["ui"][0]["draws"] = json!(["explain"]);
+    let ui = "wisp.draw('explain', ({ text }) => text); wisp.foot([{ text: 'up' }]);";
+    let all = check(&m, &files(&[("ui.js", ui)]), None, &catalogue()).problems.join("\n");
+    assert!(all.contains("which needs \"runtime:turns\""), "{all}");
+    assert!(all.contains("calls wisp.foot, which shows nothing until"), "{all}");
+    m["permissions"] = json!(["runtime:turns"]);
+    m["contributes"]["ui"][0]["shows"] = json!(["foot"]);
+    let r = check(&m, &files(&[("ui.js", ui)]), None, &catalogue());
+    assert!(r.text().contains("Draws code blocks in answers its own way: explain"), "{}", r.text());
+    assert!(!r.problems.iter().any(|p| p.contains("ui.js") || p.contains("runtime:turns")), "{}", r.text());
+}
+
+#[test]
 fn a_check_lists_every_problem_at_once() {
     let mut m = pane("acme.mine", &json!(["plugins:read"]));
     m["colour"] = json!("red");
@@ -298,4 +314,30 @@ fn the_card_says_who_reads_what_you_typed_and_who_could_pass_it_on() {
     assert!(both.contains(&reads.to_owned()) && both.last().unwrap().contains("could pass on what you've typed"), "{both:?}");
     // everything in wisp is this too
     assert!(say(json!(["*"]), json!({}), "js").contains(&reads.to_owned()));
+}
+
+/// ADR-0283: what code that runs by itself may have, and what its card says of it.
+#[test]
+fn code_that_runs_by_itself_has_actions_and_asks_to_hear_of_tasks() {
+    let m = |perms: &Value, place: &str| {
+        json!({ "wispPlugin": 1, "id": "user.r", "name": "R", "version": "1.0.0", "api": "^1", "permissions": perms,
+            "contributes": { "ui": [{ "id": "user.r.run", "attachTo": { "id": place, "input": "pane" }, "component": "./run.js", "title": "R",
+                "actions": [{ "id": "go", "title": "Go there", "key": "w" }], "hears": ["task.done"] }] } })
+    };
+    let code = "wisp.on('action.go', () => wisp.go('new'));\nwisp.on('task.done', (t) => wisp.say(t.title));";
+    let its = files(&[("run.js", code)]);
+    let ok = m(&json!(["runtime:list"]), "shell.run");
+    let r = check(&ok, &its, None, &catalogue());
+    assert!(r.ok && !r.text().contains("never names"), "{}", r.text());
+    let said = wisp_plugins_core::offer::does(&serde_json::from_value(ok).unwrap(), &catalogue());
+    assert!(
+        said.iter().any(|d| d.text.contains("Go there (w)")) && said.iter().any(|d| d.text.contains("is told when your tasks")),
+        "{said:?}"
+    );
+    let r = check(&m(&json!([]), "shell.run"), &its, None, &catalogue());
+    assert!(r.text().contains("needs \"runtime:list\""), "{}", r.text());
+    let r = check(&m(&json!(["runtime:list"]), "shell.side"), &its, None, &catalogue());
+    assert!(r.text().contains("uses wisp.say") && r.text().contains("only code that runs by itself"), "{}", r.text());
+    let r = check(&m(&json!(["runtime:list"]), "shell.run"), &files(&[("run.js", "wisp.say('hi')")]), None, &catalogue());
+    assert!(r.ok && r.notes.iter().any(|n| n.contains("'action.go'")), "{}", r.text());
 }

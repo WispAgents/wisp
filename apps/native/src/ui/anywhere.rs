@@ -2,22 +2,22 @@
 
 use rune::{El, Key, col, el, row, text, text_input};
 use wisp_view::model::s;
-use wisp_view::sections::Section;
 
 use super::{Look, home, ic, icon_button};
-use crate::anywhere::{FIELD, KEY};
+use crate::anywhere::{DONE, FIELD, How, KEY};
 use crate::icons;
 use crate::state::App;
 use crate::theme;
 
-/// The menu bar's window: what needs you with its answers, what's at work, and a new task.
+/// The menu bar's window: what needs you with its answers, what's at work, what finished, and a new task.
 pub fn tray(app: &App, cx: &mut rune::Cx<App>) -> El {
     let l = &look(app, cx);
     let t = &l.t;
     let need = home::needs(app);
     let cards = need.iter().map(|(id, x)| home::card(app, id, x, l));
-    let works = app.list(Section::Working).iter().filter_map(|id| Some((id, app.task(id)?))).map(|(id, x)| {
+    let works = home::working(app).into_iter().chain(home::finished(app).into_iter().take(DONE)).map(|(id, x)| {
         let to = id.clone();
+        let logo = crate::logos::of(s(x, "agent"), t).map(|(i, c)| ic(i, 14.0, c));
         row()
             .key(format!("tray-{id}"))
             .role("button")
@@ -25,11 +25,15 @@ pub fn tray(app: &App, cx: &mut rune::Cx<App>) -> El {
             .w_full()
             .h(40.0)
             .px(8.0)
+            .gap(12.0)
             .center_y()
             .radius(theme::round(8.0))
             .hover_fill(t.hov)
+            .label(super::aloud(x, s(x, "title")))
+            .child(super::dot_of(app, id, x, l))
             .child(text(s(x, "title").to_owned()).font(theme::row()).color(t.ink).grow(1.0).min_w(0.0).truncate())
-            .child(text("Working").font(theme::small()).color(t.mut_).nowrap())
+            .children(logo)
+            .child(row().min_w(30.0).justify_end().shrink_by(0.0).child(super::when(x, l)))
             .on_press(move |a: &mut App| a.go(crate::state::Page::Task(to.clone())))
     });
     let none = need.is_empty().then(|| text("Nothing needs you").font(theme::row()).color(t.mut_));
@@ -38,20 +42,66 @@ pub fn tray(app: &App, cx: &mut rune::Cx<App>) -> El {
         .role("button")
         .label("New task")
         .focusable(true)
-        .w_full()
+        .grow(1.0)
+        .min_w(0.0)
         .h(44.0)
         .px(12.0)
         .center_y()
-        .shrink_by(0.0)
         .radius(theme::round(12.0))
         .fill(t.up)
         .hover_fill(t.hov)
         .child(text("What should get done?").font(theme::row()).color(t.mut_).grow(1.0))
         .child(text("\u{2325}W").font(theme::small()).color(t.mut_).nowrap())
         .on_press(App::tray_to_box);
+    let call = call(app, "tray-call", l).map(|c| c.h(44.0).px(12.0).radius(theme::round(12.0)).fill(t.up));
     let list =
         col().w_full().grow(1.0).min_h(0.0).gap(8.0).scroll(rune::ScrollSpec::default()).children(none).children(cards).children(works);
-    frame("tray", "wisp", l).child(list).child(new)
+    frame("tray", "wisp", l).child(list).child(row().w_full().gap(8.0).shrink_by(0.0).child(new).children(call))
+}
+
+/// Calls the agent New task has picked, while you're on no call.
+fn call(app: &App, key: &'static str, l: &Look) -> Option<El> {
+    let t = &l.t;
+    app.may_ring().then(|| {
+        row()
+            .key(key)
+            .role("button")
+            .label("Call")
+            .focusable(true)
+            .h(32.0)
+            .px(8.0)
+            .gap(8.0)
+            .center_y()
+            .shrink_by(0.0)
+            .radius(theme::round(8.0))
+            .hover_fill(t.hov)
+            .child(ic(&icons::CALL, 16.0, t.ink))
+            .child(text("Call").font(theme::small_b()).color(t.ink).nowrap())
+            .children(app.has_call_key().then(|| super::key_hint("\u{2325}C", l)))
+            .on_press(|s: &mut App, tx: &mut rune::Tx| {
+                s.anywhere_call(tx);
+            })
+    })
+}
+
+/// What became of what you sent, for a moment.
+pub fn note(app: &App, cx: &mut rune::Cx<App>) -> El {
+    let l = &look(app, cx);
+    let t = &l.t;
+    let all = row().key("anywhere-note").role("status").w_full().h_full().px(16.0).gap(12.0).center_y();
+    let all = all.radius(12.0).fill(t.bg).border(1.0, t.line);
+    let Some(n) = app.anywhere.note() else { return all };
+    let mark = match n.how {
+        How::Goes => super::at_work(12.0, l),
+        How::Done => ic(&icons::CHECK, 16.0, t.fin),
+        How::Failed => ic(&icons::X, 16.0, t.bad),
+    };
+    let words = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .child(text(n.says).font(theme::row_b()).color(t.ink).nowrap())
+        .child(text(home::first_line(&n.under)).font(theme::small()).color(t.mut_).truncate());
+    all.child(el().size(16.0, 16.0).center().shrink_by(0.0).child(mark)).child(words)
 }
 
 fn look(app: &App, cx: &mut rune::Cx<App>) -> Look {
@@ -150,6 +200,7 @@ fn under(app: &App, l: &Look) -> El {
     let project = if app.pick.project.is_empty() { "No project".to_owned() } else { app.pick.project.clone() };
     let now = match () {
         () if app.anywhere.goes() && app.anywhere.keeps() => "Keeping it",
+        () if app.anywhere.rings() => "Calling",
         () if app.anywhere.goes() => "Starting",
         () => "",
     };
@@ -164,8 +215,10 @@ fn under(app: &App, l: &Look) -> El {
         .center_y()
         .radius(theme::round(8.0))
         .hover_fill(t.hov)
+        .min_w(0.0)
+        .shrink_by(1.0)
         .child(ic(&icons::FOLDER, 14.0, t.mut_))
-        .child(say(project))
+        .child(say(project).min_w(0.0).shrink_by(1.0).truncate())
         .on_press(App::anywhere_project);
     let empty = app.anywhere_words().is_empty();
     let send = el()
@@ -174,6 +227,7 @@ fn under(app: &App, l: &Look) -> El {
         .label("Start the task")
         .focusable(true)
         .size(32.0, 32.0)
+        .shrink_by(0.0)
         .radius(16.0)
         .center()
         .fill(if empty { t.line } else { t.main })
@@ -203,10 +257,11 @@ fn under(app: &App, l: &Look) -> El {
         .gap(12.0)
         .center_y()
         .child(pick)
-        .child(say(app.where_new()))
-        .child(row().gap(8.0).center_y().children(mark).child(say(agent)))
+        .child(say(app.where_new()).shrink_by(0.0))
+        .child(row().gap(8.0).center_y().shrink_by(0.0).children(mark).child(say(agent)))
         .child(el().grow(1.0))
-        .child(say(now.to_owned()))
+        .child(say(now.to_owned()).shrink_by(0.0))
         .children(keep)
+        .children(call(app, "anywhere-call", l))
         .child(send)
 }

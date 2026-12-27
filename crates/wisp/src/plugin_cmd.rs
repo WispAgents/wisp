@@ -28,13 +28,15 @@ pub async fn run(c: &Client, p: &Parsed, args: &[String]) -> Result<()> {
     if let (Some(sub), Some(extra)) = (args.first().filter(|s| one.contains(&s.as_str())), args.get(2)) {
         return Err(CliError::Usage(format!("wisp plugin {sub} takes one plugin id, not {extra} too")));
     }
-    match args.first().map_or("ls", String::as_str) {
+    let sub = args.first().map_or("ls", String::as_str);
+    if matches!(sub, "ls" | "list" | "init")
+        && let Some(bad) = crate::words::stray_flag(if p.argv.iter().any(|a| a == "plugins") { "plugins" } else { "plugin" }, &[], &p.argv)
+    {
+        let sub = if sub == "list" { "ls" } else { sub };
+        return Err(CliError::Usage(format!("wisp plugin {sub} doesn't take {bad}\n{}", crate::words::usage("plugin"))));
+    }
+    match sub {
         "ls" | "list" => {
-            if let Some(bad) =
-                crate::words::stray_flag(if p.argv.iter().any(|a| a == "plugins") { "plugins" } else { "plugin" }, &[], &p.argv)
-            {
-                return Err(CliError::Usage(format!("wisp plugin ls doesn't take {bad}\n{}", crate::words::usage("plugin"))));
-            }
             let list = c.cmd("plugins.list", json!({})).await?;
             let rows: Vec<String> = list.get("plugins").or(Some(&list)).and_then(Value::as_array).into_iter().flatten().map(line).collect();
             out(f, &list, &if rows.is_empty() { "No plugins.".to_owned() } else { rows.join("\n") });
@@ -87,6 +89,14 @@ pub async fn run(c: &Client, p: &Parsed, args: &[String]) -> Result<()> {
             );
             Ok(())
         }
+        // ADR-0287: your own init.js, from this wisp's home
+        "init" => {
+            let r = c.cmd("plugins.init", json!({})).await?;
+            let made = r.get("created").and_then(Value::as_bool) == Some(true);
+            let what = if made { "made: change it, then run this again" } else { "loaded" };
+            out(f, &r, &format!("  ✓ {} is {what}", s(&r, "path")));
+            Ok(())
+        }
         sub @ ("trust" | "untrust") => trust(c, f, args.get(1), sub == "trust").await,
         "remove" | "uninstall" | "rm" => {
             let id = need(args.get(1), "plugin id")?;
@@ -95,7 +105,7 @@ pub async fn run(c: &Client, p: &Parsed, args: &[String]) -> Result<()> {
             Ok(())
         }
         other => Err(CliError::said(format!(
-            "wisp plugin {other}: ls, install <folder or git URL>, enable <id>, disable <id>, trust <id>, untrust <id>, remove <id> or new <name>"
+            "wisp plugin {other}: ls, install <folder or git URL>, enable <id>, disable <id>, trust <id>, untrust <id>, remove <id>, new <name> or init (your init.js)"
         ))),
     }
 }

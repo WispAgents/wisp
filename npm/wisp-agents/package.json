@@ -1,6 +1,6 @@
 {
   "name": "wisp-agents",
-  "version": "1.0.0-alpha.51",
+  "version": "1.0.0-alpha.52",
   "description": "Wisp Agents: the control room for your coding agents. Runs Claude Code, Codex, Cursor and every other coding agent from one file in your repo, and keeps every task next to the code it wrote.",
   "license": "MIT",
   "repository": {
@@ -51,12 +51,12 @@
     "node": ">=18"
   },
   "optionalDependencies": {
-    "wisp-agents-darwin-arm64": "npm:wisp-agents@1.0.0-alpha.51-darwin-arm64",
-    "wisp-agents-darwin-x64": "npm:wisp-agents@1.0.0-alpha.51-darwin-x64",
-    "wisp-agents-linux-x64": "npm:wisp-agents@1.0.0-alpha.51-linux-x64",
-    "wisp-agents-linux-arm64": "npm:wisp-agents@1.0.0-alpha.51-linux-arm64",
-    "wisp-agents-linux-arm": "npm:wisp-agents@1.0.0-alpha.51-linux-arm",
-    "wisp-agents-win32-x64": "npm:wisp-agents@1.0.0-alpha.51-win32-x64",
-    "wisp-agents-win32-arm64": "npm:wisp-agents@1.0.0-alpha.51-win32-arm64"
+    "wisp-agents-darwin-arm64": "npm:wisp-agents@1.0.0-alpha.52-darwin-arm64",
+    "wisp-agents-darwin-x64": "npm:wisp-agents@1.0.0-alpha.52-darwin-x64",
+    "wisp-agents-linux-x64": "npm:wisp-agents@1.0.0-alpha.52-linux-x64",
+    "wisp-agents-linux-arm64": "npm:wisp-agents@1.0.0-alpha.52-linux-arm64",
+    "wisp-agents-linux-arm": "npm:wisp-agents@1.0.0-alpha.52-linux-arm",
+    "wisp-agents-win32-x64": "npm:wisp-agents@1.0.0-alpha.52-win32-x64",
+    "wisp-agents-win32-arm64": "npm:wisp-agents@1.0.0-alpha.52-win32-arm64"
   }
 }

@@ -20,15 +20,18 @@ the seven-scene walk through the field (2026-12-21), which was too much.
   the app's window.
 - **One column (`--col`), one set of steps.** Header, window, text, rows and footer share both edges. Gaps are 8 16 24 40 64,
   and `--far` from one part of the page to the next. Don't add another width or gap.
-- **App, Code and CLI are one window.** Same tasks, same crew, same box: switching moves nothing. They're radios and CSS, so it
+- **App, Code, CLI and TUI are one window.** Same tasks, same crew, same box: switching moves nothing. They're radios and CSS, so it
   works before any script. What they show is `scripts/site-demo.json`, `native-*` pictures and all, taken from one real wisp
-  (fake agents): its `.wisp/` files and the command line's own output. Retake them together, or they stop agreeing.
-- **The order** (owner, 2026-12-27): the hero, the native app, Declare / Run / Track, calls, the team hub.
+  (fake agents): its `.wisp/` files, the command line's own output, and `wisp tui`'s screen cell for cell (128×36, and 46×31 for
+  phones; dark and light differ only in colour). Retake them together, or they stop agreeing.
+- **The order** (owner, 2026-12-27): the hero, the native app, Declare / Run / Track, calls, the team hub, where it runs.
 - **Calls are one window too** (owner, 2026-12-27: "B but with builder examples", of `design/mockups/site-calls/`): Talk, Look, Choose
   and Switch, each on something a builder does. The pictures are the real app on calls played to it; retake them with
   `design/mockups/site-calls/take.mjs`.
-- **The team hub comes last, and has no screenshots** (owner, 2026-12-27: option C of `design/mockups/site-hub/`). One line per job: what
+- **The team hub has no screenshots** (owner, 2026-12-27: option C of `design/mockups/site-hub/`). One line per job: what
   starts it, who does it, what comes back. Every line is something `team-hubs.mdx` shows how to set up.
+- **Where it runs comes last** (owner, 2026-12-27: `design/mockups/site-anywhere/`). Agents on open ground, then each in a sandbox you
+  could play in, with the name on its front: ours first, twice as wide, then your own providers. Only providers a public release has, and the guide for AWS.
 - **It stays true.** Each flower is a commit, coloured by its kind (the build writes `/field.json` from git, so it needs the
   full history). The speeds are ADR-0226's and ADR-0229's measured numbers; change them there first.
 - **The words come first.** The page works with no WebGL, no JavaScript, reduced motion or data saver. The field loads after

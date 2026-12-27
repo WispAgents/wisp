@@ -1,0 +1,28 @@
+<style>
+.home .any .byo { margin: 24px 0 0; font-size: 18px; color: var(--peat-soft); max-width: 40em; text-wrap: pretty; } .home .any .byo b { color: var(--peat-ink); font-weight: 600; }
+/* A: each place and its command */
+.home .any .rows { margin-top: 40px; } .home .any .rows li { grid-template-columns: 4fr 4fr 4fr; }
+/* B: spirits on open ground, then each in a box of its own */
+.home .any .ground, .home .any .boxes { list-style: none; margin: 0; padding: 0; display: grid; gap: 24px; } .home .any .ground { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 64px; gap: 0; } .home .any .boxes { grid-template-columns: repeat(6, minmax(0, 1fr)); margin-top: 24px; }
+.home .any li { margin: 0; } .home .any .ground svg, .home .any .boxes .box svg { display: block; width: 72px; height: auto; } .home .any .ground svg { margin-bottom: -6px; } .home .any .ground p { margin: 0; padding-top: 16px; border-top: 1px solid var(--peat-line); font-size: 18px; } .home .any .ground b { display: block; font-size: 20px; font-weight: 600; } .home .any .ground span { color: var(--peat-soft); }
+.home .any > h3 { font-size: clamp(24px, 2.4vw, 32px); margin: 64px 0 0; }
+.home .any .box { display: grid; place-items: end center; height: 136px; padding-bottom: 8px; border: 1.5px solid var(--peat-ink); border-radius: 14px; } .home .any .box svg { margin-bottom: -8px; } .home .any .boxes b { display: block; margin-top: 12px; font-size: 18px; font-weight: 600; }
+/* C: the places, as words */
+.home .any .words { margin: 40px 0 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 0 .5em; font-size: clamp(32px, 5.2vw, 64px); font-weight: 640; font-stretch: 112%; letter-spacing: -.025em; line-height: 1.25; } .home .any .words li { white-space: nowrap; color: var(--peat-ink); } .home .any .words li + li::before { content: none; } .home .any .words li:not(:last-child)::after { content: ','; color: var(--peat-soft); } .home .any .words .mine { color: var(--key); }
+/* the boxes, drawn */
+.home .any .boxes svg.who { width: revert-layer; margin: 0; } .home .any .boxes > li > svg, .home .any .crate > svg { width: 100%; margin: 0; overflow: visible; }
+.home .any .who { transition: transform .25s cubic-bezier(.2, 1.4, .4, 1); transform-box: fill-box; } .home .any .boxes li:hover .who { transform: translateY(-8px); }
+.home .any .crates { gap: 40px 24px; margin-top: 40px; } .home .any .crates li { position: relative; }
+.home .any .crates li::after { content: ''; position: absolute; inset: auto -24px 0 0; border-bottom: 1px solid var(--peat-line); } .home .any .crates li:nth-child(6n)::after { right: 0; }
+.home .any .crate { position: relative; container-type: inline-size; } .home .any .crate > svg { display: block; height: auto; } .home .any .crate b { position: absolute; inset: auto 0 0; height: 33.5%; margin: 0; display: grid; place-items: center; color: var(--peat); font-size: clamp(15px, 11.500cqw, 20px); white-space: nowrap; }
+.home .any { --board: var(--peat-ink); } .home .any .board { fill: var(--board); } .home .any .rim { fill: color-mix(in srgb, var(--board) 84%, #8a9a80); } .home .any .edge { stroke: #000; stroke-width: 2; opacity: .18; } .home .any .back { fill: color-mix(in srgb, var(--board) 62%, #8a9a80); } .home .any .side { fill: color-mix(in srgb, var(--board) 78%, #8a9a80); }
+.home .any .sand { fill: #dfbb6c; } .home .any .sand.front { fill: #efd08a; } .home .any .shade { fill: #a97f35; opacity: .45; } .home .any .wet { fill: #cda255; } .home .any .wet.door { fill: #a97f35; }
+.home .any .s0 { stop-color: #8cc4cf; } .home .any .s1 { stop-color: #f7eac0; } .home .any .sun { fill: #ffdf9a; } .home .any .far { fill: #e0c079; } .home .any .near { fill: #efd08a; } .home .any .stem { stroke: #4c7d3c; stroke-width: 2.5; }
+:root[data-theme=dark] .home .any .s0 { stop-color: #0a2233; } :root[data-theme=dark] .home .any .s1 { stop-color: #c9795a; } :root[data-theme=dark] .home .any .sun { fill: #f8d9a8; } :root[data-theme=dark] .home .any .far { fill: #7d5f3e; } :root[data-theme=dark] .home .any .near { fill: #a37d4d; }
+.home .any .case { fill: var(--peat-ink); } .home .any .glass { fill: color-mix(in srgb, var(--key) 26%, var(--peat)); } .home .any .led { fill: var(--key); }
+@media (max-width: 960px) { .home .any .boxes { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 700px) { .home .any .rows li { grid-template-columns: minmax(0, 1fr); } .home .any .rows code { white-space: normal; } .home .any .ground { grid-template-columns: minmax(0, 1fr); gap: 32px; } .home .any .boxes { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 16px; } }
+#mockbar { position: fixed; z-index: 99; left: 50%; bottom: 20px; translate: -50% 0; display: flex; gap: 4px; padding: 4px; border-radius: 14px; background: #111; font: 600 15px/1 system-ui; } #mockbar a { padding: 13px 16px; border-radius: 10px; color: #fff; text-decoration: none; white-space: nowrap; } #mockbar a.on { background: #fff; color: #111; }
+@media (min-width: 701px) and (max-width: 960px) { .home .any .crates li:nth-child(3n)::after { right: 0; } }
+@media (max-width: 700px) { .home .any .crates { gap: 32px 16px; } .home .any .crates li::after { right: -16px; } .home .any .crates li:nth-child(2n)::after { right: 0; } }
+</style>

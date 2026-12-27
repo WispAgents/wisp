@@ -16,6 +16,10 @@ Wisp Agents' core knows no feature. Running Claude Code, the task list, Ship it,
 - **Looks**: colours, spacing, and what's drawn under the words: a gradient, a picture or a shader, still or moving.
 - **UI**: a section on New task, a page in the sidebar, a Settings page, a button on every task, a card in an answer. They
   draw with Wisp Agents' own components, so they look like wisp, or in plain HTML with its colours.
+- **Actions**: a line in Search, on a key of your choice and in a task's menu, and code that runs when a task starts, asks,
+  finishes or fails.
+- **Beside a task**: a tab of its own, words on the task's row, under its answer or under the prompt box, and its own drawing of
+  a code block or a step.
 - **Resource kinds**, so your setup can be declared in a formula.
 - **Events and hooks**: react when something happens, or check a run before it starts.
 

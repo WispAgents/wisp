@@ -40,6 +40,8 @@ pub enum To {
     /// what starts by itself
     Trigger(String),
     Factory(String),
+    /// something a plugin lets you start
+    Act(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -49,8 +51,9 @@ pub struct Hit {
     pub under: String,
 }
 
-const PLACES: [(&str, Page); 10] = [
+const PLACES: [(&str, Page); 11] = [
     ("New task", Page::New),
+    ("Calls", Page::Calls),
     ("Crew", Page::Crew),
     ("Automations", Page::Scheduled),
     ("Recipes", Page::Scheduled),
@@ -63,11 +66,12 @@ const PLACES: [(&str, Page); 10] = [
 ];
 
 /// What can be done from anywhere: its name, what does it, and other words people look for it by.
-const DOES: [(&str, &str, &str); 19] = [
+const DOES: [(&str, &str, &str); 20] = [
     ("Light", "light", "theme look appearance white day"),
     ("Dark", "dark", "theme look appearance black night"),
     ("Light or dark, as the system", "system", "theme look appearance auto"),
     ("Change wisp", "change", "customize customise theme look plugin ask colours own make yours"),
+    ("Load your init.js", "init", "reload vimrc config script plugin customize setup own"),
     ("Show or hide the list", "side", "sidebar left collapse expand toggle"),
     ("Show or hide Activity", "activity", "overview outputs pictures servers goal helpers where"),
     ("Show or hide the panel", "panel", "right review shell preview notes toggle"),
@@ -165,7 +169,12 @@ impl App {
         let mut hits: Vec<Hit> = Vec::new();
         let hit = |to: To, title: &str, under: &str| Hit { to, title: title.to_owned(), under: under.to_owned() };
         if !words.is_empty() {
-            hits.extend(PLACES.iter().filter(|(n, _)| has(&words, n)).map(|(n, p)| hit(To::Page(p.clone()), n, "")));
+            hits.extend(
+                PLACES
+                    .iter()
+                    .filter(|(n, p)| has(&words, n) && (*p != Page::Calls || self.calls()))
+                    .map(|(n, p)| hit(To::Page(p.clone()), n, "")),
+            );
             let people = self.crew.iter().filter(|m| has(&words, s(m, "name")));
             hits.extend(people.map(|m| hit(To::Page(Page::Member(s(m, "id").to_owned())), s(m, "name"), s(m, "role"))));
         }
@@ -268,6 +277,9 @@ impl App {
         );
         let kept = self.tasks.projects.list.iter().filter(|p| !p.path.is_empty() && by(&p.id, "history what agents did in the saved repo"));
         out.extend(kept.map(|p| hit(To::Page(Page::Repo(p.id.clone())), &format!("What agents did in {}", p.id), "Saved in its repo")));
+        let open = matches!(self.page, Page::Task(_));
+        let acts = self.acts().into_iter().filter(|a| (open || !a.task) && by(&a.title, &format!("{} {}", a.words, a.from)));
+        out.extend(acts.map(|a| hit(To::Act(a.id), &a.title, &a.from)));
         out.extend(DOES.iter().filter(|x| by(x.0, x.2)).map(|x| hit(To::Does(x.1), x.0, "")));
         let parts = crate::settings::PARTS.iter().flat_map(|g| g.iter());
         out.extend(parts.filter(|(_, n)| by(n, "settings")).map(|(p, n)| hit(To::Page(Page::Settings(*p)), n, "Settings")));
@@ -327,6 +339,15 @@ impl App {
         }
     }
 
+    /// The task found opens side by side with the one you're in. False: it isn't a task, or they don't stand so.
+    pub fn find_beside(&mut self, i: usize) -> bool {
+        let hit = self.find.as_ref().and_then(|f| f.hits.get(i)).filter(|_| self.tiles_on());
+        let Some(To::Page(Page::Task(id))) = hit.map(|h| h.to.clone()) else { return false };
+        self.find = None;
+        self.open_tile(&id);
+        true
+    }
+
     pub fn pick_find(&mut self, i: usize, tx: &mut Tx) {
         let Some(to) = self.find.as_ref().and_then(|f| f.hits.get(i)).map(|h| h.to.clone()) else { return };
         self.find = None;
@@ -356,6 +377,7 @@ impl App {
             }
             To::Factory(name) => self.run_factory(&name, tx),
             To::Does(what) => self.does(what, tx),
+            To::Act(id) => self.start_act(&id, None),
         }
     }
 
@@ -387,13 +409,25 @@ impl App {
                 self.ask_change();
                 tx.focus("prompt", false);
             }
+            "init" => {
+                let done = crate::link::Then::new(|me: &mut Self, r: Result<Value, String>| {
+                    me.say(match r {
+                        Ok(v) if v.get("created") == Some(&Value::Bool(true)) => {
+                            format!("Made {}: change it, then load it again", s(&v, "path"))
+                        }
+                        Ok(_) => "Your init.js is loaded".to_owned(),
+                        Err(why) => format!("init.js: {why}"),
+                    });
+                });
+                self.link.cmd("plugins.init", json!({}), For::Then(done));
+            }
             "side" => self.toggle_side(),
             "activity" if matches!(self.page, Page::Task(_)) => self.toggle_activity(),
             "panel" if matches!(self.page, Page::Task(_)) => self.toggle_panel(),
             "new-side" if matches!(self.page, Page::Task(_)) => self.new_side(tx),
             "new-shell" if matches!(self.page, Page::Task(_)) => {
                 self.open_more(crate::panel::Tab::Shell);
-                tx.focus_when_shown("screen", false);
+                tx.focus_when_shown(self.screen_key(), false);
             }
             "new-preview" if matches!(self.page, Page::Task(_)) && crate::web::APPS => self.open_more(crate::panel::Tab::Preview),
             "project" => self.new_project(tx),

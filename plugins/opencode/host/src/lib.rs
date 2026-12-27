@@ -508,7 +508,8 @@ mod tests {
             Box::pin(async { None })
         }
         fn read_file(&self, p: &str) -> BoxFuture<'_, Option<String>> {
-            let f = self.files.get(p).cloned();
+            // Windows joins a path with `\`
+            let f = self.files.get(&p.replace('\\', "/")).cloned();
             Box::pin(async move { f })
         }
         fn write_file(&self, _: &str, _: String) -> BoxFuture<'_, Result<()>> {

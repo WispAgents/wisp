@@ -2,7 +2,8 @@
 //! TUI: every row comes from the sync stream, every change is a command.
 
 pub mod accounts;
-pub mod activity;
+mod activity;
+pub mod acts;
 pub mod adding;
 pub mod afloat;
 pub mod anywhere;
@@ -10,7 +11,9 @@ pub mod apps;
 pub mod autos;
 pub mod ax;
 pub mod bar;
+pub mod begun;
 pub mod beside;
+pub mod bits;
 pub mod box_piece;
 pub mod box_shape;
 pub mod boxes;
@@ -21,6 +24,7 @@ pub mod compose;
 pub mod cover;
 pub mod crew;
 pub mod crossing;
+pub mod cutoff;
 pub mod desk;
 pub mod devices;
 pub mod door;
@@ -41,6 +45,7 @@ pub mod formula;
 mod frame;
 pub mod ghost;
 pub mod goes;
+pub mod halves;
 pub mod here;
 pub mod icons;
 pub mod keeps;
@@ -107,8 +112,10 @@ pub mod sys;
 pub mod team;
 pub mod term;
 pub mod theme;
+pub mod tiles;
 pub mod toasts;
 pub mod trace;
+pub mod tree;
 pub mod tunnel;
 pub mod turn;
 pub mod ui;
@@ -185,6 +192,9 @@ fn look_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> Option<bool> {
             Key::Up => s.move_find(-1, tx),
             Key::Enter => {
                 let at = s.find.as_ref().map_or(0, |f| f.at);
+                if e.mods.alt && s.find_beside(at) {
+                    return Some(true);
+                }
                 s.pick_find(at, tx);
             }
             _ => return Some(false),
@@ -227,23 +237,28 @@ fn enter_sends(s: &App, at: Option<&str>) -> bool {
     at.is_none_or(|k| k == "sheet-go" || asks && k != "sheet-no" && k != "sheet-also")
 }
 
-pub(crate) fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
-    // the box over your other apps has only its own keys: none of the page's reach it
-    if tx.focused().is_some_and(|k| k.starts_with("anywhere")) {
-        if e.key == Key::Escape && !s.anywhere_unsays() {
-            s.anywhere_shut();
-        }
-        return e.key == Key::Escape;
+fn to_shell(s: &mut App, tx: &mut Tx) {
+    let Page::Task(id) = s.page.clone() else { return };
+    match s.panel.tab {
+        Some(panel::Tab::Shell) if s.split().is_some() => tx.focus("prompt", false),
+        Some(panel::Tab::Shell) => s.show(None),
+        _ => s.task_do(&id, "shell", tx),
     }
+}
+
+#[allow(clippy::too_many_lines)] // one key after another
+pub(crate) fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
     // the same key takes you to the shell and back
     if e.mods.ctrl && matches!(&e.key, Key::Text(t) if t == "`") {
-        if let Page::Task(id) = s.page.clone() {
-            if s.panel.tab == Some(panel::Tab::Shell) { s.show(None) } else { s.task_do(&id, "shell", tx) }
-        }
+        to_shell(s, tx);
+        return true;
+    }
+    // from a shell too, or you'd never leave it without the mouse
+    if e.mods.cmd && e.mods.alt && s.tile_key(e) {
         return true;
     }
     // a program has the keyboard: only the window's own ⌘ keys stay here
-    if tx.focused() == Some("screen") && !matches!(e.key, Key::Command(_)) {
+    if term::is_screen(tx.focused()) && !matches!(e.key, Key::Command(_)) {
         return false;
     }
     let typing = tx.text_focused();
@@ -313,7 +328,7 @@ pub(crate) fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
     // the browser would go to that tab: it's this page's even with fewer tasks
-    if let Some(n) = ('1'..='9').position(|c| e.is_command(c)) {
+    if let Some(n) = ('1'..='9').position(|c| !e.mods.alt && e.is_command(c)) {
         s.go_nth(n);
         return true;
     }
@@ -323,6 +338,10 @@ pub(crate) fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
     }
     if e.is_command(',') {
         s.go(Page::Settings(settings::Part::General));
+        return true;
+    }
+    if e.is_command('p') && e.mods.shift && s.pad_on() {
+        s.go(Page::Pad);
         return true;
     }
     if e.is_command('p') {
@@ -445,11 +464,13 @@ fn escape(s: &mut App) -> bool {
             s.relay();
         }
         () if s.panel.commit.is_some() => s.panel.commit = None,
-        () if s.panel.file.is_some() => s.close_file(),
+        () if s.panel.tab == Some(panel::Tab::File) && s.split().is_none() => s.show(Some(panel::Tab::Review)),
         () if s.panel.wide => s.panel.wide = false,
         () if s.panel.tab.is_some() => s.show(None),
+        () if s.tiled() && s.tiles.full => s.tiles.full = false,
         () if s.panel.activity && s.narrow.get() => s.panel.activity = false,
         () if s.drawer => s.drawer = false,
+        () if s.cut_card().is_some() => s.not_now(),
         () if matches!(s.page, Page::Settings(_)) && !s.setting_q.text.is_empty() => s.setting_q = rune::TextEdit::new(""),
         () if s.leave_versus() => {}
         () if s.page != Page::New && !s.solo => s.go(Page::New),
@@ -488,6 +509,7 @@ pub fn app() -> rune::App<App> {
                 s.link.try_now();
                 s.link.wake_in(3);
                 s.look_newer();
+                s.pocket_look();
             }
             if !seen {
                 s.keep_now();
@@ -496,7 +518,8 @@ pub fn app() -> rune::App<App> {
         .on_ime(|s, i, tx| {
             // dead keys and the input method, for the shell: a text field takes its own
             let rune::Ime::Commit(t) = i else { return false };
-            let Some(key) = s.shell.as_ref().map(|t| t.key).filter(|_| tx.focused() == Some("screen")) else { return false };
+            let on = tx.focused().filter(|k| term::is_screen(Some(k)));
+            let Some(key) = on.and_then(|k| s.shell_in(k)).map(|t| t.key) else { return false };
             s.type_in(key, t);
             true
         });
@@ -536,16 +559,24 @@ fn spec() -> AppSpec<App> {
             });
             bar::heed(&s.told, &waker2);
             s.look_here();
+            s.pocket_look();
         }),
         poll: Some(|s, _, tx| {
             if let Some(url) = s.visit.take() {
                 let _ = tx.open_url(&url);
+            }
+            if let Some(words) = s.copies.take() {
+                tx.copy(words);
             }
             // a list over the prompt box went: you go on writing
             if s.pop.is_some() {
                 s.popped = true;
             } else if std::mem::take(&mut s.popped) && s.focus.is_none() && s.card.is_none() && s.sheet.is_none() && s.writes_here() {
                 s.focus = Some("prompt");
+            }
+            // keys go to the one you're in, not to what had them in another
+            if s.tiles.reveal.is_some() && tx.focused_path().is_some_and(|p| ui::tiles::elsewhere(p, s.in_tile().unwrap_or_default())) {
+                tx.blur();
             }
             if let Some(key) = s.focus.take() {
                 tx.focus_when_shown(key, false);
@@ -563,6 +594,12 @@ fn spec() -> AppSpec<App> {
             {
                 tx.scroll_into_view(key);
             }
+            if let Some(id) = s.tiles.reveal.take() {
+                tx.scroll_into_view(ui::tiles::key(&id));
+            }
+            if let Some(id) = s.tiles.typing.take() {
+                tx.focus_when_shown(term::Place::Tile(id).screen(), false);
+            }
             s.form_came(tx);
             if let Some(words) = s.clip.take() {
                 tx.copy(words);
@@ -575,6 +612,9 @@ fn spec() -> AppSpec<App> {
             }
             s.copy_due(tx);
             s.app_here();
+            let cleared = s.clear;
+            s.clear_window(tx);
+            let cleared = cleared != s.clear;
             s.told_address(tx);
             s.go_for_newer(tx);
             let asked = bar::obey(s, tx);
@@ -590,7 +630,7 @@ fn spec() -> AppSpec<App> {
             // after the answers are in
             let found = s.seek_late(tx);
             s.post();
-            s.anywhere_beat() || s.float_call(tx) || asked || drew || found || swiped
+            s.anywhere_beat() || s.float_call(tx) || asked || drew || found || swiped || cleared
         }),
         ..AppSpec::new("wisp", (1280.0, 820.0), App::start, ui::view)
     }

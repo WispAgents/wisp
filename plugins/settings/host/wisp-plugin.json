@@ -2,7 +2,7 @@
   "wispPlugin": 1,
   "id": "wisp.settings",
   "name": "Settings",
-  "version": "1.0.0-alpha.51",
+  "version": "1.0.0-alpha.52",
   "api": "^1",
   "description": "wisp.settings: list, read and change every plugin's settings (the kernel's registry), and v1's /config",
   "server": {
@@ -49,7 +49,10 @@
           "dracula",
           "tokyo-night",
           "catppuccin",
-          "gruvbox"
+          "gruvbox",
+          "glass",
+          "horizon",
+          "fern"
         ],
         "default": "wisp",
         "title": "Theme: the colours wisp has in the app, wisp tui and wisp for Chrome, each light and dark"

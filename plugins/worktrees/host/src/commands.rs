@@ -8,6 +8,7 @@ use wisp_kernel::{Call, Ctx, Result as WireResult, Setup};
 use wisp_worktrees_api as api;
 use wisp_worktrees_core::sweep::{self, DiskLimits};
 
+use crate::ahead::Idle;
 use crate::{State, done, prepare, trust};
 use wisp_worktrees_core::offer;
 
@@ -47,35 +48,56 @@ async fn warm(st: &Arc<State>, ctx: &Ctx, call: Call, args: api::WarmArgs) -> Wi
     Ok(())
 }
 
-/// ADR-0198: the project's worktree made ahead, when it has none (and the one nobody took goes after `KEEP_MS`).
+/// The project's worktree made ahead, when it has none that is still at its base; another project's goes.
 async fn make_ahead(st: &Arc<State>, ctx: &Ctx, call: &Call, path: &str, mode: &str) {
     let path = &crate::fsx::norm(path).await;
-    if !st.ahead.begin(path) {
+    let Ok((e, _, port)) = st.parts(ctx).await else { return };
+    let mut make = st.ahead.typed(path, e.clock.now_ms());
+    for s in st.ahead.take_others(path) {
+        crate::ahead::drop_spare(&e, call, &s).await;
+    }
+    if let Some(s) = st.ahead.get(path)
+        && crate::ahead::behind(&e, call, &s).await
+        && let Some(old) = st.ahead.take(path)
+    {
+        make = st.ahead.typed(path, e.clock.now_ms());
+        crate::ahead::drop_spare(&e, call, &old).await;
+    }
+    if !make {
         return;
     }
     let made = async {
-        let (e, _, port) = st.parts(ctx).await.ok()?;
         let root = e.repo(call, path).await.ok()?.info().root.clone();
-        crate::ahead::drop_left(&e, call, &root, &st.ahead.paths()).await;
         let set = port.settings().await;
         let hold = trust::setup_hold(&e, &set.trust, &root, set.project_ask.as_deref(), mode).await;
-        let spare = crate::ahead::make(&e, call, path, mode, hold).await?;
-        Some((e, spare))
+        crate::ahead::make(&e, call, path, mode, hold).await
     }
     .await;
-    let Some((e, spare)) = made else {
-        st.ahead.done(path, None);
-        return;
-    };
-    let made_at = spare.made_at;
-    st.ahead.done(path, Some(spare));
+    let made_at = made.as_ref().map(|s| s.made_at);
+    if let Some(late) = st.ahead.done(path, made) {
+        return crate::ahead::drop_spare(&e, call, &late).await;
+    }
+    let Some(made_at) = made_at else { return };
     let (st, call, path) = (st.clone(), call.clone(), path.to_owned());
     ctx.spawn(async move {
-        e.clock.sleep(crate::ahead::KEEP_MS).await;
-        if let Some(s) = st.ahead.take_if(&path, made_at) {
-            crate::ahead::drop_spare(&e, &call, &s).await;
+        loop {
+            match st.ahead.idle(&path, made_at, e.clock.now_ms()) {
+                Idle::Gone => return,
+                Idle::Wait(ms) => e.clock.sleep(ms).await,
+                Idle::Over(s) => return crate::ahead::drop_spare(&e, &call, &s).await,
+            }
         }
     });
+}
+
+/// The spares a stopped server left, of every project.
+pub(crate) async fn drop_left(ctx: &Ctx, e: &crate::Engine, port: &dyn crate::Port, before: i64) {
+    if !crate::ahead::any_left(e).await {
+        return;
+    }
+    for (_, root) in port.projects().await {
+        crate::ahead::drop_left(e, &ctx.root_call(), &root, before).await;
+    }
 }
 
 pub async fn create(st: &Arc<State>, ctx: &Ctx, call: &Call, args: api::CreateArgs) -> WireResult<Option<api::Worktree>> {
@@ -92,7 +114,12 @@ pub async fn create(st: &Arc<State>, ctx: &Ctx, call: &Call, args: api::CreateAr
         Vec::new()
     };
     // a worktree made ahead while it was typed (ADR-0198), else a fresh one
-    let wt = match crate::ahead::claim(&engine, &st.ahead, call, &args, hold.as_ref()).await {
+    let got = crate::ahead::claim(&engine, &st.ahead, call, &args, hold.as_ref()).await;
+    if let Some(over) = got.over {
+        let (e, call) = (engine.clone(), ctx.root_call());
+        ctx.spawn(async move { crate::ahead::drop_spare(&e, &call, &over).await });
+    }
+    let wt = match got.wt {
         Some(w) => Some(w),
         None => engine.create(call, &args, hold, &in_use).await?,
     };

@@ -147,10 +147,7 @@ fn open(c: &Client, events: &str, params: &BTreeMap<String, String>, tx: mpsc::S
             .collect::<String>()
     };
     let q: Vec<String> = params.iter().map(|(k, v)| format!("{}={}", enc(k), enc(v))).collect();
-    let mut b = c.http().get(format!("{events}?{}", q.join("&")));
-    if let Some(t) = c.token() {
-        b = b.header("x-wisp-token", t);
-    }
+    let b = c.signed(c.http().get(format!("{events}?{}", q.join("&"))));
     tokio::spawn(async move {
         match b.send().await {
             Ok(mut r) if r.status().is_success() => {
@@ -179,10 +176,7 @@ fn open(c: &Client, events: &str, params: &BTreeMap<String, String>, tx: mpsc::S
 }
 
 async fn post(c: &Client, events: &str, client_id: &str, m: &ClientMessage) {
-    let mut b = c.http().post(events).header("x-wisp-client", client_id).json(m);
-    if let Some(t) = c.token() {
-        b = b.header("x-wisp-token", t);
-    }
+    let b = c.signed(c.http().post(events).header("x-wisp-client", client_id).json(m));
     // a sub sent before the stream registered: the client resubscribes after its next welcome
     let _ = b.send().await;
 }

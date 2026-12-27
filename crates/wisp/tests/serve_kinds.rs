@@ -357,6 +357,43 @@ async fn a_webhook_trigger_starts_its_task_only_with_its_secret() {
     drop(serve);
 }
 
+/// GitLab sends the secret itself as `X-Gitlab-Token`, where the others sign the body with it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_gitlab_webhook_starts_its_task_with_its_token_as_it_is() {
+    let dir = temp("serve-kinds-gitlab-hook");
+    let proj = dir.join("proj");
+    let (serve, port) = start_with(&dir, &[]);
+    let api = Api { http: reqwest::Client::new(), port, n: 0.into() };
+    apply(
+        &api,
+        json!([{ "kind": "trigger", "name": "issues", "spec": {
+        "on": "webhook", "header": "X-Gitlab-Token", "secret": "s3cret-gitlab-value", "project": proj,
+        "match": { "object_kind": "issue", "object_attributes.action": "open" },
+        "prompt": "A new issue: {event.payload.object_attributes.title}"
+    } }]),
+    )
+    .await;
+    api.cmd("settings.set", json!({ "key": "automations.webhookTriggers", "value": true })).await;
+    let post = async |header: &str, secret: &str, action: &str| {
+        let body = json!({ "object_kind": "issue", "object_attributes": { "action": action, "title": "The slug is wrong" } });
+        let url = format!("http://127.0.0.1:{port}/api/triggers/issues");
+        let r = api.http.post(url).header("content-type", "application/json").header(header, secret).body(body.to_string());
+        let r = r.send().await.unwrap();
+        (r.status().as_u16(), serde_json::from_str::<Value>(&r.text().await.unwrap()).unwrap_or_default())
+    };
+    for (header, secret) in [("x-gitlab-token", "wrong"), ("x-gitlab-token", ""), ("x-wisp-secret", "s3cret-gitlab-value")] {
+        assert_eq!(post(header, secret, "open").await.0, 404, "{header}: {secret}");
+    }
+    let (_, closed) = post("x-gitlab-token", "s3cret-gitlab-value", "close").await;
+    assert!(closed["id"].is_null(), "not a new issue: {closed}");
+    let (status, body) = post("x-gitlab-token", "s3cret-gitlab-value", "open").await;
+    assert_eq!(status, 202, "{body}");
+    let id = body["id"].as_str().unwrap_or_else(|| panic!("started no task: {body}")).to_owned();
+    let spec = api.cmd("runtime.spec", json!({ "id": id })).await;
+    assert!(spec["prompt"].as_str().unwrap().contains("The slug is wrong"), "{spec}");
+    drop(serve);
+}
+
 /// The folders the runs given `prompt` ran in, on whichever harness: with none named, Auto picks one
 /// (Thompson-sampled, so not always claude), and every fake records to `<harness>.jsonl`.
 fn run_dirs(rec: &Path, prompt: &str) -> Vec<String> {

@@ -135,18 +135,16 @@ impl Pocket {
     }
 }
 
-/// Every account some saved computer is of: `<grid>#<handle>`. One known already keeps its name.
+/// Every account known already, one with no computer left too, and every one some saved computer is of: `<grid>#<handle>`.
 fn accounts_of(list: &[Value], had: &[Value]) -> Vec<Value> {
-    let mut out: Vec<Value> = Vec::new();
+    let mut out = had.to_vec();
     for key in list.iter().map(|c| s(c, "account")).filter(|k| !k.is_empty()) {
         if out.iter().any(|a| s(a, "key") == key) {
             continue;
         }
-        let known = had.iter().find(|a| s(a, "key") == key).cloned();
-        out.extend(known.or_else(|| {
-            let (grid, handle) = key.rsplit_once('#')?;
-            Some(json!({ "key": key, "grid": grid, "handle": handle, "name": handle }))
-        }));
+        if let Some((grid, handle)) = key.rsplit_once('#') {
+            out.push(json!({ "key": key, "grid": grid, "handle": handle, "name": handle }));
+        }
     }
     out
 }
@@ -248,6 +246,77 @@ pub fn in_cloud(c: &Value) -> bool {
     s(c, "kind") == "grid" && s(c, "computer").is_empty()
 }
 
+/// A computer of an account (its grid and key), as this phone keeps it. What else was known of it stays.
+fn kept_as((grid, key): (&str, &str), computer: Option<&str>, name: &str, url: &str, had: &[Value]) -> Value {
+    let id = format!("cloud:{key}:{}", computer.unwrap_or("box"));
+    let mut c = had.iter().find(|x| s(x, "id") == id).cloned().unwrap_or_else(|| json!({ "id": id }));
+    for (k, v) in [("kind", "grid"), ("name", name), ("url", url.trim_end_matches('/')), ("grid", grid), ("account", key)] {
+        c[k] = v.into();
+    }
+    if let Some(x) = computer {
+        c["computer"] = x.into();
+    }
+    c
+}
+
+/// An account's own computers as its grid lists them, and whether each is on. None when that's no list.
+fn own_of(of: (&str, &str), listed: &Value, had: &[Value]) -> Option<Vec<(Value, bool)>> {
+    let rows = listed.as_array().or_else(|| listed.get("computers").and_then(Value::as_array))?;
+    let rows = rows.iter().filter(|c| !s(c, "id").is_empty() && !s(c, "url").is_empty());
+    let one = |c: &Value| {
+        let name = Some(s(c, "name")).filter(|n| !n.is_empty()).unwrap_or_else(|| s(c, "id"));
+        (kept_as(of, Some(s(c, "id")), name, s(c, "url"), had), c.get("online") == Some(&Value::Bool(true)))
+    };
+    Some(rows.map(one).collect())
+}
+
+/// Where the page goes when its account's computers changed.
+#[derive(Debug, PartialEq, Eq)]
+enum Goes {
+    Stays,
+    To(String),
+    Left,
+}
+
+/// What changes when a grid lists other computers than this phone keeps.
+struct Followed {
+    list: Vec<Value>,
+    save: Vec<Value>,
+    gone: Vec<Value>,
+    /// addresses no computer has any more
+    left: Vec<String>,
+    page: Goes,
+}
+
+/// The account's computers are the ones its grid lists (`now`): new ones come, one that moved has its new address, one
+/// that's gone leaves. None when nothing changed. The cloud computer isn't in that list, and stays.
+fn followed(list: &[Value], key: &str, now: &[Value], shown: Option<&Value>) -> Option<Followed> {
+    let (had, mut all): (Vec<Value>, Vec<Value>) = list.iter().cloned().partition(|c| s(c, "account") == key && !in_cloud(c));
+    if had == now {
+        return None;
+    }
+    let has = |l: &[Value], k: &str, c: &Value| l.iter().any(|x| s(x, k) == s(c, k));
+    // a phone with no computer yet goes straight to its first, as after a sign-in
+    let first = now.first().filter(|_| list.is_empty()).map_or(Goes::Stays, |n| Goes::To(s(n, "id").to_owned()));
+    let page = shown.filter(|w| had.contains(w)).map_or(first, |w| {
+        // added to the grid anew, a computer has another id: it goes by its name
+        let same = now.iter().find(|n| s(n, "id") == s(w, "id"));
+        match same.or_else(|| now.iter().find(|n| s(n, "name") == s(w, "name") && !has(&had, "id", n))) {
+            Some(n) if s(n, "id") == s(w, "id") && s(n, "url") == s(w, "url") => Goes::Stays,
+            Some(n) => Goes::To(s(n, "id").to_owned()),
+            None => Goes::Left,
+        }
+    });
+    all.extend(now.iter().cloned());
+    Some(Followed {
+        list: all,
+        save: now.iter().filter(|c| !had.contains(c)).cloned().collect(),
+        gone: had.iter().filter(|c| !has(now, "id", c)).cloned().collect(),
+        left: had.iter().filter(|c| !has(now, "url", c)).map(|c| s(c, "url").to_owned()).collect(),
+        page,
+    })
+}
+
 /// The account a sign-in let in, and every computer it reaches: the cloud one first. Ones saved before keep what else was
 /// known of them.
 fn taken(grid: &str, b: &Value, listed: &Value, had: &[Value]) -> (Value, Vec<Value>, Vec<(String, bool)>) {
@@ -257,25 +326,14 @@ fn taken(grid: &str, b: &Value, listed: &Value, had: &[Value]) -> (Value, Vec<Va
     let name = Some(s(user, "name")).filter(|n| !n.is_empty()).unwrap_or(handle);
     let account = json!({ "key": key, "grid": grid, "handle": handle, "name": name });
     let (mut all, mut up) = (Vec::new(), Vec::new());
-    let mut add = |computer: Option<&str>, name: &str, url: &str, on: bool| {
-        let id = format!("cloud:{key}:{}", computer.unwrap_or("box"));
-        let mut c = had.iter().find(|x| s(x, "id") == id).cloned().unwrap_or_else(|| json!({ "id": id }));
-        for (k, v) in [("kind", "grid"), ("name", name), ("url", url.trim_end_matches('/')), ("grid", grid), ("account", &key)] {
-            c[k] = v.into();
-        }
-        if let Some(x) = computer {
-            c["computer"] = x.into();
-        }
-        up.push((id, on));
-        all.push(c);
-    };
     if !s(inst, "url").is_empty() {
-        add(None, Some(s(inst, "name")).filter(|n| !n.is_empty()).unwrap_or("Cloud"), s(inst, "url"), true);
+        let c = kept_as((grid, &key), None, Some(s(inst, "name")).filter(|n| !n.is_empty()).unwrap_or("Cloud"), s(inst, "url"), had);
+        up.push((s(&c, "id").to_owned(), true));
+        all.push(c);
     }
-    let rows = listed.as_array().or_else(|| listed.get("computers").and_then(Value::as_array));
-    for c in rows.into_iter().flatten().filter(|c| !s(c, "id").is_empty() && !s(c, "url").is_empty()) {
-        let name = Some(s(c, "name")).filter(|n| !n.is_empty()).unwrap_or_else(|| s(c, "id"));
-        add(Some(s(c, "id")), name, s(c, "url"), c.get("online") == Some(&Value::Bool(true)));
+    for (c, on) in own_of((grid, &key), listed, had).unwrap_or_default() {
+        up.push((s(&c, "id").to_owned(), on));
+        all.push(c);
     }
     (account, all, up)
 }
@@ -474,7 +532,12 @@ impl App {
                 s(&c, "id").clone_into(&mut self.pocket.on);
                 self.tunnel_open(&c, "");
             }
-            _ => self.look_here(),
+            // none was open, since the one before left the list
+            Some(c) if self.here.url.is_empty() => self.pocket_open(s(&c, "id")),
+            _ => {
+                self.look_here();
+                self.pocket_look();
+            }
         }
     }
 
@@ -532,21 +595,50 @@ impl App {
         self.left();
     }
 
-    /// Asks each account which of its computers are on.
+    /// Asks each account which computers it has, and which are on.
     pub fn pocket_look(&mut self) {
         for a in &self.pocket.accounts {
             let (grid, key) = (s(a, "grid").to_owned(), s(a, "key").to_owned());
             let Some(token) = sealed::get(&key) else { continue };
-            let (came, waker) = (self.pocket.came.clone(), self.waker.clone());
+            let (came, waker, turn) = (self.pocket.came.clone(), self.waker.clone(), self.pocket.turn);
             net::ask(Ask::get(format!("{grid}/api/computers")).with("authorization", format!("Bearer {token}")).within(15), move |r| {
                 let Some(v) = r.filter(Full::fine).as_ref().and_then(Full::json) else { return };
                 Self::come(&came, waker.as_ref(), move |a: &mut Self| {
-                    let rows = v.as_array().or_else(|| v.get("computers").and_then(Value::as_array)).cloned().unwrap_or_default();
-                    for c in rows {
-                        a.pocket.up.insert(format!("cloud:{key}:{}", s(&c, "id")), c.get("online") == Some(&Value::Bool(true)));
+                    // a sign-in since then knows better, and a sign-out isn't undone
+                    if a.pocket.turn == turn && a.pocket.accounts.iter().any(|x| s(x, "key") == key) {
+                        a.pocket_follow((&grid, &key), &v, &token);
                     }
                 });
             });
+        }
+    }
+
+    /// Keeps what the grid lists of an account, and the page goes along with the computer it shows.
+    fn pocket_follow(&mut self, of: (&str, &str), listed: &Value, token: &str) {
+        let Some(now) = own_of(of, listed, &self.pocket.list) else { return };
+        self.pocket.up.extend(now.iter().map(|(c, on)| (s(c, "id").to_owned(), *on)));
+        let now: Vec<Value> = now.into_iter().map(|x| x.0).collect();
+        let Some(f) = followed(&self.pocket.list, of.1, &now, self.pocket.current()) else { return };
+        if f.save.iter().any(|c| Pocket::save(c, token).is_err()) {
+            return;
+        }
+        for c in &f.gone {
+            Pocket::forget(s(c, "id"));
+            self.pocket.up.remove(s(c, "id"));
+        }
+        for url in &f.left {
+            net::trust(url, None);
+        }
+        self.pocket.list = f.list;
+        self.pocket.keep();
+        match f.page {
+            Goes::Stays => {}
+            Goes::To(id) => {
+                let open = self.pocket.open;
+                self.pocket_open(&id);
+                self.pocket.open = open;
+            }
+            Goes::Left => self.left(),
         }
     }
 }
@@ -660,5 +752,65 @@ mod tests {
         assert_eq!(all.iter().map(in_cloud).collect::<Vec<_>>(), [true, false]);
         assert_eq!((s(&all[0], "url"), s(&all[1], "peer")), ("https://ada.g.x", "p1"));
         assert_eq!(up.iter().map(|x| x.1).collect::<Vec<_>>(), [true, false]);
+    }
+
+    const ADA: &str = "https://g.x#ada";
+
+    /// What this phone keeps, once the grid lists this.
+    fn follow(list: &[Value], listed: &Value, on: &str) -> Option<Followed> {
+        let now: Vec<Value> = own_of(("https://g.x", ADA), listed, list).unwrap().into_iter().map(|x| x.0).collect();
+        followed(list, ADA, &now, list.iter().find(|c| s(c, "id").ends_with(on)))
+    }
+
+    fn mine() -> Vec<Value> {
+        vec![
+            kept_as(("https://g.x", ADA), None, "Cloud", "https://ada.g.x", &[]),
+            kept_as(("https://g.x", ADA), Some("m1"), "Studio", "https://studio-3--ada.g.x", &[]),
+            json!({ "id": "ssh:1", "kind": "ssh", "name": "Pi" }),
+            kept_as(("https://g.x", "https://g.x#bob"), Some("b1"), "Bob's", "https://bob.g.x", &[]),
+        ]
+    }
+
+    #[test]
+    fn a_computer_added_to_the_grid_anew_is_found_at_its_new_address() {
+        let listed = json!([{ "id": "m2", "name": "Studio", "url": "https://studio--ada.g.x", "online": true }]);
+        let f = follow(&mine(), &listed, ":m1").unwrap();
+        assert_eq!(f.list.iter().map(|c| s(c, "name")).collect::<Vec<_>>(), ["Cloud", "Pi", "Bob's", "Studio"]);
+        assert_eq!(f.save.iter().map(|c| s(c, "url")).collect::<Vec<_>>(), ["https://studio--ada.g.x"]);
+        assert_eq!(f.gone.iter().map(|c| s(c, "computer")).collect::<Vec<_>>(), ["m1"]);
+        assert_eq!(f.left, ["https://studio-3--ada.g.x"]);
+        assert_eq!(f.page, Goes::To(format!("cloud:{ADA}:m2")));
+    }
+
+    #[test]
+    fn the_page_moves_only_with_the_computer_it_shows() {
+        let studio = |url: &str| json!({ "id": "m1", "name": "Studio", "url": url, "online": false });
+        let old = "https://studio-3--ada.g.x";
+        assert!(follow(&mine(), &json!([studio(old)]), ":m1").is_none(), "off isn't gone");
+        let moved = follow(&mine(), &json!([studio("https://new--ada.g.x")]), ":m1").unwrap();
+        assert_eq!((moved.page, moved.gone.len()), (Goes::To(format!("cloud:{ADA}:m1")), 0));
+        let more = json!([studio(old), { "id": "m2", "name": "Laptop", "url": "https://laptop--ada.g.x" }]);
+        let more = follow(&mine(), &more, ":m1").unwrap();
+        assert_eq!((more.page, more.list.len(), more.left.len()), (Goes::Stays, 5, 0));
+        let gone = |on: &str| follow(&mine(), &json!([]), on).unwrap().page;
+        assert_eq!([gone(":m1"), gone(":box"), gone("ssh:1")], [Goes::Left, Goes::Stays, Goes::Stays]);
+    }
+
+    #[test]
+    fn the_first_computer_of_a_phone_with_none_is_opened() {
+        let listed = json!([{ "id": "m2", "name": "Studio", "url": "https://studio--ada.g.x", "online": true }]);
+        let f = follow(&[], &listed, ":m1").unwrap();
+        assert_eq!((f.page, f.list.len()), (Goes::To(format!("cloud:{ADA}:m2")), 1));
+    }
+
+    #[test]
+    fn an_answer_that_is_no_list_changes_nothing() {
+        assert!(own_of(("https://g.x", ADA), &json!({ "error": "busy" }), &mine()).is_none());
+    }
+
+    #[test]
+    fn an_account_with_no_computer_left_is_still_asked() {
+        let ada = json!({ "key": ADA, "grid": "https://g.x", "handle": "ada", "name": "Ada" });
+        assert_eq!(accounts_of(&[], std::slice::from_ref(&ada)), [ada]);
     }
 }

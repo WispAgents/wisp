@@ -3,10 +3,9 @@ name: ios
 # Builds the iPhone app (mobile/ios, ADR-0173) and sends it to TestFlight. The app is wisp's native one (apps/native,
 # ADR-0229): `mobile/ios/rune.sh` builds it and Xcode packs it with the Swift around it (the Keychain, SSH,
 # notifications). Not on a PR (ADR-0281): a branch's own build is `gh workflow run ios --ref
-# <branch>`. Without the secrets (a fork) it builds for the simulator. On main (a push that touches the app or what it's built from) it archives it
-# signed with the Apple Distribution certificate and the "wisp iOS App Store" profile; only a release uploads it to App
-# Store Connect: the push that bumps mobile/package.json's version (the release PR), or a run by hand (`gh workflow run
-# ios`). Other pushes keep the .ipa as the run's artifact. Nothing goes to App Review from here.
+# <branch>`. Without the secrets (a fork) it builds for the simulator. On a release it archives it signed with the Apple Distribution certificate and the "wisp iOS App Store" profile and uploads it to App
+# Store Connect. A release is the push that bumps mobile/package.json's version (ADR-0291), or a run by hand (`gh workflow
+# run ios`); no other merge builds it. Nothing goes to App Review from here.
 #
 # CFBundleShortVersionString is mobile/package.json's version without its prerelease part (1.0.0-alpha.28 → 1.0.0:
 # Apple takes numbers only); CFBundleVersion is the run number, so each upload follows the last.
@@ -23,13 +22,7 @@ name: ios
 on:
   push:
     branches: [main]
-    paths:
-      - mobile/**
-      - '!mobile/android/**'
-      - apps/native/**
-      - crates/wisp-view/**
-      - plugins/machines/core/bootstrap.sh
-      - .github/workflows/ios.yml
+    paths: [mobile/package.json] # a release's version bump (ADR-0291)
   workflow_dispatch:
     inputs:
       whats_new:

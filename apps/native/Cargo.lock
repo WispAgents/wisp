@@ -4081,7 +4081,7 @@ dependencies = [
 
 [[package]]
 name = "wisp-automations-api"
-version = "1.0.0-alpha.51"
+version = "1.0.0-alpha.52"
 dependencies = [
  "regex",
  "schemars",
@@ -4094,7 +4094,7 @@ dependencies = [
 
 [[package]]
 name = "wisp-call-api"
-version = "1.0.0-alpha.51"
+version = "1.0.0-alpha.52"
 dependencies = [
  "serde",
  "serde_json",
@@ -4104,7 +4104,7 @@ dependencies = [
 
 [[package]]
 name = "wisp-devices-api"
-version = "1.0.0-alpha.51"
+version = "1.0.0-alpha.52"
 dependencies = [
  "serde",
  "serde_json",
@@ -4114,7 +4114,7 @@ dependencies = [
 
 [[package]]
 name = "wisp-devices-core"
-version = "1.0.0-alpha.51"
+version = "1.0.0-alpha.52"
 dependencies = [
  "quick-xml",
  "serde",
@@ -4124,7 +4124,7 @@ dependencies = [
 
 [[package]]
 name = "wisp-envmask"
-version = "1.0.0-alpha.51"
+version = "1.0.0-alpha.52"
 dependencies = [
  "regex",
  "serde_json",
@@ -4132,7 +4132,7 @@ dependencies = [
 
 [[package]]
 name = "wisp-git-api"
-version = "1.0.0-alpha.51"
+version = "1.0.0-alpha.52"
 dependencies = [
  "serde",
  "serde_json",
@@ -4142,7 +4142,7 @@ dependencies = [
 
 [[package]]
 name = "wisp-git-core"
-version = "1.0.0-alpha.51"
+version = "1.0.0-alpha.52"
 dependencies = [
  "wisp-envmask",
  "wisp-git-api",
@@ -4150,7 +4150,7 @@ dependencies = [
 
 [[package]]
 name = "wisp-kernel"
-version = "1.0.0-alpha.51"
+version = "1.0.0-alpha.52"
 dependencies = [
  "futures",
  "serde",
@@ -4208,7 +4208,7 @@ dependencies = [
 
 [[package]]
 name = "wisp-pad-api"
-version = "1.0.0-alpha.51"
+version = "1.0.0-alpha.52"
 dependencies = [
  "serde",
  "ts-rs",
@@ -4217,7 +4217,7 @@ dependencies = [
 
 [[package]]
 name = "wisp-pad-core"
-version = "1.0.0-alpha.51"
+version = "1.0.0-alpha.52"
 dependencies = [
  "serde_json",
  "wisp-pad-api",
@@ -4234,7 +4234,7 @@ dependencies = [
 
 [[package]]
 name = "wisp-protocol"
-version = "1.0.0-alpha.51"
+version = "1.0.0-alpha.52"
 dependencies = [
  "serde",
  "serde_json",
@@ -4244,7 +4244,7 @@ dependencies = [
 
 [[package]]
 name = "wisp-runtime-api"
-version = "1.0.0-alpha.51"
+version = "1.0.0-alpha.52"
 dependencies = [
  "schemars",
  "serde",
@@ -4255,7 +4255,7 @@ dependencies = [
 
 [[package]]
 name = "wisp-stuff-api"
-version = "1.0.0-alpha.51"
+version = "1.0.0-alpha.52"
 dependencies = [
  "serde",
  "serde_json",
@@ -4265,7 +4265,7 @@ dependencies = [
 
 [[package]]
 name = "wisp-sync"
-version = "1.0.0-alpha.51"
+version = "1.0.0-alpha.52"
 dependencies = [
  "serde",
  "serde_json",
@@ -4276,7 +4276,7 @@ dependencies = [
 
 [[package]]
 name = "wisp-threads-api"
-version = "1.0.0-alpha.51"
+version = "1.0.0-alpha.52"
 dependencies = [
  "schemars",
  "serde",
@@ -4287,7 +4287,7 @@ dependencies = [
 
 [[package]]
 name = "wisp-view"
-version = "1.0.0-alpha.51"
+version = "1.0.0-alpha.52"
 dependencies = [
  "serde_json",
  "wisp-protocol",

@@ -67,6 +67,8 @@ pub struct Client {
     pub url: String,
     http: reqwest::Client,
     token: Option<String>,
+    /// the task whose run gave this shell its token (`WISP_TASK`): the token counts only on a request that names it
+    task: Option<String>,
     /// `--on <machine>`: commands go to that peer through this wisp (`machines.route`, same key)
     on: Option<String>,
     peer: std::sync::Arc<tokio::sync::OnceCell<(String, String)>>,
@@ -235,6 +237,7 @@ impl Client {
             url: url_for(advertised.as_ref(), port),
             http,
             token: std::env::var("WISP_TOKEN").ok().filter(|t| !t.is_empty()),
+            task: std::env::var("WISP_TASK").ok().filter(|t| !t.is_empty()),
             on: ON.get().cloned(),
             peer: std::sync::Arc::default(),
             quiet: false,
@@ -347,27 +350,39 @@ impl Client {
     }
 
     async fn local_cmd(&self, cmd: &str, args: Value, key: &str) -> Result<Value> {
-        let mut b = self
+        let b = self
             .http
             .post(format!("{}/api/cmd", self.url))
             .header("idempotency-key", key)
             .json(&serde_json::json!({ "cmd": cmd, "args": args }));
-        if let Some(t) = &self.token {
-            b = b.header("x-wisp-token", t);
-        }
-        let r = b.send().await.map_err(|e| CliError::said(format!("wisp at {}: {e}", self.url)))?;
+        let r = self.signed(b).send().await.map_err(|e| CliError::said(format!("wisp at {}: {e}", self.url)))?;
         let status = r.status().as_u16();
         let v: Value = r.json().await.unwrap_or_default();
         if v.get("ok") == Some(&Value::Bool(true)) {
             return Ok(v.get("result").cloned().unwrap_or(Value::Null));
         }
-        let message = v.pointer("/error/message").and_then(Value::as_str).map_or_else(|| format!("{cmd}: HTTP {status}"), str::to_owned);
+        let message = v
+            .pointer("/error/message")
+            .or_else(|| v.get("message"))
+            .and_then(Value::as_str)
+            .map_or_else(|| format!("{cmd}: HTTP {status}"), str::to_owned);
         Err(CliError::Http { status, message, body: v })
     }
 
-    /// The token this client sends (`WISP_TOKEN`), for the stream it opens itself.
-    pub fn token(&self) -> Option<&str> {
-        self.token.as_deref()
+    /// `b` with this client's token (`WISP_TOKEN`), and the task it speaks for.
+    pub fn signed(&self, mut b: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
+        if let Some(t) = &self.token {
+            b = b.header("x-wisp-token", t);
+            if let Some(task) = &self.task {
+                b = b.header("x-wisp-session", task);
+            }
+        }
+        b
+    }
+
+    /// Whether a task's agent runs this, with its own token.
+    pub fn is_agent(&self) -> bool {
+        self.token.is_some() && self.task.is_some()
     }
 
     pub fn http(&self) -> &reqwest::Client {

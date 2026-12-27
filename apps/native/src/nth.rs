@@ -1,4 +1,5 @@
-//! ⌘1 to ⌘9: the first tasks of the sidebar, top to bottom. Holding ⌘ writes each one's number on it.
+//! ⌘1 to ⌘9: the first tasks of the sidebar, top to bottom. Holding ⌘ writes each one's number on it. With ⌥ the same goes
+//! for those side by side.
 
 use crate::sys::Instant;
 use std::time::Duration;
@@ -6,6 +7,7 @@ use std::time::Duration;
 use rune::Mods;
 
 use crate::state::{App, Page, Side};
+use crate::tiles::ids;
 
 /// How many have a key.
 const MOST: usize = 9;
@@ -28,17 +30,19 @@ impl App {
 
     /// The keys held changed.
     pub fn hold(&mut self, m: Mods) {
-        if !m.cmd || m.shift || m.alt {
+        // where ⌘ is Control both are said; on a Mac they're two keys
+        let ours = m.cmd && !m.shift && !(m.ctrl && m.logo) && (!m.alt || self.tiled());
+        if !ours {
             (self.nav.held, self.nav.numbers) = (None, false);
-        } else if self.nav.held.is_none() {
-            self.nav.held = Some(Instant::now());
+        } else if self.nav.held.is_none_or(|h| h.1 != m.alt) {
+            (self.nav.held, self.nav.numbers) = (Some((Instant::now(), m.alt)), false);
             self.link.wake_ms(u64::try_from(HELD.as_millis()).unwrap_or(250) + 5);
         }
     }
 
     /// Held long enough for the numbers to show.
     pub fn numbers_waited(&mut self) -> bool {
-        let now = !self.nav.numbers && self.nav.held.is_some_and(|at| at.elapsed() >= HELD);
+        let now = !self.nav.numbers && self.nav.held.is_some_and(|h| h.0.elapsed() >= HELD);
         self.nav.numbers |= now;
         now
     }
@@ -46,11 +50,18 @@ impl App {
     /// The number that row of the sidebar shows now, if any.
     #[must_use]
     pub fn number_of(&self, row: usize) -> Option<usize> {
-        if !self.nav.numbers || !matches!(self.side.get(row), Some(Side::Task(_))) {
+        if !self.nav.numbers || self.nav.held.is_some_and(|h| h.1) || !matches!(self.side.get(row), Some(Side::Task(_))) {
             return None;
         }
         let n = self.side[..=row].iter().filter(|x| matches!(x, Side::Task(_))).count();
         (n <= MOST).then_some(n)
+    }
+
+    /// The number one of those side by side shows now, if any.
+    #[must_use]
+    pub fn number_in(&self, tile: &str) -> Option<usize> {
+        let shows = self.nav.numbers && self.nav.held.is_some_and(|h| h.1);
+        shows.then(|| ids(&self.tiles.cols).iter().position(|x| *x == tile))?.map(|i| i + 1)
     }
 }
 
