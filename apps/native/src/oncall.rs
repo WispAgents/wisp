@@ -271,7 +271,7 @@ pub fn offer(app: &App, cx: &mut rune::Cx<App>) -> El {
             s.offer_shut();
             s.listen_start(Hears::Meeting, None);
         }));
-    col()
+    let all = col()
         .key("on-call")
         .role("dialog")
         .label(format!("You're on a call in {on}"))
@@ -281,11 +281,10 @@ pub fn offer(app: &App, cx: &mut rune::Cx<App>) -> El {
         .py(16.0)
         .gap(12.0)
         .radius(12.0)
-        .fill(t.bg)
-        .border(1.0, t.line)
         .child(row().w_full().gap(12.0).items_start().child(ic(&icons::CALL, 18.0, t.mut_)).child(says))
         .child(el().grow(1.0))
-        .child(acts)
+        .child(acts);
+    t.afloat(all)
 }
 
 #[cfg(test)]
