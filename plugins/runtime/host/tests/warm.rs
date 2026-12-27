@@ -425,3 +425,33 @@ async fn a_run_that_only_talks_is_never_held_for_the_repos_programs() {
     r.turns_ended(&id, 1).await;
     assert_eq!(r.last_text(&id).await, "did: [the call starts]");
 }
+
+/// ADR-0267: a call that is over works from the next message on: New task's mode, a new conversation told what was said, and
+/// wisp's rules again.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_call_that_is_over_is_put_to_work() {
+    let r = rig(false).await;
+    let call = StartArgs {
+        prompt: "[the call starts]".into(),
+        agent: Some("warm".into()),
+        effort: Some("low".into()),
+        cwd: Some(common::tmp()),
+        talk: true,
+        ..StartArgs::default()
+    };
+    let id = r.rt.create(call).await.unwrap().id;
+    r.turns_ended(id.as_str(), 1).await;
+    r.rt.set_state(id.as_str(), wisp_runtime_api::model::SessionState::Done).await.unwrap();
+    let work = || wisp_runtime_api::commands::PutToWorkArgs { id: id.clone(), ..Default::default() };
+    r.rt.put_to_work(work()).await.unwrap();
+    let s = r.rt.get(id.as_str()).await.unwrap();
+    assert!(!s.talks() && s.resume_id.is_none() && s.effort != "low");
+    assert_eq!(s.mode, wisp_runtime_api::model::Mode::Auto);
+    // what you pick stays: put to work once
+    r.rt.set_mode(id.as_str(), wisp_runtime_api::model::Mode::Edits).await.unwrap();
+    r.rt.put_to_work(work()).await.unwrap();
+    assert_eq!(r.rt.get(id.as_str()).await.unwrap().mode, wisp_runtime_api::model::Mode::Edits);
+    r.rt.follow_up(FollowUpArgs { id: id.clone(), text: "fix it".into(), ..FollowUpArgs::default() }).await.unwrap();
+    r.turns_ended(id.as_str(), 2).await;
+    assert_eq!(r.sim.spawned().len(), 2, "not the process that only talked");
+}

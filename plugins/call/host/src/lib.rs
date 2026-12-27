@@ -69,6 +69,7 @@ async fn start(ctx: Ctx, call: Call, calls: Arc<Calls>, a: StartArgs) -> Result<
         ..rt::StartArgs::default()
     };
     let mut helper = rt::StartArgs::default();
+    let mut after = rt::PutToWorkArgs::default();
     let who = match a.member.filter(|m| !m.is_empty()) {
         Some(m) => Some(member(&ctx, &call, m).await?),
         None => None,
@@ -78,6 +79,8 @@ async fn start(ctx: Ctx, call: Call, calls: Arc<Calls>, a: StartArgs) -> Result<
         first.title = Some(format!("Call with {}", m.name));
         first.agent = Some(m.agent.clone()).filter(|x| !x.is_empty());
         first.model = model(&ctx, &m.agent).await;
+        let own = |x: &String| Some(x.clone()).filter(|x| !x.is_empty());
+        (after.model, after.effort, after.mode) = (own(&m.model), own(&m.effort), serde_json::from_value(json!(m.mode)).ok());
         // their folder is on the computer they work on
         first.cwd = Some(m.cwd.clone()).filter(|c| !c.is_empty() && m.machine.is_empty());
     } else if let Some(m) = &main {
@@ -103,7 +106,7 @@ async fn start(ctx: Ctx, call: Call, calls: Arc<Calls>, a: StartArgs) -> Result<
     }
     let main = main.map(|m| (m.id.0, m.state == SessionState::Running));
     let cwd = if who.is_some() { first.cwd.clone() } else { a.cwd };
-    let set = calls::Setup { id: id.clone(), main, who, helper, agent: a.agent, cwd, start: first, user: call.caller().clone() };
+    let set = calls::Setup { id: id.clone(), main, who, helper, agent: a.agent, cwd, start: first, after, user: call.caller().clone() };
     // a secret, not the task's id: on a team's hub everyone sees that one
     let line = uuid::Uuid::new_v4().simple().to_string();
     let rx = calls.open(&id, &line);
@@ -252,6 +255,11 @@ impl Plugin for CallPlugin {
                 c.news(&e.session_id.0, || In::Ended { session: e.session_id.0.clone(), turn: e.turn_id.0.clone(), end: end(&e) });
             }
             async {}
+        });
+        let c = calls.clone();
+        s.on_start(move |ctx| async move {
+            ctx.spawn(calls::left_over(ctx.clone(), c));
+            Ok(())
         });
         let c = calls;
         s.on::<SessionChanged, _, _>(move |_ctx, e| {

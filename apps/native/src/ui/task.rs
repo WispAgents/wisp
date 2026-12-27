@@ -99,8 +99,9 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
         .chain(super::vault::asks(app, id, l))
         .collect();
     // a run's own task has no agent to write to: the wisp would refuse it
-    // nor does a call that's over: you talk to its agent by calling
-    let foot = if super::runs::only(t) || super::call::was(t).is_some() {
+    // nor does a call while it goes on, or one that is a part of another task: you talk to its agent by calling
+    let talks = super::call::was(t).is_some_and(|over| over.is_none() || !s(t, "parentId").is_empty());
+    let foot = if super::runs::only(t) || talks {
         row()
             .key("dock")
             .w_full()

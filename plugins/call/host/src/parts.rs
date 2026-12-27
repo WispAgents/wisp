@@ -85,8 +85,13 @@ impl SummaryField for Part {
         "wisp.call"
     }
     fn fields(&self, s: &Session, _last: Option<&Turn>, out: &mut BTreeMap<String, Value>) {
-        if s.talks() {
-            let kept = s.ext.get("wisp.call").cloned().unwrap_or_else(|| json!({}));
+        let kept = s.ext.get("wisp.call");
+        if s.talks() || kept.is_some_and(|k| k["seconds"].is_u64()) {
+            let mut kept = kept.cloned().unwrap_or_else(|| json!({}));
+            // words of a call about it are its agent's to read, not the list's
+            if let Some(m) = kept.as_object_mut() {
+                m.remove("said");
+            }
             out.insert("call".into(), kept);
         }
     }

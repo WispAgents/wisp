@@ -16,6 +16,8 @@
     "runtime:create",
     "runtime:followUp",
     "runtime:get",
+    "runtime:list",
+    "runtime:putToWork",
     "runtime:turns",
     "runtime:readyBlocks",
     "runtime:rename",

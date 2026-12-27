@@ -220,6 +220,7 @@ impl Runtime {
             summary_only,
             forked_from: forked_from(s),
             went_back: told,
+            called: crate::more::tells_call(s),
             ..Handoff::default()
         };
         let note = handoff_note(&h, Render::default());

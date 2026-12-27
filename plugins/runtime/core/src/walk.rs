@@ -1,4 +1,4 @@
-//! The `walk` block (ADR-0268): a few stops in the code, each with the lines it is about and what to say of them. The agent
+//! The `walk` block (ADR-0272): a few stops in the code, each with the lines it is about and what to say of them. The agent
 //! names a file and lines; wisp reads them into the block when it's shown, so it reads the same once the file changes.
 //! Sans-IO: the host reads the files and checks them.
 

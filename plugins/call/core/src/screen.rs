@@ -3,7 +3,7 @@
 use serde_json::{Map, Value, json};
 
 /// What may stand there: things to look at, open or pick from. A `question` is the call agent's own, asked aloud too
-/// (ADR-0268); a permission, or what a helper asks, is pressed on its own card.
+/// (ADR-0272); a permission, or what a helper asks, is pressed on its own card.
 pub const KINDS: [&str; 25] = [
     "link",
     "task",

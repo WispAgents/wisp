@@ -54,6 +54,14 @@ pub fn of(t: &Value) -> (Who, String) {
     }
 }
 
+/// Whether a turn of `session` was said on a call. One that was a call is written to once it's over, as any task.
+#[must_use]
+pub fn on_call(session: &Value, t: &Value) -> bool {
+    let told = || ["[the call starts]", "[helper ", "[spoken"].iter().any(|m| s(t, "prompt").starts_with(m));
+    session.pointer("/ext/wisp.runtime/talk").and_then(Value::as_bool) == Some(true)
+        || (session.pointer("/ext/wisp.call/seconds").is_some() && told())
+}
+
 /// What reached the agent on a call (`wisp_call_core::prompt`): your words as you said them, without what wisp told it
 /// around them; a helper's report under its name.
 #[must_use]
@@ -118,6 +126,15 @@ mod tests {
         assert_eq!(who("task:9f").0, Who::Task("9f".to_owned()));
         assert_eq!(who("workflow").0, Who::Wisp);
         assert_eq!(who("compact"), (Who::Shorter, String::new()));
+    }
+
+    #[test]
+    fn a_call_that_is_over_still_reads_as_it_was_said() {
+        let was = json!({ "ext": { "wisp.call": { "seconds": 9 } } });
+        let on = |of: &serde_json::Value, p: &str| super::on_call(of, &json!({ "prompt": p }));
+        assert!(on(&was, "[spoken] Hi") && on(&was, "[the call starts] The user just called") && on(&was, "[helper tests] Done"));
+        assert!(!on(&was, "Fix it"), "typed once it was over");
+        assert!(!on(&json!({}), "[spoken] Hi"), "you wrote that in a task that was no call");
     }
 
     #[test]

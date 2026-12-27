@@ -163,6 +163,12 @@ impl Call {
         all[all.len().saturating_sub(3)..].join(" ")
     }
 
+    /// The sentence that's heard now, or was last.
+    #[must_use]
+    pub fn saying(&self) -> Option<&str> {
+        self.said.iter().rev().find(|x| x.0 <= self.heard).map(|x| x.1.as_str())
+    }
+
     /// Where it stands, in a word or two.
     #[must_use]
     pub fn stands(&self) -> String {
@@ -502,8 +508,11 @@ impl App {
             Said::Down(d) => self.call_says(d),
             Said::Began(i) => {
                 c.heard = c.heard.max(i);
-                if let Some(x) = c.said.iter().find(|x| x.0 == i) {
-                    self.slid.heard(&c.task, &c.screen, &x.1);
+                if let Some(x) = c.said.iter().find(|x| x.0 == i)
+                    && self.slid.heard(&c.task, &c.screen, &x.1)
+                    && c.full
+                {
+                    self.reveal = Some(crate::shown::LIT.to_owned());
                 }
             }
             Said::Lost(on) => c.lost = on,

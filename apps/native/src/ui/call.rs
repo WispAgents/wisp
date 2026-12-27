@@ -325,7 +325,7 @@ fn short(l: &Look) -> bool {
 }
 
 /// What it says to your words, large, and yours over it. Your words are the big ones while you say them.
-fn said(c: &Call, size: f32, over_lines: usize, l: &Look) -> El {
+fn said(c: &Call, l: &Look) -> El {
     let (yours, mine) = (c.yours.0.trim(), c.yours.1);
     let says = c.says();
     let (over, big, ink) = match () {
@@ -333,12 +333,34 @@ fn said(c: &Call, size: f32, over_lines: usize, l: &Look) -> El {
         () if !says.is_empty() => (yours.to_owned(), says, l.t.ink),
         () => (String::new(), yours.to_owned(), l.t.mut_),
     };
-    let large = rune::TextStyle { size, ..theme::title() }.lh((size * 1.32).round());
+    let size = if l.phone { 25.0 } else { 28.0 };
+    let large = rune::TextStyle { size, ..theme::title() }.lh(size * 1.32);
     // the words stand on the line: it stays where it is as they come and go
-    let all = col().key("said").w_full().justify_end().shrink().min_h(0.0).clip_rounded(0.0);
-    let over = (!over.is_empty()).then(|| text(over).font(theme::body()).color(l.t.mut_).max_lines(over_lines).w_full());
+    let all = col().key("said").w_full().gap(16.0).justify_end().shrink().min_h(0.0).clip_rounded(0.0);
+    let over = (!over.is_empty()).then(|| text(over).font(theme::body()).color(l.t.mut_).max_lines(2).w_full());
     all.children(over).child(super::words("saying", big, large, ink))
 }
+
+/// The same in a strip over what's shown: the line that moves, short, and beside it the one sentence that's heard now, or
+/// yours while you say it. It's as tall whatever is said, so nothing under it moves.
+fn strip(c: &Call, l: &Look) -> El {
+    let (yours, mine) = (c.yours.0.trim(), c.yours.1);
+    let now = c.saying().filter(|_| !mine || yours.is_empty());
+    let (words, ink) = now.map_or((yours, l.t.mut_), |x| (x, l.t.ink));
+    let font = rune::TextStyle { size: if l.phone { 15.0 } else { 16.0 }, ..theme::row_b() }.lh(STRIP / 2.0);
+    row()
+        .key("call-strip")
+        .w_full()
+        .h(STRIP)
+        .shrink_by(0.0)
+        .gap(if l.phone { 12.0 } else { 16.0 })
+        .center_y()
+        .child(el().w(if l.phone { 56.0 } else { 96.0 }).shrink_by(0.0).child(wave(c, 24.0, l).w_full()))
+        .child(text(words.to_owned()).key("saying").font(font).color(ink).wrap_anywhere().max_lines(2).grow(1.0).min_w(0.0))
+}
+
+/// How tall the strip is: two lines.
+const STRIP: f32 = 42.0;
 
 fn beside(l: &Look) -> f32 {
     if l.phone { 20.0 } else { 32.0 }
@@ -347,7 +369,7 @@ fn beside(l: &Look) -> f32 {
 /// Nothing to look at: the words have the page, and those at work stand under them.
 fn talk(app: &App, c: &Call, l: &Look) -> El {
     let asked = c.needs().and_then(|h| asks(h, l));
-    let words = said(c, if l.phone { 25.0 } else { 28.0 }, 2, l).gap(16.0);
+    let words = said(c, l);
     let under = col().w_full().flex_basis(0.0).grow(1.0).min_h(0.0).scroll(rune::ScrollSpec::default()).gap(16.0);
     let jobs = col().key("screen").w_full().shrink_by(0.0).gap(if l.phone { 4.0 } else { 8.0 }).children(jobs(app, c, l));
     let line = el().w_full().py(if short(l) { 8.0 } else { 20.0 }).child(wave(c, 40.0, l).w_full());
@@ -356,21 +378,16 @@ fn talk(app: &App, c: &Call, l: &Look) -> El {
     col().grow(1.0).w_full().min_h(0.0).items_center().child(all.child(under.children(asked).child(jobs)))
 }
 
-/// Something to look at: the words and the line that moves go to the top, a few lines and no more, and what's shown has
-/// the page's whole width and all that's left of its height.
+/// Something to look at: the words and the line that moves are a strip at the top, and what's shown has the page's whole
+/// width and all that's left of its height (ADR-0272).
 fn show(app: &App, c: &Call, l: &Look) -> El {
-    let (size, side) = (if l.phone { 19.0_f32 } else { 22.0 }, beside(l));
-    let lines = if l.phone && !short(l) { 3.0 } else { 2.0 };
-    // always as tall, whatever is said: what you look at stays where it is
-    let h = (size * 1.32).round() * lines;
-    let line = if short(l) { 20.0 } else { 28.0 };
-    let top = col().key("call-top").w_full().shrink_by(0.0).child(said(c, size, 1, l).h(h).max_w(900.0)).child(wave(c, line, l).w_full());
+    let side = beside(l);
     let asked = c.needs().and_then(|h| asks(h, l)).map(|a| a.pt(8.0).max_w(780.0));
     let wide = ((l.width - l.side).min(1240.0 + 2.0 * side) - 2.0 * side).max(200.0);
     // those at work are in sight under what's shown
     #[allow(clippy::cast_precision_loss)] // two at most
     let under = jobs(app, c, l).count().min(2) as f32 * l.tall(32.0);
-    let rest = l.free() - super::BAR - h - line - foot_h(c, l) - 16.0 - under - if asked.is_some() { 96.0 } else { 0.0 };
+    let rest = l.free() - super::BAR - STRIP - foot_h(c, l) - 16.0 - under - if asked.is_some() { 96.0 } else { 0.0 };
     // of several, the next one shows that it's there
     let most = (if c.screen.len() > 1 { rest * 0.78 } else { rest } - 32.0).max(180.0);
     let own = Look { col: wide, most: Some(most), ..*l };
@@ -389,7 +406,7 @@ fn show(app: &App, c: &Call, l: &Look) -> El {
     let shown = shown.child(col().w_full().max_w(780.0).children(jobs(app, c, l)));
     let room = col().key(format!("shown-{}", c.nth)).w_full().flex_basis(0.0).grow(1.0).min_h(0.0).pt(12.0);
     let room = room.items_center().scroll(rune::ScrollSpec::default()).child(shown.max_w(wide));
-    let top = col().w_full().px(side).items_center().child(col().w_full().max_w(wide).child(top).children(asked));
+    let top = col().w_full().px(side).items_center().child(col().w_full().max_w(wide).child(strip(c, l)).children(asked));
     col().grow(1.0).w_full().min_h(0.0).child(top).child(room.px(side))
 }
 

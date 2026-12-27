@@ -98,6 +98,7 @@ command!(QueueText = "runtime.queue.text": QueueTextArgs => Ack);
 command!(Release = "runtime.release": ReleaseArgs => Ack);
 command!(Held = "runtime.held": HeldArgs => Ack);
 command!(SetMode = "runtime.setMode": SetModeArgs => Ack);
+command!(PutToWork = "runtime.putToWork": PutToWorkArgs => Ack);
 command!(SetLean = "runtime.setLean": SetLeanArgs => Ack);
 command!(SetAgent = "runtime.setAgent": SetAgentArgs => Ack);
 command!(ForLater = "runtime.forLater": ForLaterArgs => Ack);
@@ -111,7 +112,7 @@ command!(Slots = "runtime.slots": SlotsArgs => Vec<TaskSlots>, read_only);
 command!(Turns = "runtime.turns": TurnsArgs => Vec<Turn>, read_only);
 command!(ActivityOf = "runtime.activity": ActivityArgs => ActivityPage, read_only);
 command!(PresentationOf = "runtime.presentation": PresentationArgs => Option<Presentation>, read_only);
-// blocks a call shows before its turn is over, as they'll be kept with it. Additive (2026-12-27, ADR-0268).
+// blocks a call shows before its turn is over, as they'll be kept with it. Additive (2026-12-27, ADR-0272).
 command!(ReadyBlocks = "runtime.readyBlocks": ReadyBlocksArgs => Vec<Value>);
 command!(SetExt = "runtime.setExt": SetExtArgs => Ack);
 command!(TurnSetExt = "runtime.turn.setExt": TurnExtArgs => Ack);

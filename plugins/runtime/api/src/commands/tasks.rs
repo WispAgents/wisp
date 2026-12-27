@@ -33,6 +33,24 @@ pub struct SetLeanArgs {
     pub lean: Option<String>,
 }
 
+/// `runtime.putToWork`: a task whose agent only talked (`StartArgs::talk`) is one like any other from now on. Its next turn
+/// is a new conversation, told what was said. What isn't named is what New task would give it. One that works already
+/// stays as it is. Additive (2026-12-27, ADR-0267).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "runtime/")]
+pub struct PutToWorkArgs {
+    pub id: SessionId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub effort: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub mode: Option<Mode>,
+}
+
 /// `runtime.setAgent`: the harness the task's next turns run on.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "runtime/")]

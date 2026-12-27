@@ -1,5 +1,5 @@
 //! What shows more than words can: a before and after you slide between, a walk through code that lights up the lines it
-//! talks about, and ways to go with a picture on each. The same in an answer and on a call (ADR-0268).
+//! talks about, and ways to go with a picture on each. The same in an answer and on a call (ADR-0272).
 
 use rune::{Color, El, col, el, row, text};
 use serde_json::Value;
@@ -7,7 +7,7 @@ use wisp_view::model::s;
 
 use super::{Look, blocks, ic, icon_button, icons, reads as words};
 use crate::pics::{Pic, file_of};
-use crate::shown::{key, sides, stops};
+use crate::shown::{LIT, key, sides, stops};
 use crate::state::App;
 use crate::theme;
 
@@ -123,9 +123,20 @@ fn code(x: &Value, l: &Look) -> El {
         // an empty line still has its height
         let t = if t.trim().is_empty() { " ".to_owned() } else { t.replace('\t', "    ") };
         let r = r.child(super::review::code(s(x, "file"), &t, l).wrap_anywhere().grow(1.0).min_w(0.0));
-        if on { r.fill(tone) } else { r.opacity(0.5) }
+        (on, if on { r } else { r.opacity(0.5) })
     });
-    col().key("walk-code").w_full().py(8.0).children(rows)
+    let (mut before, mut on, mut after) = (Vec::new(), Vec::new(), Vec::new());
+    for (is, r) in rows {
+        if is {
+            on.push(r)
+        } else if on.is_empty() {
+            before.push(r)
+        } else {
+            after.push(r)
+        }
+    }
+    let lit = (!on.is_empty()).then(|| col().key(LIT).w_full().fill(tone).children(on));
+    col().key("walk-code").w_full().py(8.0).children(before).children(lit).children(after)
 }
 
 /// A walk through code, one stop at a time. `aloud`: its words are heard, so they aren't written here too.

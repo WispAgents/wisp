@@ -82,7 +82,9 @@ impl App {
 
     /// Its words and what went with them are in the box, over what was being written there.
     fn went_back(&mut self, task: &str, v: &Value) {
-        let mut text = crate::suggest::decoded(s(v, "text"));
+        let was = s(v, "text");
+        // said on a call: your words alone
+        let mut text = crate::suggest::decoded(&if was.starts_with("[spoken") { crate::sender::heard(was).1 } else { was.to_owned() });
         let at = text.len();
         if let Some(had) = self.drafts.get(task).map(|d| d.text.trim()).filter(|x| !x.is_empty()) {
             text = format!("{text}\n\n{had}");

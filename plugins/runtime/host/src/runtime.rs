@@ -697,7 +697,7 @@ impl Runtime {
     /// A new task's model and level: Auto's pick, else what the caller names, else what New task keeps for that harness
     /// (`runtime.launch`'s `models` / `efforts`: the CLI, MCP, crew and channels get the user's Opus · max as New task
     /// does, audit H HS5), else the harness's first model and no level.
-    fn model_and_effort(&self, pick: Option<&wisp_router_api::Pick>, a: &StartArgs, agent: &str) -> (String, String) {
+    pub(crate) fn model_and_effort(&self, pick: Option<&wisp_router_api::Pick>, a: &StartArgs, agent: &str) -> (String, String) {
         let saved = |k: &str| -> Option<String> {
             pick.is_none()
                 .then(|| self.host.setting(LAUNCH_SETTING))

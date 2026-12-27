@@ -227,7 +227,7 @@ impl Runtime {
         }
     }
 
-    /// Every `walk` block's lines are read into it (ADR-0268), from files inside the task's folders alone: links followed,
+    /// Every `walk` block's lines are read into it (ADR-0272), from files inside the task's folders alone: links followed,
     /// `.env` files never.
     pub(crate) async fn keep_walks(&self, s: &wisp_runtime_api::model::Session, blocks: &mut [Value]) {
         for b in blocks {
@@ -239,7 +239,7 @@ impl Runtime {
         }
     }
 
-    /// Blocks shown before their turn is over (a call's screen, ADR-0268), as they'll be kept with it: the pictures copied,
+    /// Blocks shown before their turn is over (a call's screen, ADR-0272), as they'll be kept with it: the pictures copied,
     /// a walk's lines and a document read. The error says what can't be shown, for the agent.
     ///
     /// # Errors

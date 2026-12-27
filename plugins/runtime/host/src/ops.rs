@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use serde_json::Value;
-use wisp_runtime_api::commands::{ActivityPage, CardArgs, Created, FollowedUp, ListArgs, QueueEditArgs};
+use wisp_runtime_api::commands::{ActivityPage, CardArgs, Created, FollowedUp, ListArgs, PutToWorkArgs, QueueEditArgs, StartArgs};
 use wisp_runtime_api::events::SessionDeleted;
 use wisp_runtime_api::model::{Activity, Presentation, Session, SessionState, Step, Summary, Tone, Turn, TurnStatus};
 use wisp_runtime_api::{SessionId, TurnId};
@@ -69,6 +69,23 @@ impl Runtime {
     pub async fn set_mode(self: &Arc<Self>, id: &str, mode: wisp_runtime_api::model::Mode) -> Result<()> {
         self.edit(id, |s| {
             s.mode = mode;
+            Ok(())
+        })
+        .await
+        .map(drop)
+    }
+
+    /// `runtime.putToWork`: its agent talked, and works from now on (ADR-0267).
+    pub async fn put_to_work(self: &Arc<Self>, a: PutToWorkArgs) -> Result<()> {
+        if !self.repo.session(a.id.as_str()).await?.talks() {
+            return Ok(());
+        }
+        self.edit(a.id.as_str(), |s| {
+            let as_new = StartArgs { model: a.model, effort: a.effort, ..StartArgs::default() };
+            (s.model, s.effort) = self.model_and_effort(None, &as_new, &s.agent);
+            let cap = wisp_runtime_core::cap::of(s.ext.get("wisp.runtime"));
+            s.mode = wisp_runtime_core::cap::at_cap(a.mode.unwrap_or(wisp_runtime_api::model::Mode::Auto), cap);
+            crate::more::talked(s);
             Ok(())
         })
         .await
