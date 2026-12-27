@@ -269,7 +269,7 @@ pub fn ways(app: &App, id: &str, b: &Value, picked: Option<&str>, l: &Look, pick
                 .child(el().absolute(0.0, 0.0).w_full().h_full().radius(ROUND).border(1.0, l.t.line).inert())
         });
         let (pick, dim) = (pick.clone(), !on && all_has);
-        let x = if across { col().w(each).gap(10.0) } else { row().w_full().gap(16.0).center_y().min_h(l.tall(32.0)) };
+        let x = if across { col().w(each).gap(8.0) } else { row().w_full().gap(16.0).center_y().min_h(l.tall(32.0)) };
         let x = x
             .key(format!("way-{i}"))
             .role("button")
