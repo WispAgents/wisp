@@ -895,7 +895,13 @@ pub fn afloat(app: &App, cx: &mut rune::Cx<App>) -> El {
         bottom: 0.0,
     };
     let back = icon_button("back-to-call", &icons::GROW, "Back to the call", l).on_press(App::surface_call);
-    let shut = icon_button("sink-call", &icons::X, "Hide this. The call goes on", l).on_press(App::sink_call_now);
+    let shut = icon_button(
+        "sink-call",
+        &icons::X,
+        if app.has_call_key() { "Hide this (\u{2325}C). The call goes on" } else { "Hide this. The call goes on" },
+        l,
+    )
+    .on_press(App::sink_call_now);
     let edge = |key: &str, e: rune::ResizeEdge| el().key(key.to_owned()).window_resize(e);
     let all = col()
         .key("call-afloat")
@@ -925,6 +931,25 @@ pub fn afloat(app: &App, cx: &mut rune::Cx<App>) -> El {
         .child(edge("size-low", rune::ResizeEdge::South).absolute(0.0, h - 5.0).w_full().h(5.0))
         .child(edge("size-low-start", rune::ResizeEdge::SouthWest).absolute(0.0, h - 12.0).size(12.0, 12.0))
         .child(edge("size-low-end", rune::ResizeEdge::SouthEast).absolute(w - 12.0, h - 12.0).size(12.0, 12.0))
+}
+
+/// Said on the desktop for a moment once you hid that window.
+pub fn hint(app: &App, cx: &mut rune::Cx<App>) -> El {
+    hinted(app, app.has_call_key(), cx)
+}
+
+pub fn hinted(app: &App, held: bool, cx: &mut rune::Cx<App>) -> El {
+    cx.zoom(app.drawn_at());
+    let t = app.worn[usize::from(app.dark.unwrap_or_else(|| cx.system_dark()))];
+    let says = |x: &str| text(x.to_owned()).font(theme::row()).color(t.ink).nowrap();
+    let words = row().key("hint-words").center_y().gap(6.0);
+    let words = if held {
+        let key = says("\u{2325}C").px(6.0).py(2.0).radius(theme::round(6.0)).fill(t.up);
+        words.child(says("Call hidden.")).child(key).child(says("brings it back"))
+    } else {
+        words.child(says("Call hidden. It goes on inside wisp"))
+    };
+    row().key("call-hint").w_full().h_full().center().radius(12.0).fill(t.bg).border(1.0, t.line).child(words)
 }
 
 /// Its own window over any other page, where you left it: what the call is about, and the way back to it. It's dragged by

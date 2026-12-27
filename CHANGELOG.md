@@ -22,6 +22,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   attached; ✕ takes it off. Enter starts the task and you're back where you were. Hold the key instead and say it: letting go starts
   it. + adds the whole screen or a part of it. wisp is then in the menu bar too, with the tasks that need you and their answers.
   Off by default: Settings, General, *Start a task from any app* (ADR-0274).
+- **⌥C hides a call's window and brings it back**, from any app on your Mac; the call goes on. Hide it, with ⌥C or ✕, and a line says
+  how to bring it back. The key is wisp's only while a call is away from you, so it types its letter the rest of the time (ADR-0275).
 - **A call stays with you in your other apps.** Its small window now leaves wisp and sits on your desktop, over your editor or
   browser, with Mute, Hang up and the way back. ✕ hides it and the call goes on; it's then inside wisp, with a button to put it back.
   Drag it anywhere, or pull it taller to read what's said. On macOS, Windows and Linux with X11; on Wayland it stays inside the app.

@@ -502,6 +502,7 @@ impl App {
         let next = self.on_hold.iter().position(|c| c.needs().is_some()).or(self.on_hold.len().checked_sub(1));
         self.call = next.map(|i| self.on_hold.remove(i));
         self.keep_put_away(n);
+        self.hold_call_key();
         Some(c)
     }
 
@@ -527,7 +528,9 @@ impl App {
             let was = self.call.as_ref().map(|c| c.n);
             self.hold_call();
             self.call = Some(c);
-            was.into_iter().for_each(|was| self.keep_put_away(was));
+            if let Some(was) = was {
+                self.keep_put_away(was);
+            }
         }
         let Some(c) = self.call.as_mut().filter(|c| c.n == n) else { return };
         self.voice = None;
