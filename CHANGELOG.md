@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A new task no longer reads as finished while its worktree is made.** For those few seconds it sat in *Needs you* on every
+  screen and phones got a "finished" notification just as it started. It's in *Working* from the start now.
 - **Start a task from any app no longer closes the app.** On a Mac, switching it on crashed wisp while its place in the menu bar
   was made.
 
