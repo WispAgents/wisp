@@ -339,6 +339,10 @@ pub(crate) fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
         s.go(Page::Settings(settings::Part::General));
         return true;
     }
+    if e.is_command('p') && e.mods.shift && s.pad_on() {
+        s.go(Page::Pad);
+        return true;
+    }
     if e.is_command('p') {
         s.open_projects(tx);
         return true;

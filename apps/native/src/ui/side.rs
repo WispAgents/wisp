@@ -37,7 +37,7 @@ fn place(key: &str, i: &'static Icon, label: &str, on: bool, tail: Option<El>, l
 }
 
 fn pad(app: &App, l: &Look) -> El {
-    let hint = (!l.finger).then(|| key_hint(&crate::keys::shown(&app.raw_key(crate::keys::Do::Pad)), l));
+    let hint = (!l.finger).then(|| key_hint(crate::keys::PAD, l));
     place("go-pad", &icons::LIST, "Pad", app.page == Page::Pad, hint, l).on_press(|s: &mut App| s.go(Page::Pad))
 }
 
