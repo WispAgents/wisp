@@ -156,7 +156,9 @@ pub fn view(app: &App, l: &Look) -> El {
     c = c.children(super::change::sections(app, false, l));
     if !ask.is_empty() {
         // the ones stuck on an agent that isn't answering are in its card
-        let held: Vec<String> = app.outage().map(|o| app.stuck_on(o)).into_iter().flatten().map(|x| x.0).collect();
+        let mut held: Vec<String> = app.outage().map(|o| app.stuck_on(o)).into_iter().flatten().map(|x| x.0).collect();
+        // and the ones a restart cut off in the corner's, until it's answered
+        held.extend(app.cut_card().into_iter().flat_map(|x| x.0));
         let ask: Vec<_> = ask.into_iter().filter(|x| !held.contains(x.0)).collect();
         c = c.child(col().key("asks").w_full().mt(24.0).gap(12.0).children(cards(app, &ask, l)));
     }

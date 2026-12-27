@@ -22,6 +22,7 @@ mod connect;
 mod context;
 pub mod cover;
 pub mod crew;
+mod cutoff;
 pub mod desk;
 mod device;
 mod dictate;
@@ -383,6 +384,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let under = app.scenes.under(if app.page == Page::New { On::Home } else { On::Page }, t.dark, 0.0);
     base = base
         .child(slide::across(col().key("page").grow(1.0).min_w(0.0).h_full().pb(keys).fill(made_of).children(under).child(page), &look));
+    base = base.children(cutoff::view(app, &look));
     if !phone {
         base = base.child(side::fold(&look)).child(side::search(app, &look));
     }

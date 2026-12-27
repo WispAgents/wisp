@@ -24,6 +24,7 @@ pub mod compose;
 pub mod cover;
 pub mod crew;
 pub mod crossing;
+pub mod cutoff;
 pub mod desk;
 pub mod devices;
 pub mod door;
@@ -469,6 +470,7 @@ fn escape(s: &mut App) -> bool {
         () if s.tiled() && s.tiles.full => s.tiles.full = false,
         () if s.panel.activity && s.narrow.get() => s.panel.activity = false,
         () if s.drawer => s.drawer = false,
+        () if s.cut_card().is_some() => s.not_now(),
         () if matches!(s.page, Page::Settings(_)) && !s.setting_q.text.is_empty() => s.setting_q = rune::TextEdit::new(""),
         () if s.leave_versus() => {}
         () if s.page != Page::New && !s.solo => s.go(Page::New),
