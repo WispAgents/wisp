@@ -91,8 +91,12 @@ pub struct Split {
 pub struct Layout {
     /// its tabs in the order you gave them, by key; empty, their own
     pub order: Vec<String>,
-    /// what it showed when it was put away
+    /// its panel was open when you left it; none, you haven't been there
+    pub open: Option<bool>,
+    /// what it showed last
     pub at: Option<Spot>,
+    /// the side discussion it was on, empty for one not started yet
+    pub side: Option<String>,
     pub split: Option<Split>,
 }
 
@@ -404,19 +408,43 @@ impl App {
 
     /// What it shows as you leave it, for when you're back.
     pub(crate) fn note_layout(&mut self) {
-        let Some(at) = self.spot() else { return };
+        let now = self.noted();
         if let Some(x) = self.layout_mut() {
-            x.at = Some(at);
+            *x = now;
         }
     }
 
-    /// What this task's panel comes back on: in two it's as you left it, and so is a file. Else what you're on stays.
-    pub(crate) fn last_spot(&self) -> Option<Spot> {
-        let x = self.layout()?;
-        x.at.clone().filter(|at| (x.split.is_some() || at.tab == Tab::File) && self.is_there(at))
+    fn noted(&self) -> Layout {
+        let was = self.layout().cloned().unwrap_or_default();
+        let side = match &self.beside {
+            _ if self.panel.fresh => Some(String::new()),
+            Some(b) => Some(b.t.task.clone()),
+            None => was.side,
+        };
+        Layout { open: Some(self.panel.tab.is_some()), at: self.spot().or(was.at), side, ..was }
     }
 
-    /// The open panel follows you to another task.
+    /// What this task's panel comes back on.
+    pub(crate) fn last_spot(&self) -> Option<Spot> {
+        self.layout()?.at.clone().filter(|at| self.is_there(at) && self.out(at.tab, at.nth).is_none())
+    }
+
+    /// The panel of the task you came to: open or not and on the tab you left it on. One you haven't been to yet has it
+    /// as it was where you came from.
+    pub(crate) fn come_layout(&mut self) {
+        match self.layout().and_then(|x| x.open) {
+            Some(false) => (self.panel.tab, self.panel.wide) = (None, false),
+            Some(true) if self.panel.tab.is_none() => self.panel.tab = Some(Tab::Review),
+            _ => {}
+        }
+        self.take_layout();
+        if self.in_sight(Tab::Preview) {
+            self.take_page(self.panel.nth);
+        }
+        self.read_panel();
+    }
+
+    /// The open panel turns to what this task's was on.
     pub(crate) fn take_layout(&mut self) {
         let Some(now) = self.spot() else { return };
         match self.last_spot() {
@@ -436,15 +464,14 @@ impl App {
     pub fn kept_layouts(&self) -> Value {
         let one = |x: &Layout| {
             let split = x.split.as_ref().map(|s| json!([s.other.kept(), s.second, s.keys, s.across, s.share]));
-            json!({ "order": x.order, "at": x.at.as_ref().map(Spot::kept), "split": split })
+            json!({ "order": x.order, "at": x.at.as_ref().map(Spot::kept), "split": split, "open": x.open, "side": x.side })
         };
-        let kept = |x: &Layout| !x.order.is_empty() || x.split.is_some() || x.at.as_ref().is_some_and(|a| a.tab == Tab::File);
         // the window may go with the task still open
         let mut all = self.layouts.clone();
-        if let (Some(id), Some(at)) = (self.page_task(), self.spot()) {
-            all.entry(id.to_owned()).or_default().at = Some(at);
+        if let Some(id) = self.page_task() {
+            all.insert(id.to_owned(), self.noted());
         }
-        let of = all.iter().filter(|(id, x)| kept(x) && (!self.loaded || self.task(id).is_some()));
+        let of = all.iter().filter(|(id, _)| !self.loaded || self.task(id).is_some());
         Value::Object(of.map(|(id, x)| (id.clone(), one(x))).collect())
     }
 
@@ -466,7 +493,8 @@ impl App {
             let at = v.get("at").and_then(Spot::of);
             // in two without what you were in there's no telling the halves apart
             let split = v.get("split").and_then(split).filter(|_| at.is_some());
-            Layout { order: words(v.get("order")), at, split }
+            let side = v.get("side").and_then(Value::as_str).map(str::to_owned);
+            Layout { order: words(v.get("order")), open: v.get("open").and_then(Value::as_bool), at, side, split }
         };
         self.layouts = v.as_object().into_iter().flatten().map(|(id, v)| (id.clone(), one(v))).collect();
         self.panel.both = self.layouts.values().any(|x| x.split.as_ref().is_some_and(|s| s.across));
@@ -640,6 +668,69 @@ mod tests {
         rt.update(|s, _| s.go(Page::Task("t".to_owned())));
         assert_eq!(rt.state.panel.tab, Some(Tab::File));
         assert_eq!(rt.state.opened("a.rs").map(|f| f.text.text.as_str()), Some("mine"));
+    }
+
+    #[test]
+    fn each_task_keeps_its_panel_open_or_not_and_on_its_tab() {
+        let mut rt = open(1500.0);
+        let of = |id: &str| {
+            let mut r = row(id);
+            (r.v["parentId"], r.v["sideOf"]) = (json!("t"), json!({ "id": "t", "title": "t" }));
+            r
+        };
+        let list = vec![row("t"), row("u"), row("v"), of("one"), of("two")];
+        let go = |rt: &mut Runtime<App>, id: &str| {
+            rt.update(|s, _| s.go(Page::Task(id.to_owned())));
+            rest(rt);
+            (rt.state.panel.tab, rt.state.beside.as_ref().map(|b| b.t.task.clone()))
+        };
+        rt.update(|s, _| {
+            s.hear(vec![News::Snapshot("list".to_owned(), list.clone())]);
+            s.open_sides();
+        });
+        let last = rt.state.beside.as_ref().unwrap().t.task.clone();
+        let other = if last == "one" { "two" } else { "one" };
+        rt.update(|s, _| s.open_beside(other));
+        let side = (Some(Tab::Side), Some(other.to_owned()));
+        assert_eq!(go(&mut rt, "u"), (Some(Tab::Review), None), "it has no discussion: its changes");
+        assert_eq!(go(&mut rt, "t"), side, "the one you were in, not the last");
+        go(&mut rt, "u");
+        rt.update(|s, _| s.show(None));
+        assert_eq!(go(&mut rt, "t"), side);
+        assert_eq!(go(&mut rt, "u"), (None, None), "closed there");
+        // by way of a page that is no task
+        rt.update(|s, _| s.go(Page::New));
+        assert_eq!(go(&mut rt, "t"), side);
+        rt.update(|s, _| s.show(Some(Tab::Notes)));
+        go(&mut rt, "u");
+        assert_eq!(go(&mut rt, "t").0, Some(Tab::Notes));
+        // one not started yet is there again, with its words
+        rt.update(App::new_side);
+        go(&mut rt, "u");
+        assert_eq!(go(&mut rt, "t"), (Some(Tab::Side), None));
+        assert!(rt.state.panel.fresh);
+
+        // another window
+        rt.update(|s, _| s.open_beside(other));
+        go(&mut rt, "u");
+        let (kept, again) = (rt.state.kept_layouts(), list.clone());
+        let mut b = Runtime::new(App::with(Link::offline()), crate::ui::view, (1500.0, 900.0), Env::default());
+        b.frame(0.02);
+        b.update(|s, _| {
+            s.take_layouts(&kept);
+            s.hear(vec![News::Snapshot("list".to_owned(), list)]);
+        });
+        assert_eq!(go(&mut b, "u"), (None, None));
+        assert_eq!(go(&mut b, "t"), side);
+        // a page opened at the task's own address, before the list is there
+        let mut c = Runtime::new(App::with(Link::offline()), crate::ui::view, (1500.0, 900.0), Env::default());
+        c.frame(0.02);
+        c.update(|s, _| s.take_layouts(&kept));
+        assert_eq!(go(&mut c, "t"), (Some(Tab::Side), None));
+        c.update(|s, _| {
+            s.hear(vec![News::Snapshot("list".to_owned(), again)]);
+        });
+        assert_eq!((c.state.panel.tab, c.state.beside.as_ref().map(|b| b.t.task.clone())), side);
     }
 
     #[test]
