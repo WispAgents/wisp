@@ -1,0 +1,24 @@
+<style>
+.home .solid #apps { margin-top: var(--far); }
+.home .cl-know { list-style: none; margin: 64px 0 0; padding: 0; display: grid; grid-template-columns: 3fr 5fr 4fr; gap: 24px 40px; }
+.home .cl-know li { margin: 0; } .home .cl-know h3 { font-size: 22px; line-height: 1.25; } .home .cl-know p { margin: 8px 0 0; color: var(--peat-soft); font-size: 17px; line-height: 1.5; max-width: 26em; text-wrap: pretty; }
+.cl-wave { display: block; width: 100%; overflow: visible; color: var(--key); }
+.cl-wave path { fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.home .see button { min-height: 44px; }
+.home .see button[aria-pressed=true] { background: var(--peat-ink); color: var(--peat); }
+.home .solid .see { background: color-mix(in srgb, var(--peat-ink) 9%, transparent); }
+.cl-w { opacity: 0; transition: opacity .18s; } .cl-w.on { opacity: 1; }
+#mockbar { position: fixed; z-index: 50; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: #111; box-shadow: 0 8px 30px rgb(0 0 0 / .35); }
+#mockbar a { color: #fff; font: 600 14px/36px system-ui; padding: 0 14px; border-radius: 8px; text-decoration: none; white-space: nowrap; } #mockbar a.on { background: #fff; color: #111; }
+@media (max-width: 700px) { .home .cl-know { grid-template-columns: 1fr; margin-top: 40px; } }
+@media (prefers-reduced-motion: reduce) { .cl-w { opacity: 1; } }
+</style>
+<script>
+const CL = { still: matchMedia('(prefers-reduced-motion: reduce)').matches,
+  words: (s) => s.split(' ').map((w) => `<span class="cl-w">${w}</span>`).join(' '),
+  speak(el, ms = 95) { const w = [...el.querySelectorAll('.cl-w')]; w.forEach((x) => x.classList.remove('on')); clearInterval(el.t); if (this.still) return; let i = 0; el.t = setInterval(() => { if (i >= w.length) return clearInterval(el.t); w[i++].classList.add('on'); }, ms); },
+  wave(svg, amp, ride) { const p = svg.querySelector('path'), W = 1000, H = 120; let t = 1.4, a = amp(), on = true;
+    const draw = () => { a += (amp() - a) * .08; let d = ''; for (let x = 0; x <= W; x += 5) { const env = Math.sin(Math.PI * x / W) ** 1.4, y = H / 2 + env * a * (Math.sin(x * .021 + t * 2.1) * .55 + Math.sin(x * .047 - t * 3) * .3 + Math.sin(x * .009 + t) * .4) * 44; d += `${x ? 'L' : 'M'}${x} ${y.toFixed(1)}`; } p.setAttribute('d', d); if (ride) ride((x) => { const e = Math.sin(Math.PI * x) ** 1.4; x *= W; return (e * a * (Math.sin(x * .021 + t * 2.1) * .55 + Math.sin(x * .047 - t * 3) * .3 + Math.sin(x * .009 + t) * .4) * 44) / H; }); };
+    new IntersectionObserver(([e]) => { on = e.isIntersecting; }).observe(svg); draw();
+    if (!this.still) (function f() { if (on) { t += .016; draw(); } requestAnimationFrame(f); })(); } };
+</script>

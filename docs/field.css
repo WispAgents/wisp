@@ -101,6 +101,15 @@ body { background: var(--bg); }
 .home .foot { position: relative; z-index: 5; margin: 0; padding: 0; border: 0; background: var(--peat); color: var(--peat-ink); } .home .foot-in { padding-block: 40px 64px; position: relative; } .home .foot-in::before { content: ''; position: absolute; inset: 0 var(--pad) auto; border-top: 1px solid var(--peat-line); }
 .home .foot h2 { font: 600 16px/1.4 var(--sans); letter-spacing: 0; text-transform: none; color: var(--peat-soft); margin: 0 0 8px; }
 
+/* ---------- a call: the window again, a picture for each view, all in one place ---------- */
+.home .calls .see { margin: 40px 0 16px; width: fit-content; max-width: 100%; background: color-mix(in srgb, var(--peat-ink) 9%, transparent); }
+.home .calls .see span { color: var(--peat-ink); } .home .calls .see label:hover span { background: color-mix(in srgb, var(--peat-ink) 10%, transparent); } .home .calls .see input:checked + span { background: var(--peat-ink); color: var(--peat); }
+.home .calls .view, .home .calls .says p { visibility: hidden; }
+.home .calls .says { display: grid; margin-top: 24px; } .home .calls .says p { grid-area: 1 / 1; margin: 0; color: var(--peat-soft); font-size: 18px; text-wrap: pretty; }
+.home .calls:has([value=talk]:checked) [data-call=talk],
+.home .calls:has([value=look]:checked) [data-call=look],
+.home .calls:has([value=choose]:checked) [data-call=choose],
+.home .calls:has([value=switch]:checked) [data-call=switch] { visibility: visible; }
 /* ---------- a team hub: what starts a job, who does it, what comes back ---------- */
 .home .runs { list-style: none; margin: 40px 0 0; padding: 0; border-top: 1px solid var(--peat-line); }
 .home .runs li { display: grid; grid-template-columns: 208px minmax(24px, 1fr) 232px minmax(24px, 1fr) 216px; gap: 0 24px; align-items: center; min-height: 104px; margin: 0; border-bottom: 1px solid var(--peat-line); font-size: 18px; }
@@ -141,5 +150,6 @@ body { background: var(--bg); }
   .home .facts, .home .rows li { grid-template-columns: 1fr; } .home .facts { gap: 16px; } .home .facts li { display: grid; grid-template-columns: 9.5rem 1fr; align-items: baseline; }
   .home .rows li { gap: 8px; padding: 24px 0; } .home .rows p:last-child { grid-column: auto; } .home .rows code { font-size: 14px; }
 }
+@media (max-width: 700px) { .home .calls .see { width: 100%; } .home .calls .see label { flex: 1 0 auto; } .home .calls .see span { min-width: 0; height: 44px; padding: 0 8px; } }
 @media (max-width: 360px) { .home .facts li { grid-template-columns: 1fr; } .home .rim { grid-template-columns: auto; justify-content: center; } .home .sits { display: none; } }
 @media (prefers-reduced-motion: reduce) { .home * { transition: none !important; } }

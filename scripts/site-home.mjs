@@ -49,6 +49,28 @@ function paint(line, file, esc) {
   return esc(line).replace(/^(\s*(?:- )?)([\w-]+)(?=:)/, '$1<i>$2</i>').replace(/([{,] )([\w-]+)(?=:)/g, '$1<i>$2</i>');
 }
 
+/** The app's window with a picture of it in; a phone gets the app as it is on a phone, in the same box. */
+const lights = '<span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>';
+function desk({ shot, DESK }, name, pocket, alt, o) {
+  const small = ['dark', 'light'].flatMap((t) => ['avif', 'webp'].map((x) => `<source media="(max-width: 700px)${t === 'dark' ? ' and (prefers-color-scheme: dark)' : ''}" type="image/${x}" srcset="/assets/app/${pocket}-${t}-390.${x} 390w, /assets/app/${pocket}-${t}-780.${x} 780w" sizes="90vw" />`)).join('');
+  return `<div class="desk">${lights}${shot(name, DESK, [1280, 800], alt, { sizes: '(max-width: 1240px) 90vw, 1120px', ...o }).replace('<picture>', `<picture>${small}`)}</div>`;
+}
+
+/* A call, four ways: real pictures of the app, on calls played to it (design/mockups/site-calls/take.mjs). */
+const CALLS = [
+  ['talk', 'Talk', 'You talk with one agent. It hands the work to others, so it’s always free to answer.', 'A call about a checkout that fails on Safari: the agent says two others are on it'],
+  ['look', 'Look', 'Before and after, a live page, or a walk through the code. Ask, and it’s on the screen.', 'A call showing a shop’s page before and after, with a handle to drag across'],
+  ['choose', 'Choose', 'Say which one, or press it.', 'A call showing three designs for a checkout to choose from'],
+  ['switch', 'Switch', 'Call another task without hanging up. The first one waits on hold, and its agents keep working.', 'Three calls as tabs: one is live, one is on hold, one needs you'],
+];
+const calls = (kit) => `<section id="calls" class="calls" aria-labelledby="calls-h">
+    <h2 id="calls-h">Call it. It shows you.</h2>
+    <p class="lead">A live voice call with your agent. Talk through what you’re building, and see it while you do.</p>
+    <fieldset class="see"><legend>On a call, you can</legend>${CALLS.map(([k, name], i) => `<label><input type="radio" name="call" value="${k}"${i ? '' : ' checked'} /><span>${name}</span></label>`).join('')}</fieldset>
+    <div class="win">${CALLS.map(([k, , , alt]) => `<div class="view" data-call="${k}">${desk(kit, `native-call-${k}`, `native-call-${k}-pocket`, alt)}</div>`).join('')}</div>
+    <div class="says">${CALLS.map(([k, , says]) => `<p data-call="${k}">${says}</p>`).join('')}</div>
+  </section>`;
+
 /** A team hub's jobs: what starts one, who does it, what comes back. */
 const RUNS = [
   ['An issue opens', ['triage'], 'Triager', 'The cause, in a comment'],
@@ -97,15 +119,12 @@ function views({ esc, shot, DESK, PHONE }) {
   const inTask = (f) => f.path.startsWith('tasks/');
   const name = (f) => f.path.split('/').pop().replace(/^[0-9a-f]{12}-/, '');
   const pick = (f, i) => `<label class="file${inTask(f) ? ' in' : ''}"><input type="radio" name="file" value="${i}"${i ? '' : ' checked'} /><span>${esc(name(f))}</span></label>`;
-  // a phone gets the app as it is on a phone, in the same box
-  const small = ['dark', 'light'].flatMap((t) => ['avif', 'webp'].map((x) => `<source media="(max-width: 700px)${t === 'dark' ? ' and (prefers-color-scheme: dark)' : ''}" type="image/${x}" srcset="/assets/app/native-pocket-${t}-390.${x} 390w, /assets/app/native-pocket-${t}-780.${x} 780w" sizes="90vw" />`)).join('');
-  const both = (pic) => pic.replace('<picture>', `<picture>${small}`);
   const code = DEMO.files.map((f, i) => `<figure class="page" data-file="${i}"><figcaption>.wisp/${esc(f.path)}</figcaption><ol tabindex="0" aria-label="${esc(name(f))}">${f.text.trimEnd().split('\n').map((l) => `<li><code>${paint(l, f.path, esc) || ' '}</code></li>`).join('')}</ol></figure>`).join('');
   const cli = DEMO.cli.map((c) => `<p><b>$ ${esc(c.cmd)}</b></p><pre>${esc(c.out.trimEnd())}</pre>`).join('');
   // the terminal app's screen, cell for cell: a wide one, and the one a phone's width gets
   const screen = (size, cols) => `<div class="screen ${size}" style="--cols:${cols};--rows:${DEMO.tui[size].length}">${DEMO.tui[size].map((row) => `<div>${row.map(([t, c]) => `<span${c ? ` class="${c}"` : ''} style="--n:${[...t].length}">${/low|high/.test(c) ? '' : esc(t)}</span>`).join('')}</div>`).join('')}</div>`;
   return `<div class="view v-app">
-        <div class="desk"><span class="lights"><i></i><i></i><i></i></span>${both(shot('native-task', DESK, [1280, 800], 'The desktop app: a finished task that limits /login, with the project’s other tasks beside it', { sizes: '(max-width: 1240px) 90vw, 1120px', eager: true }))}</div>
+        ${desk({ shot, DESK }, 'native-task', 'native-pocket', 'The desktop app: a finished task that limits /login, with the project’s other tasks beside it', { eager: true })}
         <div class="hand">${shot('native-home', PHONE, [390, 844], 'The phone app: two tasks work, four are finished', { sizes: '230px' })}</div>
       </div>
       <div class="view v-code">
@@ -166,6 +185,7 @@ export function homeBody(data, { REPO, DL, GRID, OS_ICON, esc, shot, DESK, PHONE
     </ul>
     <p class="more"><a class="btn" href="/docs/" data-cta="docs-home">Go to docs</a></p>
   </section>
+  ${calls({ shot, DESK })}
   ${hub}
   ${anywhere}
 </div>`;
