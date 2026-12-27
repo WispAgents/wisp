@@ -204,7 +204,7 @@ fn line(app: &App, id: &str, l: &Look) -> El {
         .h(LINE_H)
         .px(16.0)
         .center_y()
-        .radius(theme::round(14.0))
+        .radius(theme::round(12.0))
         .border(1.0, l.t.line)
         .child(text(words.to_owned()).font(theme::row()).color(l.t.mut_).truncate())
         .on_press(move |s: &mut App| {
