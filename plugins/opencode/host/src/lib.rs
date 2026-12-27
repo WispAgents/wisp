@@ -10,15 +10,18 @@
 mod driver;
 pub mod sessions;
 mod tools;
+mod websearch;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 
 use serde_json::Value;
 use wisp_harness_kit::protocol::{FileNote, attachment_note};
 use wisp_harness_kit::{Re, RunPaths};
 use wisp_kernel::{BoxFuture, Manifest, Plugin, Result, Setup};
-use wisp_opencode_core::{OpencodeArgs, OpencodeOptions, OpencodeParser, RATE_LIMIT_GRACE_MS, args, config, has_key, major_version};
+use wisp_opencode_core::{
+    OpencodeArgs, OpencodeOptions, OpencodeParser, RATE_LIMIT_GRACE_MS, args, config, has_key, major_version, with_web_search,
+};
 use wisp_runtime_api::harness::{
     BinaryPackage, ExecReq, HarnessFound, HarnessInfo, HarnessKeys, HarnessModel, HarnessRun, HarnessSys, KeyProvider, Launch,
     ResumeCommand, ResumeOptions, RunDriver, SetupTip, Stdin,
@@ -32,6 +35,9 @@ pub const DEFAULT_BIN: &str = "opencode";
 
 /// opencode 1's code mode: every MCP tool behind one `execute` tool that searches and calls them (ADR-0249).
 const CODE_MODE: &str = "OPENCODE_EXPERIMENTAL_CODE_MODE";
+
+/// opencode's inline config: it wins over every config file.
+const CONFIG: &str = "OPENCODE_CONFIG_CONTENT";
 
 static VERBOSE_MODEL: Re = Re::new(r"(?m)^([\w.-]+/\S+)\n(\{[\s\S]*?\n\})$");
 static PLAIN_MODEL: Re = Re::new(r"^[\w.-]+/\S+$");
@@ -86,12 +92,15 @@ fn data_home() -> String {
 pub struct OpencodeHarness {
     info: HarnessInfo,
     found: Mutex<Found>,
+    /// where nobody chose who searches the web yet: a run there carries a default. One never looked at isn't in it,
+    /// so a choice is never overridden unseen.
+    unchosen: Mutex<BTreeSet<websearch::Place>>,
     keys: HarnessKeys,
 }
 
 impl Default for OpencodeHarness {
     fn default() -> Self {
-        Self { info: info(), found: Mutex::new(Found::default()), keys: keys(&data_home()) }
+        Self { info: info(), found: Mutex::new(Found::default()), unchosen: Mutex::default(), keys: keys(&data_home()) }
     }
 }
 
@@ -157,7 +166,7 @@ pub fn launch(run: &HarnessRun, bin: &str, v2: bool, user_config: Option<&str>) 
     };
     let mut env = BTreeMap::new();
     if let Some(c) = config(user_config, &run.mcp_servers, &run.grants, mode(run.mode), run.delegating, run.capped, run.plan_commands) {
-        env.insert("OPENCODE_CONFIG_CONTENT".to_owned(), c);
+        env.insert(CONFIG.to_owned(), c);
     }
     // opencode 1 puts every MCP tool's whole schema in each request: Linear, wisp and the computer are 235,000 tokens, more
     // than most windows. opencode 2 has code mode on by itself; a value the user set stays.
@@ -285,11 +294,23 @@ impl Harness for OpencodeHarness {
     }
 
     /// A task can start before the first detect is in (a sandbox puts it off until its task runs): opencode 2 refuses
-    /// 1.x's flags, so its version has to be known first.
-    fn before_launch<'a>(&'a self, sys: &'a dyn HarnessSys, _run: &'a HarnessRun) -> BoxFuture<'a, ()> {
+    /// 1.x's flags, so its version has to be known first. And whether the user chose who searches the web, asked again before each run.
+    fn before_launch<'a>(&'a self, sys: &'a dyn HarnessSys, run: &'a HarnessRun) -> BoxFuture<'a, ()> {
         Box::pin(async move {
             if self.found().bin.is_none() {
                 self.find(sys).await;
+            }
+            if !self.found().v2 {
+                return;
+            }
+            let place = websearch::Place::of(run);
+            let chosen = place.chosen(sys).await;
+            if let Ok(mut u) = self.unchosen.lock() {
+                if chosen {
+                    u.remove(&place);
+                } else {
+                    u.insert(place);
+                }
             }
         })
     }
@@ -302,8 +323,15 @@ impl Harness for OpencodeHarness {
             .or(f.bin)
             .or_else(|| std::env::var("WISP_OPENCODE_BIN").ok().filter(|b| !b.is_empty()))
             .unwrap_or_else(|| DEFAULT_BIN.to_owned());
-        let user = run.env.get("OPENCODE_CONFIG_CONTENT").cloned().or_else(|| std::env::var("OPENCODE_CONFIG_CONTENT").ok());
-        Ok(launch(run, &bin, f.v2, user.as_deref()))
+        let user = run.env.get(CONFIG).cloned().or_else(|| std::env::var(CONFIG).ok());
+        let mut l = launch(run, &bin, f.v2, user.as_deref());
+        if f.v2 && self.unchosen.lock().is_ok_and(|u| u.contains(&websearch::Place::of(run))) {
+            let config = l.env.get(CONFIG).map(String::as_str).or(user.as_deref());
+            if let Some(c) = with_web_search(config, run.capped && run.mode != Mode::Auto) {
+                l.env.insert(CONFIG.to_owned(), c);
+            }
+        }
+        Ok(l)
     }
 
     fn driver(&self, run: &HarnessRun) -> Box<dyn RunDriver> {
@@ -529,5 +557,55 @@ mod tests {
         let args = h.launch(&run).map(|l| l.args).unwrap_or_default();
         assert!(args.windows(2).any(|w| w == ["--log-level", "error"]), "{args:?}");
         assert_eq!(sys.seen.lock().map(|s| s.len()).unwrap_or_default(), 1);
+    }
+
+    /// opencode 2 asks who may search the web the first time; `opencode run` can't, and failed the turn ("Cancelled a
+    /// request for input this run cannot answer: Web Search"). A run gets a provider unless the user chose one.
+    #[tokio::test]
+    async fn an_opencode_2_run_can_search_the_web_unless_the_user_chose_who_does() {
+        let dir = std::env::temp_dir().join(format!("wisp-oc-search-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("opencode")).unwrap();
+        let mut run = HarnessRun { cwd: "/w/app".into(), mode: Mode::Edits, ..HarnessRun::default() };
+        run.env.insert("XDG_DATA_HOME".into(), dir.to_string_lossy().into_owned());
+        let sys = |version: &str, file: Option<(&str, &str)>| FakeSys {
+            out: [("--version".to_owned(), (0, version.to_owned()))].into(),
+            files: file.map(|(p, t)| (p.to_owned(), t.to_owned())).into_iter().collect(),
+            ..FakeSys::default()
+        };
+        let search = async |sys: FakeSys, run: &HarnessRun| {
+            let h = OpencodeHarness::default();
+            h.before_launch(&sys, run).await;
+            let l = h.launch(run).unwrap();
+            let c = l.env.get(CONFIG).map(|c| serde_json::from_str::<Value>(c).unwrap()).unwrap_or_default();
+            (c["websearch"].clone(), c["permission"]["websearch"].clone())
+        };
+        let default = json!({ "provider": "random" });
+        let v2 = "opencode v2.6.7";
+        assert_eq!(search(sys(v2, None), &run).await, (default.clone(), Value::Null));
+        assert_eq!(search(sys("1.19.6", None), &run).await.0, Value::Null, "opencode 1 doesn't ask");
+        for f in ["/home/test/.config/opencode/opencode.json", "/w/app/.opencode/opencode.jsonc", "/w/opencode.json"] {
+            let off = "{ // mine\n \"websearch\": false,\n}";
+            assert_eq!(search(sys(v2, Some((f, off))), &run).await.0, Value::Null, "{f}");
+            assert_eq!(search(sys(v2, Some((f, r#"{"theme":"x"}"#))), &run).await.0, default, "{f}");
+        }
+
+        let capped = HarnessRun { capped: true, ..run.clone() };
+        assert_eq!(search(sys(v2, None), &capped).await, (default.clone(), json!("ask")), "a capped run's searches wait");
+
+        // chosen in opencode's own window, between two runs of one wisp
+        let h = OpencodeHarness::default();
+        let s = sys(v2, None);
+        h.before_launch(&s, &run).await;
+        assert!(h.launch(&run).unwrap().env.contains_key(CONFIG));
+        let db = rusqlite::Connection::open(dir.join("opencode").join("opencode.db")).unwrap();
+        db.execute_batch(
+            r#"CREATE TABLE kv (key text PRIMARY KEY, value text NOT NULL); INSERT INTO kv VALUES ('websearch:provider', '"exa"');"#,
+        )
+        .unwrap();
+        h.before_launch(&s, &run).await;
+        assert!(!h.launch(&run).unwrap().env.contains_key(CONFIG), "their provider stays");
+        drop(db);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
