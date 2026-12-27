@@ -409,7 +409,7 @@ impl App {
         }
         self.card = None;
         // a folder of its own and the pane kind: the wisp tells its agent how an app is written and where it goes
-        self.link.cmd("runtime.create", json!({ "prompt": words, "ext": { "wisp.stuff": { "kind": "pane" } } }), self.created());
+        self.begin_task_here(json!({ "prompt": words, "ext": { "wisp.stuff": { "kind": "pane" } } }));
     }
 
     pub fn add_starter(&mut self, id: &str) {
