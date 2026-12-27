@@ -540,5 +540,32 @@
       "run.js": "const said = (n) => `${n} ${n === 1 ? 'turn' : 'turns'}`;\nconst count = async () => {\n  const tasks = await wisp.call('runtime.list', {});\n  let all = 0;\n  for (const t of tasks) {\n    all += t.turnCount;\n    if (!t.turnCount) continue;\n    wisp.mark(t.id, { text: said(t.turnCount) });\n    wisp.under(t.id, [{ text: said(t.turnCount), tone: 'good' }, { text: `On ${t.branch || 'no branch'}` }]);\n  }\n  wisp.foot([{ text: `${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'}` }, { text: said(all), tone: 'good' }, { text: 'Count again', action: 'count' }]);\n};\nwisp.on('action.count', count);\nwisp.on('task.done', count);\ncount();\n\n// \"Seq Scan on tasks  812 ms\", one a line\nwisp.draw('explain', ({ text }) => {\n  const rows = text.split('\\n').map((l) => l.match(/^\\s*(.+?)\\s+([\\d.]+) ms$/)).filter(Boolean);\n  if (!rows.length) return null;\n  return { c: 'Stack', p: { gap: '1' }, k: [\n    { c: 'Text', p: { size: 'sm', tone: 'muted' }, k: ['Query plan'] },\n    ...rows.map(([, what, ms]) => ({ c: 'Inline', p: { justify: 'between' }, k: [\n      { c: 'Text', k: [what] },\n      { c: 'Text', p: { weight: 'medium', tone: ms > 100 ? 'bad' : 'good' }, k: [`${ms} ms`] },\n    ] })),\n  ] };\n});\n",
       "tab.js": "wisp.on('task', (t) => wisp.render({ c: 'Stack', p: { gap: '2' }, k: [\n  { c: 'Text', p: { weight: 'semibold' }, k: [t.title] },\n  { c: 'ListRow', p: { title: 'Project', sub: t.project || 'None' } },\n  { c: 'ListRow', p: { title: 'Branch', sub: t.branch || 'None' } },\n  { c: 'ListRow', p: { title: 'Folder', sub: t.folder } },\n] }));\n"
     }
+  },
+  {
+    "ask": "Tell every agent to write commits in English, let me type \"ship it\" for the long version, and never let me ask for a force push",
+    "manifest": {
+      "wispPlugin": 1,
+      "id": "user.house",
+      "name": "House rules",
+      "version": "1.0.0",
+      "api": "^1",
+      "description": "What every agent is told, a short way to say a long prompt, and one that's never sent.",
+      "contributes": {
+        "prompts": {
+          "tell": "Write commit messages in English, in the present tense.",
+          "rules": [
+            {
+              "match": "^ship it$",
+              "replace": "Run the tests. If they pass, commit and open a pull request."
+            },
+            {
+              "match": "\\bforce.?push\\b",
+              "refuse": "we never force push: ask for a new commit instead"
+            }
+          ]
+        }
+      }
+    },
+    "files": {}
   }
 ]

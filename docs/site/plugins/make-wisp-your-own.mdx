@@ -225,7 +225,27 @@ wisp.on('task.done', (task) => wisp.mark(task.id, { text: 'new', tone: 'accent' 
 It can read your tasks and keep its own data. Anything more is asked for on a `// may:` line. It has no files and no network, like
 every plugin's code. A key that wisp or another plugin has stays theirs until you free it in Settings, *Keys*.
 
-## 8. Write one yourself
+## 8. House rules for prompts
+
+A plugin with no code can tell every agent something, and look at what you type before it goes:
+
+```json
+"contributes": {
+  "prompts": {
+    "tell": "Write commit messages in English, in the present tense.",
+    "rules": [
+      { "match": "^ship it$", "replace": "Run the tests. If they pass, commit and open a pull request." },
+      { "match": "JIRA-(\\d+)", "replace": "https://jira.example.com/JIRA-$1" },
+      { "match": "force.?push", "refuse": "we never force push" }
+    ]
+  }
+}
+```
+
+`match` is a regular expression. A rule has one of `replace`, `add` (words after the prompt) and `refuse`. You see the prompt as it was
+sent, and what subagents and schedules write is left alone.
+
+## 9. Write one yourself
 
 A plugin is a folder with a `wisp-plugin.json`:
 

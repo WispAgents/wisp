@@ -413,6 +413,8 @@ fn looks(m: &Manifest, files: &BTreeMap<String, String>, pictures: Option<&Pictu
         r.does.extend(wisp_kernel::look::words(l));
         scenes(l, files, pictures, r);
     }
+    r.does.extend(crate::prompts::words(m));
+    r.problems.extend(crate::prompts::problems(m));
     if let Some(p) = m.contributes.get("partStyles") {
         r.notes.extend(crate::part_styles::ignored(p));
     }
