@@ -11,6 +11,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   command it may not run, like changing your settings, says why.
 - **A new task no longer reads as finished while its worktree is made.** For those few seconds it sat in *Needs you* on every
   screen and phones got a "finished" notification just as it started. It's in *Working* from the start now.
+- **A new task opens right after you press Send.** With a worktree of its own it took 2 to 5 seconds, the time to make it. Its page is
+  there at once now, with your prompt in it and *Getting ready* until the agent starts. On desktop, phones and web.
 - **Start a task from any app no longer closes the app.** On a Mac, switching it on crashed wisp while its place in the menu bar
   was made.
 - **Backspace deletes an empty first line of the Pad.** It did nothing there, so the only line couldn't be deleted with it.
