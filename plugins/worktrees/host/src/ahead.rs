@@ -1,4 +1,4 @@
-//! A worktree made ahead (ADR-0198, ADR-0290, `worktrees.makeAhead`): while you type a task in New task, its project gets
+//! A worktree made ahead (ADR-0198, ADR-0293, `worktrees.makeAhead`): while you type a task in New task, its project gets
 //! one spare worktree, made from the base and prepared (its ignored files copied, its setup run) as a task's would be.
 //! Send's `worktrees.create` takes it when it still fits (the same folder launched from, the base unmoved, the same setup
 //! hold), waiting for one still being made, and only renames its branch to the task's; else a fresh one is made.

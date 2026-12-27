@@ -1,4 +1,4 @@
-# ADR-0290: a worktree made while you type is on by default, and cleans up after itself
+# ADR-0293: a worktree made while you type is on by default, and cleans up after itself
 
 - Status: accepted
 - Date: 2026-12-27
