@@ -368,7 +368,7 @@ async fn an_interrupting_follow_up_keeps_the_process() {
     r.parked_soon(&id).await;
 }
 
-/// ADR-0275: one that does short jobs too keeps its task's mode, only the argument makes it one, and in Plan it only talks.
+/// ADR-0277: one that does short jobs too keeps its task's mode, only the argument makes it one, and in Plan it only talks.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_talking_run_that_works_keeps_its_mode() {
     use wisp_runtime_api::model::Mode;

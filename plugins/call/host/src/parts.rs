@@ -115,7 +115,7 @@ impl SessionFlags for Part {
     }
     fn flags(&self, _session: &str, ext: &Value) -> SessionInfo {
         let talks = ext.pointer("/wisp.runtime/talk").and_then(Value::as_bool) == Some(true);
-        // `approve` is there only for a run that asks: one that does short jobs itself (ADR-0275)
+        // `approve` is there only for a run that asks: one that does short jobs itself (ADR-0277)
         let names = [TOOL, PUT, FIND, READ, "approve"];
         SessionInfo { only: if talks { names.map(str::to_owned).to_vec() } else { Vec::new() }, ..SessionInfo::default() }
     }

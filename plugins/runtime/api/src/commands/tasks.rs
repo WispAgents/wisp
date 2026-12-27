@@ -331,7 +331,7 @@ pub struct StartArgs {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(as = "Option<bool>", optional)]
     pub talk: bool,
-    // ADR-0275
+    // ADR-0277
     /// with `talk`: it does short jobs itself too, with its harness's tools and in its task's mode (never in Plan, where
     /// it only talks). Additive (2026-12-27).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

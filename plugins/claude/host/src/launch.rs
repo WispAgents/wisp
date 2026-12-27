@@ -21,7 +21,7 @@ const LEAN: [&str; 7] =
 /// A run that only talks (`HarnessRun::talk`, ADR-0242): no tools but wisp's and Read, which is how it sees what the user
 /// puts on the call (ADR-0269); none of the project's hooks, servers or skills. Less to read, too, before its first word.
 const TALK: [&str; 6] = ["--tools", "Read", "--strict-mcp-config", "--setting-sources", "user", "--disable-slash-commands"];
-/// One that does short jobs too (`HarnessRun::works`, ADR-0275): the tools for that, and the project's own rules and hooks,
+/// One that does short jobs too (`HarnessRun::works`, ADR-0277): the tools for that, and the project's own rules and hooks,
 /// which hold here as in any task. No agents of its own and no skills: a long job is a helper's.
 const WORKS: [&str; 4] = ["--tools", "Read,Edit,Write,Bash,Glob,Grep", "--strict-mcp-config", "--disable-slash-commands"];
 /// A repo the user hasn't trusted: none of its hooks or MCP servers (v1 claude.js:25).
@@ -767,7 +767,7 @@ mod tests {
         assert_eq!(flag(&a, "--input-format"), "stream-json");
     }
 
-    /// ADR-0275: one that does short jobs has the tools for them, in its task's mode, and asks as any task does.
+    /// ADR-0277: one that does short jobs has the tools for them, in its task's mode, and asks as any task does.
     #[test]
     fn a_talk_run_that_works_has_the_tools_and_asks() {
         let r = HarnessRun {

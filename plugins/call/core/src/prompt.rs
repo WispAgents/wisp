@@ -1,7 +1,7 @@
 //! What the call agent is told (ADR-0242 §1, §2; tried on three models in `spikes/call-bench/call.py`).
 
 /// The system prompt's part for the agent on a call, with the names of its tools. `works`: it does short jobs itself
-/// (ADR-0275).
+/// (ADR-0277).
 #[must_use]
 pub fn rules(hand_off: &str, put: &str, find: &str, works: bool) -> String {
     let who = if works {

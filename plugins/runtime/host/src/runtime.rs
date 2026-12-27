@@ -114,7 +114,7 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 }
 
 /// Only the argument makes a task talk (ADR-0242): one a caller wrote in the slot itself is dropped.
-/// With `works` it keeps its mode, and does short jobs in it (ADR-0275).
+/// With `works` it keeps its mode, and does short jobs in it (ADR-0277).
 fn only_talks(talk: bool, works: bool, s: &mut Session, own: &mut serde_json::Map<String, serde_json::Value>) {
     own.remove("talk");
     own.remove("works");

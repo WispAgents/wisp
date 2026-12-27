@@ -567,7 +567,7 @@ impl Runtime {
         });
         let last = self.last_turn(a.id.as_str()).await?;
         // a side discussion does what it wants: no card for its commands or its writes (ADR-0239). A call about a
-        // task is one too, but what it heard may not be what you said: its short jobs ask as the task would (ADR-0275)
+        // task is one too, but what it heard may not be what you said: its short jobs ask as the task would (ADR-0277)
         if crate::run::is_side(&s) && !s.talks() {
             return Ok(json!({ "behavior": "allow", "updatedInput": a.input }));
         }

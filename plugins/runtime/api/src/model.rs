@@ -645,7 +645,7 @@ impl Session {
         self.ext_of("wisp.runtime").get("talk").and_then(Value::as_bool) == Some(true)
     }
 
-    /// It talks and does short jobs itself (`StartArgs::works`, ADR-0275). In Plan it only talks.
+    /// It talks and does short jobs itself (`StartArgs::works`, ADR-0277). In Plan it only talks.
     pub fn works(&self) -> bool {
         self.talks() && self.mode != Mode::Plan && self.ext_of("wisp.runtime").get("works").and_then(Value::as_bool) == Some(true)
     }

@@ -2,7 +2,7 @@
 //!
 //! The one who answers is an agent of the call's own: a side discussion of the task that only talks (`StartArgs::talk`)
 //! and gives every job to a helper, so it is always free; or does the short ones itself, where Settings says so
-//! (`StartArgs::works`, ADR-0275). It says what goes in `<say>`; the voice is wisp.voice's.
+//! (`StartArgs::works`, ADR-0277). It says what goes in `<say>`; the voice is wisp.voice's.
 
 mod calls;
 mod parts;

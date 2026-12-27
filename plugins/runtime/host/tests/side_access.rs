@@ -168,7 +168,7 @@ async fn a_proposal_from_before_is_still_applied_or_discarded() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
-/// ADR-0275: a call about a task is a side discussion that asks: what it heard may not be what was said.
+/// ADR-0277: a call about a task is a side discussion that asks: what it heard may not be what was said.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_call_about_a_task_never_runs_a_command_unasked() {
     let r = rig_on(Recorder::default(), vec![Fake::harness()]).await;

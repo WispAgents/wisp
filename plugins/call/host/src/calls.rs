@@ -401,7 +401,7 @@ struct Line {
     /// the sentences the floor thinks are being played, by number
     unplayed: VecDeque<(u32, String)>,
     helpers: Vec<Helping>,
-    /// what the call's own agent asks the user, doing a short job itself (ADR-0275)
+    /// what the call's own agent asks the user, doing a short job itself (ADR-0277)
     own: (Look, Option<Question>),
     /// it does short jobs itself
     works: bool,

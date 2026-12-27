@@ -106,7 +106,7 @@ pub struct HarnessRun {
     /// that can't take its tools away runs it in Plan, which every talk run is in. Additive (2026-12-25).
     #[serde(default)]
     pub talk: bool,
-    /// with `talk`: it has the tools for a short job, in `mode` (ADR-0275). Additive (2026-12-27).
+    /// with `talk`: it has the tools for a short job, in `mode` (ADR-0277). Additive (2026-12-27).
     #[serde(default)]
     pub works: bool,
 }

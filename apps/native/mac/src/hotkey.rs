@@ -1,11 +1,32 @@
-//! One key that reaches the app from any other. Carbon's hot keys say when it goes down and when it comes up, and need no
-//! permission: the app hears this key and no other.
+//! The keys that reach the app from any other. Carbon's hot keys say when one goes down and when it comes up, and need no
+//! permission: the app hears these keys and no other.
 
 use std::ffi::c_void;
 use std::sync::OnceLock;
 
-type Said = Box<dyn Fn(bool) + Send + Sync>;
+type Said = Box<dyn Fn(Key, bool) + Send + Sync>;
 static SAID: OnceLock<Said> = OnceLock::new();
+
+/// Each with ⌥.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Key {
+    /// W: a new task
+    Task,
+    /// C: a call's window
+    Call,
+}
+
+impl Key {
+    const ALL: [Self; 2] = [Self::Task, Self::Call];
+
+    /// By its place on the keyboard.
+    fn code(self) -> u32 {
+        match self {
+            Self::Task => 13,
+            Self::Call => 8,
+        }
+    }
+}
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -24,8 +45,8 @@ const KEYBOARD: u32 = u32::from_be_bytes(*b"keyb");
 const PRESSED: u32 = 5;
 const RELEASED: u32 = 6;
 const OPTION: u32 = 0x0800;
-/// W, by its place on the keyboard.
-const W: u32 = 13;
+const DIRECT: u32 = u32::from_be_bytes(*b"----");
+const HOT_KEY: u32 = u32::from_be_bytes(*b"hkid");
 
 type Handler = extern "C" fn(*mut c_void, *mut c_void, *mut c_void) -> i32;
 
@@ -43,13 +64,21 @@ unsafe extern "C" {
     fn RegisterEventHotKey(code: u32, mods: u32, id: KeyId, target: *mut c_void, options: u32, out: *mut *mut c_void) -> i32;
     fn UnregisterEventHotKey(key: *mut c_void) -> i32;
     fn GetEventKind(event: *mut c_void) -> u32;
+    fn GetEventParameter(event: *mut c_void, name: u32, kind: u32, was: *mut u32, room: usize, size: *mut usize, out: *mut c_void) -> i32;
 }
 
 extern "C" fn heard(_: *mut c_void, event: *mut c_void, _: *mut c_void) -> i32 {
     // SAFETY: the dispatcher lends a live event for this call.
     let kind = unsafe { GetEventKind(event) };
-    if let Some(f) = SAID.get() {
-        f(kind == PRESSED);
+    let mut id = KeyId { signature: 0, id: 0 };
+    // SAFETY: as above, and `id` has the room it's told of.
+    let said = unsafe {
+        let (none, room) = (std::ptr::null_mut(), size_of::<KeyId>());
+        GetEventParameter(event, DIRECT, HOT_KEY, none, room, std::ptr::null_mut(), (&raw mut id).cast())
+    };
+    let key = Key::ALL.into_iter().find(|k| said == 0 && k.code() == id.id);
+    if let (Some(f), Some(key)) = (SAID.get(), key) {
+        f(key, kind == PRESSED);
     }
     0
 }
@@ -65,7 +94,7 @@ impl Drop for Held {
 }
 
 /// Who is told each time a key goes down (true) or comes up. The first one stays. On the main thread.
-pub fn on_key(f: impl Fn(bool) + Send + Sync + 'static) {
+pub fn on_key(f: impl Fn(Key, bool) + Send + Sync + 'static) {
     if SAID.set(Box::new(f)).is_err() {
         return;
     }
@@ -76,12 +105,12 @@ pub fn on_key(f: impl Fn(bool) + Send + Sync + 'static) {
     }
 }
 
-/// Takes ⌥W. None: another app has it.
+/// Takes this key. None: another app has it.
 #[must_use]
-pub fn hold() -> Option<Held> {
+pub fn hold(which: Key) -> Option<Held> {
     let mut key = std::ptr::null_mut();
-    let id = KeyId { signature: u32::from_be_bytes(*b"wisp"), id: 1 };
+    let id = KeyId { signature: u32::from_be_bytes(*b"wisp"), id: which.code() };
     // SAFETY: `key` is written before it returns.
-    let said = unsafe { RegisterEventHotKey(W, OPTION, id, GetEventDispatcherTarget(), 0, &raw mut key) };
+    let said = unsafe { RegisterEventHotKey(which.code(), OPTION, id, GetEventDispatcherTarget(), 0, &raw mut key) };
     (said == 0 && !key.is_null()).then_some(Held(key))
 }
