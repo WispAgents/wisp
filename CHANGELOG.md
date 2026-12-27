@@ -5,10 +5,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **A team's hub works on GitLab repos**, on gitlab.com and your own server. Give it an access token
+  (`wisp team secret <team> GITLAB_TOKEN`) and it clones, fetches and pushes with it, as its agents and sandboxes do; a clone
+  that fails says which token is missing. Webhook triggers take GitLab's `X-Gitlab-Token` (`header: X-Gitlab-Token`). The
+  secret for a server with a `-` in its name now has `__` there (`GITLAB_TOKEN_MY__GIT_ACME_COM`); the old name still works (ADR-0290).
+- **Pick the speech model that hears you.** Settings → Calls → *What hears you*: Accurate (Parakeet v3) makes half the mistakes of
+  Fast on English spoken with an accent, when you dictate and on calls. It's slower and downloads 490 MB the first time you talk.
+  Fast stays the default (ADR-0292).
+
 ### Fixed
 
 - **A task's buttons stay at the right when Activity is open.** With *Tasks side by side* on, Activity stood beside the whole page and
   pushed them to its left. It's part of its task now, under the task's title and buttons, also with several on screen.
+- **The box over your other apps answers you.** Esc closes it and keeps your words. Once you send a task, a line at the bottom of the
+  screen says it's starting, that it started, or why it didn't. In the menu bar wisp is its mark instead of its name, and its window
+  lists your newest finished tasks under what's working, each with its agent and how long ago. Esc closes that one too.
 - **A call hears you from the moment you press it.** What you said before the agent's hello was lost, or lost its beginning: the app
   threw your voice away until the voice had loaded. It's kept now (the last 10 seconds) and heard as soon as the call is picked up.
   A short sentence is no longer taken for a cough when the computer is busy, either.
@@ -16,10 +29,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   command it may not run, like changing your settings, says why.
 - **A new task no longer reads as finished while its worktree is made.** For those few seconds it sat in *Needs you* on every
   screen and phones got a "finished" notification just as it started. It's in *Working* from the start now.
+- **A new task's agent starts sooner.** Its worktree is made while you type, so Send doesn't wait for it. One you don't send is
+  removed 3 minutes after your last key, or as soon as you type for another project. Settings → Worktrees → *Make it while you
+  type* turns it off (ADR-0293).
+- **A task's folder is safe with *Make it while you type* on.** Clearing unused worktrees could remove one a task had taken.
 - **A new task opens right after you press Send.** With a worktree of its own it took 2 to 5 seconds, the time to make it. Its page is
   there at once now, with your prompt in it and *Getting ready* until the agent starts. On desktop, phones and web.
 - **Start a task from any app no longer closes the app.** On a Mac, switching it on crashed wisp while its place in the menu bar
   was made.
+- **A shared task opens in the app.** *Open in wisp* on a share's page only opened a browser, on an empty New task. It now has
+  *Open in the app*, on Mac, Windows, Linux (the .deb) and phones, and the shared task is there in New task, in the browser too.
+  The app has to be this version or later.
+- **A shared task can be imported.** Its card in New task has *Import as a task* for every share, with the answers if they were
+  shared. It was there only for a kind of share the app never makes. `wisp open <link> --import` takes them all too.
+- **A team you change while a queued follow-up starts stays changed.** The follow-up's start put the task's old team back.
 - **Backspace deletes an empty first line of the Pad.** It did nothing there, so the only line couldn't be deleted with it.
 
 ## [1.0.0-alpha.52] - 2026-12-27
@@ -87,6 +110,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   hold, and its helpers go on. Your calls are tabs at the top of the call's page, with *Needs you* on one that waits for your
   answer; press one to go back to it, and its agent goes on from where it was and tells you what came meanwhile. The small window
   and the phone's bar say how many are on hold, and a press switches. Hang up ends only the call you're on (ADR-0276).
+- **Put the call you're on on hold.** Hold is beside Mute: the microphone is free, its helpers go on, and Resume takes it up again. All
+  your calls can be on hold at once, with none hung up (ADR-0294).
 - **Pick the voice you talk with on a call.** Settings has a page for Calls, and *Voice on a call* there has the twelve voices: you hear
   each as you pick it. On a call it's in the top bar, and the agent speaks with the new one from its next sentence. A crew member with no
   voice of their own has this one; their *Edit* plays them too. Until now only a crew member's voice could be changed (ADR-0271).

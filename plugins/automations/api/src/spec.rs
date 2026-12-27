@@ -69,7 +69,7 @@ pub struct TriggerSpec {
     pub secret: String,
     /// webhook: the header that signs each call (`X-Hub-Signature-256`, `Sentry-Hook-Signature`, `Linear-Signature`,
     /// `X-PagerDuty-Signature`): an HMAC-SHA256 of the body under the secret, hex, with or without `sha256=`/`v1=`.
-    /// With it the secret is never sent, only checked (v1 hooks.js `hmacOk`).
+    /// With it the secret is never sent, only checked (v1 hooks.js `hmacOk`). `X-Gitlab-Token` is GitLab's: the secret itself.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub header: String,
     /// chat.message: who may (names or ids; `anyone` for an open channel)

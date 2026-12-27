@@ -42,25 +42,22 @@ fn s<'a>(v: &'a Value, k: &str) -> &'a str {
     v.get(k).and_then(Value::as_str).unwrap_or("")
 }
 
-/// The ways in (#8), as the page's "Open in wisp" menu holds them. Signed in to this grid, the cloud wisp, its New task
-/// holding this link as text (`?share=`, which the wisp takes only as a share link and never sends: the person presses
-/// Send, and the share imports); anywhere, wisp on this computer (its page at wisp's default address, New task holding
-/// the link the same way); and for someone with no wisp at all, where to get it and the command. Not
-/// `wisp://open/<id>`: no wisp registers that scheme, so the button did nothing (owner, 2026-11-21). Then what this
-/// link is: its name on the grid, its version, who may open it.
+/// The ways in (#8), as the page's "Open in wisp" menu holds them, each with New task holding this link (`?share=`,
+/// which the wisp takes only as a share link and never sends). First the app (`wisp://`, which its installers and the
+/// phone apps register); signed in to this grid, the cloud wisp; wisp's page in this browser, at its default address.
+/// A browser says nothing when no app has the scheme, and this page may run no script to notice, so the menu says
+/// it. Then where to get wisp, the command, and what this link is: its name on the grid, its version, who may open it.
 fn ways(c: &ShareCard, public_url: &str) -> String {
     let link = format!("{public_url}/s/{}", c.id);
     let cloud = if c.signed_in {
-        format!(
-            r#"<a href="{}">Open in your cloud wisp</a><p class="small">It waits in New task there. Press Send to import it.</p>"#,
-            esc(&super::home::wisp_at(&format!("/?share={}", crate::http::encode_component(&link))))
-        )
+        format!(r#"<a href="{}">Open in your cloud wisp</a>"#, esc(&super::home::wisp_at(&share_at(&link))))
     } else {
         String::new()
     };
     format!(
-        r#"{cloud}<a href="{local}">Open in wisp on this computer</a><a href="https://trywisp.dev" target="_blank" rel="noopener">Get wisp</a><hr><p class="small">Or in a terminal: <code>wisp open {link}</code></p><p class="small">Version {v}. {who} Its name: <code>{src}</code></p>"#,
-        local = esc(&local_wisp_at(&link)),
+        r#"<a href="{app}">Open in the app</a>{cloud}<a href="{local}">Open in this browser</a><a href="https://trywisp.dev" target="_blank" rel="noopener">Get wisp</a><p class="small">Nothing opens? Get the app, or update it.</p><hr><p class="small">Or in a terminal: <code>wisp open {link}</code></p><p class="small">Version {v}. {who} Its name: <code>{src}</code></p>"#,
+        app = esc(&format!("wisp://{}", share_at(&link))),
+        local = esc(&format!("http://127.0.0.1:4477{}", share_at(&link))),
         link = esc(&link),
         v = c.version,
         who = match c.access.as_str() {
@@ -73,10 +70,9 @@ fn ways(c: &ShareCard, public_url: &str) -> String {
     )
 }
 
-/// wisp on the reader's computer, at its default address (`wisp serve`, the desktop app: 127.0.0.1:4477), with New
-/// task holding `link` (`?share=`, packages/client nav-url.ts `shareLinkOf`): pressing Send imports it.
-fn local_wisp_at(link: &str) -> String {
-    format!("http://127.0.0.1:4477/?share={}", crate::http::encode_component(link))
+/// New task holding `link`, on any wisp (apps/native route.rs `share_of`).
+fn share_at(link: &str) -> String {
+    format!("/?share={}", crate::http::encode_component(link))
 }
 
 /// `grid://<wbr>handle/<wbr>key`: the reference may wrap after `://` and each `/`, and nowhere else (QA round 6 #16).
@@ -258,13 +254,14 @@ mod tests {
         let mut c =
             ShareCard { id: "abc".into(), kind: "task".into(), title: "T".into(), access: "password".into(), ..ShareCard::default() };
         let out = share_page(&cfg(), &c, &json!({}), None);
-        // signed out: wisp on this computer is the way, with where to get wisp
-        let here = "http://127.0.0.1:4477/?share=http%3A%2F%2Fwisp.localhost%3A8080%2Fs%2Fabc";
-        assert!(out.contains(&format!(r#"<a href="{}">Open in wisp on this computer</a>"#, esc(here))), "{out}");
-        assert!(!out.contains("wisp://"), "no wisp registers wisp://: the button did nothing");
+        // signed out: the app, then wisp's page in this browser, with where to get wisp
+        let app = r#"<a href="wisp:///?share=http%3A%2F%2Fwisp.localhost%3A8080%2Fs%2Fabc">Open in the app</a>"#;
+        let here = r#"<a href="http://127.0.0.1:4477/?share=http%3A%2F%2Fwisp.localhost%3A8080%2Fs%2Fabc">Open in this browser</a>"#;
+        assert!(out.contains(&format!("{app}{here}")), "{out}");
+        assert!(out.contains("Nothing opens? Get the app, or update it."));
         assert!(out.contains("<a href=\"https://trywisp.dev\"") && out.contains("It opens with its password."));
         assert!(!out.contains("Open in your cloud wisp"));
-        // signed in to the grid: the cloud wisp first, New task there filled with this link (never sent), this computer second
+        // signed in to the grid: the cloud wisp too, New task there filled with this link (never sent)
         c.signed_in = true;
         let inn = share_page(&cfg(), &c, &json!({}), None);
         let to = "/go?path=%2F%3Fshare%3Dhttp%253A%252F%252Fwisp.localhost%253A8080%252Fs%252Fabc";
@@ -272,8 +269,7 @@ mod tests {
             super::super::home::wisp_at(&format!("/?share={}", crate::http::encode_component("http://wisp.localhost:8080/s/abc"))),
             to
         );
-        assert!(inn.contains(&format!(r#"<a href="{}">Open in your cloud wisp</a>"#, esc(to))), "{inn}");
-        assert!(inn.contains(&format!(r#"<a href="{}">Open in wisp on this"#, esc(here))) && inn.contains("Press Send to import it"));
+        assert!(inn.contains(&format!(r#"{app}<a href="{}">Open in your cloud wisp</a>{here}"#, esc(to))), "{inn}");
         assert!(!inn.contains("data-copy") && !inn.contains("paste the link"));
     }
 

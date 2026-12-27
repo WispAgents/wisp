@@ -45,11 +45,20 @@ pub fn said(m: impl Into<String>) -> ForgeError {
 impl Api {
     /// Whatever GitLab answered; an error only when it wasn't reached. `path`: under `/api/v4`.
     pub async fn send(&self, site: &Site, method: &str, path: &str, body: Option<&Value>) -> ForgeResult<Answer> {
-        let token = services::reveal(&self.ctx, &site.secret()).await.map_err(|e| said(format!("{}: {}", site.secret(), e.message)))?;
-        match token.map(|t| t.trim().to_owned()).filter(|t| !t.is_empty()) {
+        match self.token(site).await? {
             Some(token) => self.with_token(site, method, path, body, &token).await,
             None => self.with_glab(site, method, path, body).await,
         }
+    }
+
+    async fn token(&self, site: &Site) -> ForgeResult<Option<String>> {
+        for name in [site.secret(), site.old_secret()] {
+            let token = services::reveal(&self.ctx, &name).await.map_err(|e| said(format!("{name}: {}", e.message)))?;
+            if let Some(t) = token.map(|t| t.trim().to_owned()).filter(|t| !t.is_empty()) {
+                return Ok(Some(t));
+            }
+        }
+        Ok(None)
     }
 
     async fn with_token(&self, site: &Site, method: &str, path: &str, body: Option<&Value>, token: &str) -> ForgeResult<Answer> {

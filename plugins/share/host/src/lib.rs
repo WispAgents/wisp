@@ -7,7 +7,7 @@
 //! - `share.bundle`: the same, signed with this wisp's ed25519 key (made once, kept in secrets).
 //! - `share.open {bundle}`: checks the signature against the key it carries, says who signed it and what
 //!   it needs that this wisp lacks (a harness, a plugin).
-//! - `share.import {bundle}`: a `full` share as a read-only task (`runtime.adopt`), to read or fork.
+//! - `share.import {bundle}`: a share as a read-only task (`runtime.adopt`), with as much of it as was shared.
 //!
 //! - `share.send {to, kind, …}` (ADR-0038): a task's signed bundle, or any other kind's content as the preview
 //!   showed it, signed with the same key, to a destination (`share.destination@1`): wisp Cloud is
@@ -22,9 +22,10 @@ use base64::engine::general_purpose::STANDARD as B64;
 use ed25519_dalek::{Signature, Signer as _, SigningKey, Verifier as _, VerifyingKey};
 use serde_json::{Value, json};
 use wisp_kernel::{Call, Ctx, Manifest, Plugin, Result, Setup, WireError};
+use wisp_runtime_api::model::{Presentation, Turn, TurnStatus};
 use wisp_share_api::{
-    Bundle, DESTINATION, Destinations, FORMAT, Import, Level, Make, Open, Opened, Outgoing, Preview, PreviewCmd, SendArgs, SendCmd,
-    ShareArgs, Signer,
+    Bundle, DESTINATION, Destinations, FORMAT, Import, ImportArgs, Level, Make, Open, Opened, Outgoing, Preview, PreviewCmd, SendArgs,
+    SendCmd, ShareArgs, Signer,
 };
 use wisp_share_core::{Scrub, canonical, counts, scrub, secret_env};
 
@@ -233,19 +234,55 @@ async fn open(ctx: &Ctx, call: &Call, b: Bundle) -> Result<Opened> {
     })
 }
 
-async fn import(ctx: &Ctx, call: &Call, b: Bundle) -> Result<Value> {
+/// A share's conversation: its turns when they all came (`full`), else its answers with what was asked (`report`), else
+/// only what was asked.
+fn turns_of(b: &Bundle, harness: &str) -> Vec<Value> {
+    if b.level == Level::Full {
+        return b.history.as_ref().and_then(Value::as_array).into_iter().flatten().map(|h| h["turn"].clone()).collect();
+    }
+    let answers = b.report.as_ref().and_then(|r| r.get("answers")).and_then(Value::as_array).cloned().unwrap_or_else(|| {
+        let more = b.spec.get("steps").and_then(Value::as_array).cloned().unwrap_or_default();
+        std::iter::once(b.spec["prompt"].clone()).chain(more).map(|p| json!({ "prompt": p })).collect()
+    });
+    let turn = |(i, a): (usize, &Value)| Turn {
+        idx: u32::try_from(i).unwrap_or(u32::MAX),
+        prompt: s(a, "prompt").to_owned(),
+        agent: harness.to_owned(),
+        // one that was still at work when it was shared isn't at work here
+        status: match s(a, "status") {
+            "error" => TurnStatus::Error,
+            "" | "done" => TurnStatus::Done,
+            _ => TurnStatus::Stopped,
+        },
+        started_at: b.created_at,
+        ended_at: Some(b.created_at),
+        presentation: a.get("blocks").and_then(Value::as_array).filter(|l| !l.is_empty()).map(|l| Presentation {
+            blocks: l.clone(),
+            v: 1,
+            ..Presentation::default()
+        }),
+        text: Some(s(a, "text").to_owned()).filter(|t| !t.is_empty()),
+        ..Turn::default()
+    };
+    let asked = answers.iter().enumerate().map(turn).filter(|t| !t.prompt.is_empty() || t.text.is_some());
+    asked.filter_map(|t| serde_json::to_value(t).ok()).collect()
+}
+
+async fn import(ctx: &Ctx, call: &Call, a: ImportArgs) -> Result<Value> {
+    let b = a.bundle;
     if !verify(&b) {
         return Err(WireError::invalid("this share's signature doesn't match its contents: not imported"));
     }
-    if b.level != Level::Full {
-        return Err(WireError::invalid("only a full share has the history to import (this one is a spec or a report: run it instead)"));
-    }
-    let turns: Vec<Value> = b.history.as_ref().and_then(Value::as_array).into_iter().flatten().map(|h| h["turn"].clone()).collect();
     let harness = b.needs.iter().find_map(|n| n.strip_prefix("harness:")).unwrap_or_default();
+    let mut turns = turns_of(&b, harness);
+    for t in &mut turns {
+        // the agent that goes on here never saw them: it's told what was said, and by whom
+        t["ext"]["wisp.runtime"]["shared"] = json!({ "name": b.from.name, "title": b.title });
+    }
     let mut spec = b.spec.clone();
     spec["lineage"] = json!({ "sharedFrom": b.id });
     let n = turns.len();
-    let args = json!({ "title": format!("{} (shared by {})", b.title, b.from.name), "agent": harness, "cwd": "", "turns": turns, "spec": spec, "ext": { PLUGIN_ID: { "id": b.id, "from": b.from.name, "level": "full" } } });
+    let args = json!({ "title": format!("{} (shared by {})", b.title, b.from.name), "agent": harness, "cwd": a.cwd, "turns": turns, "spec": spec, "ext": { PLUGIN_ID: { "id": b.id, "from": b.from.name, "level": b.level } } });
     let out = calls::adopt(ctx, call, args).await?;
     let props = json!({ "turns": n, "work": "none", "switched": false });
     calls::warn("task_import not tracked", calls::track(ctx, "task_import", props).await);
@@ -344,7 +381,7 @@ impl Plugin for SharePlugin {
         });
         s.command::<Make, _, _>(|ctx, call, a| async move { make(&ctx, &call, &a).await });
         s.command::<Open, _, _>(|ctx, call, a| async move { open(&ctx, &call, a.bundle).await });
-        s.command::<Import, _, _>(|ctx, call, a| async move { import(&ctx, &call, a.bundle).await });
+        s.command::<Import, _, _>(|ctx, call, a| async move { import(&ctx, &call, a).await });
         s.command::<SendCmd, _, _>(|ctx, call, a| async move { send(&ctx, &call, a).await });
         s.command::<Destinations, _, _>(|ctx, _call, _a| async move { Ok(destinations(&ctx).await) });
         link::register(s);
@@ -375,6 +412,29 @@ mod tests {
         assert_eq!(in_folder("/home/runner/proj", "/home/runner/proj-old/math.js"), "/home/runner/proj-old/math.js");
         assert_eq!(in_folder("/home/runner/proj", "/etc/hosts"), "/etc/hosts");
         assert_eq!(in_folder("", "/a/b.js"), "/a/b.js");
+    }
+
+    /// The app's links are reports or specs, and only a full share imported: a shared task couldn't be taken in.
+    #[test]
+    fn a_share_of_any_level_has_a_conversation_to_import() {
+        let read = |b: &Bundle| -> Vec<Turn> {
+            turns_of(b, "claude").into_iter().map(|t| serde_json::from_value(t).expect("the runtime takes it")).collect()
+        };
+        let mut b = Bundle { spec: json!({ "prompt": "one", "steps": ["two"] }), created_at: 7, ..Bundle::default() };
+        let t = read(&b);
+        assert_eq!(t.iter().map(|t| (t.idx, t.prompt.as_str())).collect::<Vec<_>>(), [(0, "one"), (1, "two")]);
+        assert!(t.iter().all(|t| t.status == TurnStatus::Done && t.text.is_none() && t.agent == "claude"));
+        b.level = Level::Report;
+        b.report = Some(json!({ "files": [], "answers": [
+            { "prompt": "one", "status": "done", "text": "Fixed", "blocks": [{ "type": "markdown", "text": "Fixed" }] },
+            { "prompt": "two", "status": "running", "text": null, "blocks": [] },
+        ] }));
+        let t = read(&b);
+        assert_eq!((t[0].text.as_deref(), t[0].presentation.as_ref().map(|p| p.blocks.len())), (Some("Fixed"), Some(1)));
+        assert!(t[1].status == TurnStatus::Stopped && t[1].presentation.is_none());
+        b.level = Level::Full;
+        b.history = Some(json!([{ "turn": t[0], "steps": [] }]));
+        assert_eq!(read(&b), t[..1]);
     }
 
     #[test]

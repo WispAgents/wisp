@@ -475,14 +475,14 @@ mod tests {
 
     /// Everything in it has its place, however narrow or tall it's pulled.
     #[test]
-    fn mute_end_back_and_hide_are_all_in_it() {
+    fn mute_hold_end_back_and_hide_are_all_in_it() {
         for size in [(264.0, 90.0), (296.0, 90.0), (296.0, 216.0), (640.0, 900.0)] {
             let rt = open(size, true);
-            let all = ["back-to-call", "sink-call", "mute", "end-window"].map(|k| find(&rt, k));
+            let all = ["back-to-call", "sink-call", "mute", "hold", "end-window"].map(|k| find(&rt, k));
             for [x, y, w, h] in all {
                 assert!(x >= 0.0 && y >= 0.0 && x + w <= size.0 && y + h <= size.1, "{all:?} in {size:?}");
             }
-            assert!(all[0][0] + all[0][2] <= all[1][0] && all[2][0] + all[2][2] <= all[3][0], "{all:?} in {size:?}");
+            assert!(all[0][0] + all[0][2] <= all[1][0] && all[2..].is_sorted_by(|a, b| a[0] + a[2] <= b[0]), "{all:?} in {size:?}");
         }
     }
 }

@@ -378,7 +378,7 @@ impl App {
             return self.unfold_call();
         }
         // one microphone: the call you were on waits
-        self.hold_call();
+        self.set_call_aside();
         // one microphone: what was being dictated stays as it is
         self.voice = None;
         self.hush_voice();
@@ -508,16 +508,22 @@ impl App {
         Some(c)
     }
 
-    /// The one you're on waits, with its line and its helpers.
-    fn hold_call(&mut self) {
-        let Some(mut c) = self.call.take() else { return };
+    /// The one you're on waits, with its line and its helpers, and none takes its place: you're on no call until you take
+    /// one up.
+    pub fn hold_call(&mut self) {
+        let Some(c) = self.call.as_mut() else { return };
         if !c.held {
             c.wait(true);
         }
         // its page is there again once you are
         c.opens = true;
-        self.on_hold.push(c);
         self.call_page_ends();
+    }
+
+    /// The same, and it makes room for another.
+    fn set_call_aside(&mut self) {
+        self.hold_call();
+        self.on_hold.extend(self.call.take());
     }
 
     /// Takes up a call that's on hold, wherever you are; the one you were on waits.
@@ -528,7 +534,7 @@ impl App {
         if let Some(i) = self.on_hold.iter().position(|c| c.n == n) {
             let c = self.on_hold.remove(i);
             let was = self.call.as_ref().map(|c| c.n);
-            self.hold_call();
+            self.set_call_aside();
             self.call = Some(c);
             if let Some(was) = was {
                 self.keep_put_away(was);
@@ -1327,7 +1333,7 @@ impl App {
 
     /// A call with no voice and no microphone, for a test and the app's own check (`bar::obey`): it's on, and says nothing.
     pub fn pretend_call(&mut self, n: u64, task: &str) {
-        self.hold_call();
+        self.set_call_aside();
         let (tell, _) = channel();
         let (member, key, _) = self.whom();
         self.call = Some(Call {
@@ -1484,6 +1490,26 @@ mod tests {
         (a.call.as_ref().map(|c| (c.n, c.held)), a.on_hold.iter().map(|c| c.n).collect())
     }
 
+    /// Hold with no other call to go to: none has the microphone, all keep their lines, and any is taken up again.
+    #[test]
+    fn all_of_them_can_be_on_hold() {
+        let mut a = App::with(Link::offline());
+        two(&mut a);
+        a.hold_call();
+        a.hold_call();
+        assert_eq!(on(&a), (Some((2, true)), vec![1]));
+        assert!(a.calls_on().all(|c| c.stop.load(Relaxed) == AWAY && !c.full), "nobody hears you");
+        a.go(Page::Task("v".to_owned()));
+        a.ring();
+        assert_eq!(on(&a).1, [1, 2], "a call elsewhere is one more");
+        a.hang_up();
+        a.pick_call(1);
+        assert_eq!(on(&a), (Some((1, false)), vec![2]));
+        a.hold_call();
+        a.pick_call(1);
+        assert_eq!(on(&a), (Some((1, false)), vec![2]), "and back again");
+    }
+
     /// Calling elsewhere puts the one you're on on hold: its line stays, it lets go of the microphone, and you go back and
     /// forth. Hang up ends the one you're on, and the other waits for you to take it up.
     #[test]
@@ -1616,7 +1642,7 @@ mod tests {
         assert_eq!(at(far.within(984.0, 52.0, [1_000.0, 700.0])), (-8.0, 0.0, 984.0, Some(640.0)));
     }
 
-    /// Hang up is whole, and nothing is under it, wherever the call shows and however little room there is.
+    /// Hang up is whole, and nothing is under it nor under Hold, wherever the call shows and however little room there is.
     #[test]
     fn hang_up_fits_wherever_a_call_shows() {
         let mut bad = Vec::new();
@@ -1662,6 +1688,11 @@ mod tests {
                             && w[2] >= 40.0
                             && (w[0] + w[2] <= m[0] || w[1] + w[3] <= m[1])
                             && m[0] + m[2] <= e[0]
+                            && match of("hold") {
+                                Some(h) => m[0] + m[2] <= h[0] && h[0] + h[2] <= e[0],
+                                // its page always has it
+                                None => !full && (wide < 390.0 || more == 3),
+                            }
                             && e[0] + e[2] <= wide
                     });
                     if !fits {
@@ -1779,7 +1810,7 @@ mod tests {
         a.hear(vec![said(ways("two"))]);
         assert!(a.call.as_ref().is_some_and(|c| c.picked.is_none()));
         assert!(a.call_opens() && !a.call_opens(), "a page opens by itself once");
-        a.hold_call();
+        a.set_call_aside();
         assert!(a.call.is_none());
         let n = a.on_hold[0].n;
         a.pick_call(n);

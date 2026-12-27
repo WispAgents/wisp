@@ -14,7 +14,16 @@
   "contributes": {
     "commands": [
       { "id": "voice.status", "title": "Whether this computer can turn speech into text (wisp's voice engine, its model)", "readOnly": true },
-      { "id": "voice.install", "title": "Download wisp's voice model to this computer (~110 MB, once)" }
+      { "id": "voice.install", "title": "Download the picked voice model to this computer (once: ~110 MB, or ~490 MB for the accurate one)" }
+    ],
+    "settings": [
+      {
+        "key": "voice.model",
+        "type": "enum",
+        "values": ["moonshine-base", "parakeet-v3"],
+        "default": "moonshine-base",
+        "title": "The speech model that hears you, when you dictate and on calls: moonshine-base is fast and knows English, parakeet-v3 understands accents better, is slower and downloads ~490 MB the first time"
+      }
     ]
   }
 }
