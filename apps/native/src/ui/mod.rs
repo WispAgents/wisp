@@ -103,7 +103,7 @@ use wisp_view::model::{s, updated};
 use crate::icons;
 use crate::scene::On;
 use crate::state::{App, Page, now_ms};
-use crate::theme::{self, Theme};
+use crate::theme::{self, Ground, Theme};
 
 /// Below this width it's a phone: one page at a time, the list in a drawer, finger-sized rows.
 pub const PHONE: f32 = 760.0;
@@ -334,10 +334,16 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             .child(col().w_full().mt(look.top).children(bars))
             .child(col().w_full().grow(1.0).min_h(0.0).child(page(app, &Look { top: 0.0, ..look })))
     };
-    let mut root = el()
+    let mut root = match t.ground {
+        // what's behind the window, blurred: the page and the sidebar are drawn on it
+        Ground::Glass { .. } if app.clear => {
+            el().child(el().key("behind").absolute(0.0, 0.0).w_full().h_full().system_material(rune::SystemMaterial::Popover))
+        }
+        _ => t.sky(el().fill(t.bg)),
+    };
+    root = root
         .w_full()
         .h_full()
-        .fill(t.bg)
         // a page is there at once: by itself everything new would fade in over what it replaces
         .instant_changes()
         .on_spellcheck(app.spells, |s: &mut App, on, _| {
@@ -370,8 +376,13 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     if look.side > 0.0 {
         base = base.child(side::view(app, &look));
     }
+    let made_of = match t.ground {
+        Ground::Glass { bg, .. } if app.clear => bg,
+        _ => rune::Color::TRANSPARENT,
+    };
     let under = app.scenes.under(if app.page == Page::New { On::Home } else { On::Page }, t.dark, 0.0);
-    base = base.child(slide::across(col().key("page").grow(1.0).min_w(0.0).h_full().pb(keys).children(under).child(page), &look));
+    base = base
+        .child(slide::across(col().key("page").grow(1.0).min_w(0.0).h_full().pb(keys).fill(made_of).children(under).child(page), &look));
     if !phone {
         base = base.child(side::fold(&look)).child(side::search(app, &look));
     }

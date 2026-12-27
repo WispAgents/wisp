@@ -49,7 +49,10 @@
           "dracula",
           "tokyo-night",
           "catppuccin",
-          "gruvbox"
+          "gruvbox",
+          "glass",
+          "horizon",
+          "fern"
         ],
         "default": "wisp",
         "title": "Theme: the colours wisp has in the app, wisp tui and wisp for Chrome, each light and dark"

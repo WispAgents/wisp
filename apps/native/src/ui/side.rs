@@ -7,7 +7,7 @@ use super::{Look, ic, icon_button, key_hint, when};
 use crate::icons;
 use crate::scene::On;
 use crate::state::{App, Page, Side};
-use crate::theme;
+use crate::theme::{self, Ground};
 
 const TASK_H: f32 = 32.0;
 
@@ -123,7 +123,14 @@ pub fn view(app: &App, l: &Look) -> El {
     let first = if low { over.take() } else { None };
     // over a scene a heading that stayed would need a ground of its own: it goes up with its tasks
     let under = app.scenes.under(On::Side, l.t.dark, 0.0);
-    let stays = under.is_none();
+    let ground = match l.t.ground {
+        // a phone's lies over the page
+        _ if l.phone => l.t.side,
+        Ground::Glass { side, .. } if app.clear => side,
+        Ground::Sky { veil, .. } => veil,
+        _ => l.t.side,
+    };
+    let stays = under.is_none() && ground == l.t.side;
     let list = col().key("tasks").grow(1.0).min_h(0.0).w_full().mt(8.0).scroll(rune::ScrollSpec::default());
     // it opens at the top, not at the tasks that came first: what you see is held in place only once you've scrolled
     let list = if low || !app.nav.down || app.lifted().is_some() { list.no_scroll_anchor() } else { list };
@@ -148,7 +155,7 @@ pub fn view(app: &App, l: &Look) -> El {
         .key("side")
         .w(if l.phone { over_w(l) } else { l.side })
         .h_full()
-        .fill(l.t.side)
+        .fill(ground)
         .children(under)
         .px(8.0)
         .pt(if l.phone { l.top + 12.0 } else { super::BAR + l.clock })

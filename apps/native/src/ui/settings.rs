@@ -181,7 +181,7 @@ fn mark(p: Part) -> &'static rune::Icon {
 /// What a part's own page has besides wisp's settings, for the search to find.
 const OWN: [(Part, &str, &str); 16] = [
     (Part::Look, "Light or dark", "Or as the system is"),
-    (Part::Look, "Theme", "Colours, appearance: GitHub, Dracula, Tokyo Night, Catppuccin, Gruvbox"),
+    (Part::Look, "Theme", "Colours, appearance: GitHub, Dracula, Tokyo Night, Catppuccin, Gruvbox, Glass, Horizon, Fern"),
     (Part::Look, "Text size", "Larger or smaller words, zoom"),
     (Part::General, "Check spelling", "As you write"),
     (Part::General, "Dictate into the prompt", "The microphone, your voice"),
