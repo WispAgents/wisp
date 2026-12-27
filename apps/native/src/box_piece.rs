@@ -35,7 +35,7 @@ pub struct Into {
 }
 
 /// Words as they'll be seen: nothing that hides them, turns them round or pushes them out of sight.
-fn seen(text: &str) -> String {
+pub(crate) fn seen(text: &str) -> String {
     let mut out = String::new();
     let (mut lines, mut gaps) = (0, 0);
     for c in text.replace("\r\n", "\n").replace('\r', "\n").chars().take(LONGEST) {

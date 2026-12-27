@@ -273,6 +273,7 @@ impl App {
                     a.pieces.clear();
                     a.change.open = None;
                 }
+                a.run_acts();
                 a.pieces_kept();
                 a.home_pieces();
                 // a page opened by its address comes before what it draws
@@ -325,6 +326,7 @@ impl App {
         self.set_scenes(&all);
         self.home_pieces();
         self.stop_box();
+        self.run_acts();
     }
 }
 

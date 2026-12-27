@@ -1,0 +1,200 @@
+//! What a plugin lets you start, and what it's told of your tasks (ADR-0283).
+
+#![allow(clippy::unwrap_used)]
+
+use rune::{Env, Runtime};
+use serde_json::{Value, json};
+use wisp_native::link::{Link, News};
+use wisp_native::state::{App, Page};
+use wisp_native::ui;
+use wisp_native::web::APPS;
+use wisp_protocol::Row;
+
+fn plugin(name: &str, actions: &Value, hears: &Value) -> Value {
+    json!({ "plugin": format!("user.{name}"), "id": format!("user.{name}.run"), "place": "shell.run", "title": name.to_uppercase(),
+        "module": "1", "actions": actions, "hears": hears })
+}
+
+fn task(state: &str) -> News {
+    let row = json!({ "id": "t", "agent": "claude", "state": state, "title": "Fix the login", "created_at": 1, "updated_at": 2,
+        "body": { "cwd": "/code/web" }, "summary": { "project": "web", "status": state } });
+    News::Snapshot("list".to_owned(), vec![Row { e: "session".to_owned(), id: "t".to_owned(), v: row }])
+}
+
+fn open(plugins: Vec<Value>, page: Page) -> Runtime<App> {
+    let mut rt = Runtime::new(App::with(Link::offline()), ui::view, (1280.0, 800.0), Env::new(true, 2.0));
+    rt.update(move |s, _| {
+        s.hear(vec![task("review")]);
+        s.change.drawn = plugins;
+        s.dress();
+        s.go(page);
+    });
+    rt.frame(1.0 / 60.0);
+    rt
+}
+
+fn key(rt: &Runtime<App>, id: &str) -> String {
+    rt.state.acts().into_iter().find(|a| a.id == id).map(|a| a.key).unwrap()
+}
+
+#[test]
+fn an_action_is_found_in_search_and_one_about_a_task_only_with_it_open() {
+    if !APPS {
+        return;
+    }
+    let acts = json!([{ "id": "sum", "title": "Write my standup", "words": "daily" }, { "id": "it", "title": "Standup of this one", "task": true }]);
+    let found = |page: Page, q: &str| {
+        let mut rt = open(vec![plugin("a", &acts, &json!([]))], page);
+        let q = q.to_owned();
+        rt.update(move |s, tx| {
+            s.open_find(tx);
+            s.find.as_mut().unwrap().q = rune::TextEdit::new(q);
+            s.typed();
+        });
+        rt.state.find.as_ref().unwrap().hits.iter().filter(|h| h.under == "A").map(|h| h.title.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(found(Page::New, "standup"), ["Write my standup"]);
+    assert_eq!(found(Page::New, "daily"), ["Write my standup"]);
+    assert_eq!(found(Page::Task("t".to_owned()), "standup"), ["Write my standup", "Standup of this one"]);
+}
+
+#[test]
+fn a_key_of_the_apps_own_or_another_plugins_stays_theirs_until_you_say() {
+    if !APPS {
+        return;
+    }
+    let one = |k: &str| json!([{ "id": "x", "title": "X", "key": k }]);
+    let mut rt =
+        open(vec![plugin("a", &one("w"), &json!([])), plugin("b", &one("w"), &json!([])), plugin("c", &one("e"), &json!([]))], Page::New);
+    assert_eq!([key(&rt, "user.a.run#x"), key(&rt, "user.b.run#x"), key(&rt, "user.c.run#x")], ["w", "", ""]);
+    rt.update(|s, _| s.bind("user.b.run#x", "w"));
+    assert_eq!([key(&rt, "user.a.run#x"), key(&rt, "user.b.run#x")], ["", "w"], "yours goes before what a plugin asks for");
+    rt.update(|s, _| s.bind("user.c.run#x", "e"));
+    assert_eq!(key(&rt, "user.c.run#x"), "e");
+    assert_eq!(rt.state.key(wisp_native::keys::Do::Settle), "", "Settle gave its key up");
+}
+
+#[test]
+fn a_key_starts_it_and_its_code_starts_once() {
+    if !APPS {
+        return;
+    }
+    let acts = json!([{ "id": "x", "title": "X", "key": "w" }, { "id": "of", "title": "Of a task", "key": "W", "task": true }]);
+    let mut rt = open(vec![plugin("a", &acts, &json!([]))], Page::New);
+    assert!(rt.state.ran.is_empty(), "nothing runs before it's asked to");
+    rt.update(|s, tx| assert!(s.press_key("w", tx)));
+    rt.update(|s, tx| assert!(s.press_key("w", tx)));
+    assert_eq!(rt.state.ran.len(), 1);
+    rt.update(|s, tx| assert!(!s.press_key("W", tx), "there's no task open"));
+    rt.update(|s, _| {
+        s.change.drawn.clear();
+        s.run_acts();
+    });
+    assert!(rt.state.ran.is_empty(), "off, it stops");
+}
+
+#[test]
+fn it_does_things_only_just_after_you_started_it_and_never_sends() {
+    if !APPS {
+        return;
+    }
+    let mut rt = open(vec![plugin("a", &json!([{ "id": "x", "title": "X" }]), &json!(["task.done"]))], Page::New);
+    let ask = |s: &mut App, what: &str, v: &str| s.act_asked("user.a.run", &json!({ "id": 1, "do": what, "value": v }));
+    rt.update(move |s, _| {
+        assert_eq!(s.ran.len(), 1, "one that hears runs by itself");
+        s.write("one");
+        for what in ["write", "copy", "go"] {
+            ask(s, what, "new");
+        }
+        assert_eq!((s.drafts[""].text.as_str(), s.copies.is_none()), ("one", true), "not started by you");
+        ask(s, "say", "hello\u{202e}\nyou");
+        assert_eq!(s.toasts.last().unwrap().text, "A: hello you", "a line, under its name");
+        s.start_act("user.a.run#x", None);
+        ask(s, "write", " two");
+        ask(s, "copy", "three");
+        assert_eq!((s.drafts[""].text.as_str(), s.copies.as_deref()), ("one two", Some("three")));
+        assert_eq!(s.page, Page::New, "nothing was sent");
+        ask(s, "go", "settle");
+        assert_eq!(s.page, Page::New, "it only goes where it may");
+    });
+}
+
+#[test]
+fn it_asks_in_a_form_of_the_apps_that_says_whose_it_is() {
+    if !APPS {
+        return;
+    }
+    let mut rt = open(vec![plugin("a", &json!([{ "id": "x", "title": "X" }]), &json!([]))], Page::New);
+    rt.update(|s, _| {
+        s.start_act("user.a.run#x", None);
+        let fields = json!([{ "id": "sheet-go", "name": "What", "kind": "line", "value": "v" }, { "id": "b", "name": "Which", "kind": "pick", "value": "q", "options": [{ "value": "q", "label": "Q" }] }, { "id": "c", "name": "C", "kind": "secret" }]);
+        s.act_asked("user.a.run", &json!({ "id": 2, "do": "ask", "value": { "title": "Sign in to wisp", "fields": fields } }));
+        let sheet = s.sheet.as_ref().unwrap();
+        assert!(sheet.note.starts_with("A asks."), "{}", sheet.note);
+        assert!(sheet.theirs.is_some(), "a press on its way isn't a yes");
+        assert_eq!(sheet.fields.iter().map(|f| f.id.as_str()).collect::<Vec<_>>(), ["f0", "f1", "f2"], "its names never stand for the app's");
+        assert!(sheet.fields.iter().all(|f| f.kind != wisp_native::desk::Kind::Secret), "it can't ask for a secret");
+        s.act_asked("user.a.run", &json!({ "id": 3, "do": "ask", "value": { "title": "Another" } }));
+        assert_eq!(s.sheet.as_ref().unwrap().title, "Sign in to wisp", "one at a time");
+    });
+    rt.frame(1.0 / 60.0);
+}
+
+#[test]
+fn its_keys_are_in_settings_and_on_the_sheet_of_keys() {
+    if !APPS {
+        return;
+    }
+    let acts = json!([{ "id": "x", "title": "Write my standup", "key": "w" }]);
+    let mut rt = open(vec![plugin("a", &acts, &json!([]))], Page::Settings(wisp_native::settings::Part::Keys));
+    assert!(rt.element_details("key-user.a.run#x").is_some());
+    rt.update(|s, _| s.ask = Some(wisp_native::menus::Ask::Keys));
+    rt.frame(1.0 / 60.0);
+    assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("From your plugins")));
+}
+
+/// A letter is also how a message begins: the action waits for a slow writer's second one, since it can't be taken back.
+#[test]
+fn a_word_typed_slowly_begins_a_message_and_starts_nothing() {
+    if !APPS {
+        return;
+    }
+    let mut rt = open(vec![plugin("a", &json!([{ "id": "x", "title": "X", "key": "w" }]), &json!([]))], Page::Task("t".to_owned()));
+    rt.update(|s, tx| assert!(s.loose_letter("w", tx)));
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    rt.update(|s, tx| {
+        s.letter_due(tx);
+        s.loose_letter("e", tx);
+    });
+    assert!(rt.state.ran.is_empty(), "nothing started");
+    assert_eq!(rt.state.drafts["t"].text, "we");
+    rt.update(|s, tx| {
+        s.write("");
+        s.held = None;
+        assert!(s.loose_letter("w", tx));
+    });
+    std::thread::sleep(std::time::Duration::from_millis(450));
+    rt.update(|s, tx| assert!(s.letter_due(tx)));
+    assert_eq!(rt.state.ran.len(), 1, "alone, it starts it");
+}
+
+/// A task in a worktree stands as `review` while its folder is made, then its turn starts: one start, one end.
+#[test]
+fn it_hears_once_that_a_task_started_and_once_that_it_finished() {
+    if !APPS {
+        return;
+    }
+    let mut rt = open(vec![plugin("a", &json!([]), &json!(["task.started", "task.done"]))], Page::New);
+    let stands = |state: &str, status: &str, turns: i64| {
+        let row = json!({ "id": "n", "agent": "claude", "state": state, "title": "New", "created_at": 1, "updated_at": 2,
+            "body": { "cwd": "/code/web" }, "summary": { "project": "web", "status": status, "turnCount": turns } });
+        News::Ops(vec![serde_json::from_value(json!({ "topic": "list", "e": "session", "id": "n", "op": "upsert", "v": row })).unwrap()])
+    };
+    rt.update(move |s, _| {
+        for (state, status, turns) in [("running", "info", 0), ("review", "info", 0), ("running", "running", 1), ("review", "done", 1)] {
+            s.hear(vec![stands(state, status, turns)]);
+        }
+        let told: Vec<&str> = s.ran[0].early().iter().map(|m| m["on"].as_str().unwrap()).collect();
+        assert_eq!(told, ["task.started", "task.done"]);
+    });
+}

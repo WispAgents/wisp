@@ -258,8 +258,13 @@ impl App {
             self.keys.insert(k.id.to_owned(), String::new());
             self.say(format!("{} has no key now", k.name));
         }
-        match KNOWN.iter().find(|k| k.id == id) {
-            Some(k) if k.key == key => self.keys.remove(id),
+        let acts = self.acts();
+        for a in acts.iter().filter(|a| !key.is_empty() && a.id != id && a.key == key) {
+            self.keys.insert(a.id.clone(), String::new());
+            self.say(format!("{} has no key now", a.title));
+        }
+        match KNOWN.iter().map(|k| (k.id, k.key)).chain(acts.iter().map(|a| (a.id.as_str(), a.own.as_str()))).find(|k| k.0 == id) {
+            Some(k) if k.1 == key => self.keys.remove(id),
             _ => self.keys.insert(id.to_owned(), key.to_owned()),
         };
         self.taking = None;
@@ -308,7 +313,7 @@ impl App {
                 if h.then == Then::Told {
                     self.toasts.pop();
                 }
-                if letter && h.at.elapsed() < h.waits(&self.keys) {
+                if letter && h.at.elapsed() < self.waits_for(&h) {
                     self.begin(&format!("{}{typed}", h.key), tx);
                     return true;
                 }
@@ -345,11 +350,17 @@ impl App {
         true
     }
 
+    /// How long a held letter waits: what a plugin's action does can't be taken back.
+    fn waits_for(&self, h: &Held) -> Duration {
+        if does(&self.keys, &h.key).is_none() && self.act_on(&h.key).is_some() { SLOW } else { h.waits(&self.keys) }
+    }
+
     /// A press is answered within a tenth of a second, also when what it does waits out a second letter.
     fn tell(&mut self) -> bool {
         let Some(h) = self.held.as_ref().filter(|h| h.then == Then::Waits && h.at.elapsed() >= SOON) else { return false };
-        let left = h.waits(&self.keys).saturating_sub(h.at.elapsed());
-        let Some(name) = does(&self.keys, &h.key).map(|k| k.name) else { return false };
+        let left = self.waits_for(h).saturating_sub(h.at.elapsed());
+        let act = || self.act_on(&h.key).map(|a| a.title);
+        let Some(name) = does(&self.keys, &h.key).map(|k| k.name.to_owned()).or_else(act) else { return false };
         if left.is_zero() {
             return false;
         }
@@ -364,7 +375,7 @@ impl App {
         if self.tell() {
             return true;
         }
-        if !self.held.as_ref().is_some_and(|h| matches!(h.then, Then::Waits | Then::Told) && h.at.elapsed() >= h.waits(&self.keys)) {
+        if !self.held.as_ref().is_some_and(|h| matches!(h.then, Then::Waits | Then::Told) && h.at.elapsed() >= self.waits_for(h)) {
             return false;
         }
         let Some(h) = self.held.take() else { return false };
@@ -411,7 +422,13 @@ impl App {
 
     /// Runs what a key means. False: nothing here.
     pub fn press_key(&mut self, typed: &str, tx: &mut Tx) -> bool {
-        let Some(k) = does(&self.keys, typed) else { return self.nth_answer(typed) };
+        let Some(k) = does(&self.keys, typed) else {
+            if let Some(a) = self.act_on(typed) {
+                self.start_act(&a.id, None);
+                return true;
+            }
+            return self.nth_answer(typed);
+        };
         let open = match &self.page {
             Page::Task(id) => Some(id.clone()),
             _ => None,

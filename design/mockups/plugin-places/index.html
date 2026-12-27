@@ -1,0 +1,41 @@
+<!doctype html><meta charset="utf-8"><title>Where a plugin could show, next</title>
+<style>
+:root{--bg:#fff;--side:#f7f7f6;--up:#f3f3f2;--line:#e6e6e4;--ink:#1b1b1b;--mut:#666;--ask:#8f5400;--run:#2f5bea;--fin:#147a4e;--bad:#bd3a2c;--on:#fff}
+.dark{--bg:#111;--side:#0c0c0c;--up:#1b1b1b;--line:#262626;--ink:#ededed;--mut:#a0a0a0;--ask:#f0b35a;--run:#7d9bff;--fin:#5fc99a;--bad:#f08a80;--on:#111}
+*{box-sizing:border-box}body{margin:0;font:14px/1.5 -apple-system,system-ui,sans-serif}
+.app{width:1280px;height:800px;display:flex;background:var(--bg);color:var(--ink);overflow:hidden}
+.side{width:248px;background:var(--side);padding:44px 10px 10px;flex:none}
+.r{display:flex;align-items:center;gap:8px;height:34px;padding:0 10px;border-radius:8px;white-space:nowrap}.r.on{background:var(--up)}
+.r span.t{flex:1;overflow:hidden;text-overflow:ellipsis}.h{color:var(--mut);font-size:12px;padding:16px 10px 4px}
+.dot{width:7px;height:7px;border-radius:4px;flex:none}.m{color:var(--mut)}.s{font-size:12px}
+.main{flex:1;min-width:0;display:flex;flex-direction:column;padding:0 28px 18px}.top{height:52px;display:flex;align-items:center;font-weight:600}
+.feed{flex:1;overflow:hidden}.you{background:var(--up);border-radius:14px;padding:9px 14px;margin:0 0 18px auto;width:fit-content}
+.code{font:12.5px/1.7 ui-monospace,Menlo,monospace;margin:10px 0}
+.box{background:var(--up);border-radius:16px;padding:12px 14px}.bar{display:flex;align-items:center;gap:12px;margin-top:18px}
+.send{margin-left:auto;width:28px;height:28px;border-radius:14px;background:var(--ink);color:var(--on);display:grid;place-items:center}
+.foot{display:flex;gap:18px;padding:8px 14px 0;height:28px;white-space:nowrap}
+.panel{width:352px;border-left:1px solid var(--line);flex:none;padding:0 18px}.tabs{height:52px;display:flex;align-items:center;gap:16px;color:var(--mut)}.tabs b{color:var(--ink);font-weight:600}
+.n,.tabs b.n{color:var(--bg)}.n{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:9px;background:var(--run);color:var(--bg);font:600 11px/1 system-ui;flex:none}
+.g{display:flex;gap:2px;align-items:end;height:74px;margin:14px 0 6px}.g i{flex:1;background:var(--run);border-radius:2px 2px 0 0}
+.kv{display:flex;justify-content:space-between;height:32px;align-items:center}
+table{border-collapse:collapse;font-size:13px}td{padding:3px 18px 3px 0}
+</style>
+<div class="app"><div class="side">
+<div class="r">New task</div><div class="r">Search</div>
+<div class="h">Needs you</div><div class="r"><i class="dot" style="background:var(--ask)"></i><span class="t">Move billing to v3</span></div>
+<div class="h">Working</div><div class="r on"><i class="dot" style="background:var(--run)"></i><span class="t">Speed up /search</span><span class="s m">$1.20</span><b class="n">2</b></div>
+<div class="r"><i class="dot" style="background:var(--run)"></i><span class="t">Fix the login</span><span class="s m">$0.34</span></div>
+<div class="h">Ready</div><div class="r"><span class="t">Rename the crates</span><span class="s" style="color:var(--fin)">API-212</span></div>
+</div><div class="main"><div class="top">Speed up /search</div><div class="feed">
+<div class="you">Find out why /search is slow and fix it</div>
+<p style="margin:0">The query read every row. With an index on <span class="code">tasks(project, at)</span> it reads only the ones it shows.</p>
+<div style="margin:14px 0 4px;display:flex;gap:8px;align-items:center" class="s m"><span>explain analyze, drawn by Postgres plans</span><b class="n">5</b></div>
+<table><tr><td class="m">Index scan on tasks</td><td>4 ms</td><td style="color:var(--fin)">was 812 ms</td></tr><tr><td class="m">Sort</td><td>1 ms</td><td class="m">in memory</td></tr><tr><td class="m">Limit 40</td><td>0 ms</td><td></td></tr></table>
+<p>The tests pass: 48 of 48.</p>
+<div class="s m" style="display:flex;gap:14px;align-items:center"><span>Coverage 84% (+2)</span><span>Size +0.4 KB</span><b class="n">3</b></div>
+</div><div class="box"><span class="m">Say what's next</span><div class="bar m"><span>+</span><span>Opus</span><span>Auto</span><span class="send">↑</span></div></div>
+<div class="foot s m"><span>staging: up</span><span>main: <span style="color:var(--fin)">green</span></span><span>on call: Sana</span><b class="n">4</b></div>
+</div><div class="panel"><div class="tabs"><span>Review</span><span>Preview</span><b>Latency</b><b class="n">1</b></div>
+<div style="font-weight:600">p95 of /search</div><div class="s m">Last 24 hours, from Grafana</div><div class="g" id="g"></div>
+<div class="kv"><span class="m">Now</span><span>38 ms</span></div><div class="kv"><span class="m">Before this branch</span><span>840 ms</span></div><div class="kv"><span class="m">Slowest region</span><span>eu-west</span></div></div></div>
+<script>if(location.hash==='#dark')document.body.className='dark';g.innerHTML=[70,64,72,68,66,74,70,71,69,73,67,70,72,30,9,6,5,5,4,5].map(h=>`<i style="height:${h}px"></i>`).join('')</script>

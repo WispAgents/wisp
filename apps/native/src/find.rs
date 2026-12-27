@@ -40,6 +40,8 @@ pub enum To {
     /// what starts by itself
     Trigger(String),
     Factory(String),
+    /// something a plugin lets you start
+    Act(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -268,6 +270,9 @@ impl App {
         );
         let kept = self.tasks.projects.list.iter().filter(|p| !p.path.is_empty() && by(&p.id, "history what agents did in the saved repo"));
         out.extend(kept.map(|p| hit(To::Page(Page::Repo(p.id.clone())), &format!("What agents did in {}", p.id), "Saved in its repo")));
+        let open = matches!(self.page, Page::Task(_));
+        let acts = self.acts().into_iter().filter(|a| (open || !a.task) && by(&a.title, &format!("{} {}", a.words, a.from)));
+        out.extend(acts.map(|a| hit(To::Act(a.id), &a.title, &a.from)));
         out.extend(DOES.iter().filter(|x| by(x.0, x.2)).map(|x| hit(To::Does(x.1), x.0, "")));
         let parts = crate::settings::PARTS.iter().flat_map(|g| g.iter());
         out.extend(parts.filter(|(_, n)| by(n, "settings")).map(|(p, n)| hit(To::Page(Page::Settings(*p)), n, "Settings")));
@@ -356,6 +361,7 @@ impl App {
             }
             To::Factory(name) => self.run_factory(&name, tx),
             To::Does(what) => self.does(what, tx),
+            To::Act(id) => self.start_act(&id, None),
         }
     }
 

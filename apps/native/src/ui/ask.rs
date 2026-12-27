@@ -125,6 +125,8 @@ fn keys(app: &App, l: &Look) -> El {
     // the two sides are about as long
     let (fixed, writes) = FIXED.split_at(FIXED.len() - 7);
     let (anywhere, open) = (part("Anywhere", of(false)), part("With a task open", of(true)));
+    let theirs: Vec<El> = app.acts().iter().filter(|a| !a.key.is_empty()).map(|a| line(&a.title, &shown(&a.key))).collect();
+    let open = if theirs.is_empty() { open } else { col().gap(16.0).child(open).child(part("From your plugins", theirs)) };
     let always = part("Always the same", fixed.iter().map(|(a, b)| line(a, b)).collect());
     let writing = part("While you write", writes.iter().map(|(a, b)| line(a, b)).collect());
     // in a wide window nothing is under the edge
