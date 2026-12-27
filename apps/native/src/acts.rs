@@ -12,7 +12,7 @@ use crate::state::{App, Page};
 use crate::sys::Instant;
 
 /// Where such code is attached.
-const RUN: &str = "shell.run";
+pub const RUN: &str = "shell.run";
 /// The fields one form has at most, by the names the app gives them.
 const FIELDS: [&str; 6] = ["f0", "f1", "f2", "f3", "f4", "f5"];
 /// The longest line it says.
@@ -87,19 +87,23 @@ impl App {
         p.tell(&format!("action.{name}"), &json!({ "task": about }));
     }
 
-    /// What plugins run now: one that changed starts again, one that's off stops, and one that hears of tasks runs.
+    /// What plugins run now: one that changed starts again, one that's off stops, and one that hears, shows or draws runs.
     pub fn run_acts(&mut self) {
         if !crate::web::APPS {
             return;
         }
         let all: Vec<(Value, bool)> = self.pieces_in(RUN).map(|u| (u.clone(), self.tried_piece(s(u, "id")).is_some())).collect();
-        self.ran.retain(|p| all.iter().any(|(u, trying)| p.same(u, *trying)));
+        self.ran.retain(|p| p.place != RUN || all.iter().any(|(u, trying)| p.same(u, *trying)));
+        let on: Vec<String> = self.ran.iter().map(|p| p.id.clone()).collect();
+        self.bits.only(&on);
         for (u, trying) in all {
-            let hears = u.get("hears").and_then(Value::as_array).is_some_and(|l| !l.is_empty());
-            if hears && !self.ran.iter().any(|p| p.id == s(&u, "id")) {
+            let waits =
+                ["hears", "shows", "draws", "steps"].iter().any(|k| u.get(k).and_then(Value::as_array).is_some_and(|l| !l.is_empty()));
+            if waits && !self.ran.iter().any(|p| p.id == s(&u, "id")) {
                 self.ran.push(Piece::of(&u, trying, None));
             }
         }
+        self.beside_piece();
     }
 
     /// Tasks changed: those that hear of it are told. `was`: whether each worked and whether it asked; `at`: those a turn ran in.
@@ -143,7 +147,7 @@ impl App {
     }
 
     fn act_answer(&mut self, id: &str, m: &Value, n: &Value) -> Result<Option<Value>, &'static str> {
-        let p = self.ran.iter().find(|p| p.id == id).ok_or("only code that runs by itself can do that")?;
+        let p = self.ran.iter().find(|p| p.id == id && p.place == RUN).ok_or("only code that runs by itself can do that")?;
         let (title, soon) = (p.title.clone(), p.pressed.is_some_and(|t| t.elapsed() < SOON));
         let v = m.get("value").unwrap_or(&Value::Null);
         if s(m, "do") == "say" {
@@ -153,6 +157,10 @@ impl App {
                 // under its name, so it can't pass for wisp's
                 self.toast(&format!("{title}: {line}"), None);
             }
+            return Ok(Some(Value::Null));
+        }
+        if matches!(s(m, "do"), "mark" | "under" | "foot" | "redraw") {
+            self.puts(id, s(m, "do"), v)?;
             return Ok(Some(Value::Null));
         }
         if !soon {

@@ -70,6 +70,10 @@ pub struct Entry {
     /// code that runs by itself (ADR-0283): what people can start in it, and what it hears of
     pub actions: Vec<Value>,
     pub hears: Vec<String>,
+    /// where it puts a few words of its own, and what of an agent's answer it draws (ADR-0286)
+    pub shows: Vec<String>,
+    pub draws: Vec<String>,
+    pub steps: Vec<String>,
 }
 
 /// Each `contributes.ui` entry an untrusted UI may have (a place it may show, a `.js` module or an `.html` page in its
@@ -96,7 +100,10 @@ pub fn entries(contributes: &BTreeMap<String, Value>) -> Vec<Entry> {
                 icon: x.get("icon").cloned(),
                 silent: !crate::box_button::has_card(x),
                 actions: x.get("actions").and_then(Value::as_array).cloned().unwrap_or_default(),
-                hears: crate::run_piece::hears(x),
+                hears: crate::run_piece::words_of(x, "hears"),
+                shows: crate::run_piece::words_of(x, "shows"),
+                draws: crate::run_piece::words_of(x, "draws"),
+                steps: crate::run_piece::words_of(x, "steps"),
             })
         })
         .collect()

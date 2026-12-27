@@ -3,6 +3,8 @@
 
 use serde_json::{Value, json};
 
+use wisp_view::model::s;
+
 use crate::panel::Tab;
 use crate::state::{App, Page};
 use crate::ui::panel::places;
@@ -16,11 +18,11 @@ pub struct Spot {
     pub tab: Tab,
     /// which shell, preview or file
     pub nth: u32,
-    /// which app
+    /// which app, or which plugin's tab
     pub app: String,
 }
 
-const KINDS: [(Tab, &str); 10] = [
+const KINDS: [(Tab, &str); 11] = [
     (Tab::Review, "review"),
     (Tab::Preview, "preview"),
     (Tab::Shell, "shell"),
@@ -29,6 +31,7 @@ const KINDS: [(Tab, &str); 10] = [
     (Tab::Uses, "uses"),
     (Tab::Watch, "watch"),
     (Tab::App, "app"),
+    (Tab::Piece, "piece"),
     (Tab::File, "file"),
     (Tab::Files, "files"),
 ];
@@ -49,6 +52,7 @@ impl Spot {
     pub fn key(&self) -> String {
         match (self.tab, self.nth) {
             (Tab::App, _) => format!("tab-app-{}", self.app),
+            (Tab::Piece, _) => format!("tab-piece-{}", self.app),
             (Tab::File, n) => format!("tab-file-{n}"),
             (t, 0) => format!("tab-{}", kind(t)),
             (t, n) => format!("tab-{}-{}", kind(t), n + 1),
@@ -126,7 +130,7 @@ impl App {
     #[must_use]
     pub fn spot(&self) -> Option<Spot> {
         let tab = self.panel.tab?;
-        Some(Spot { tab, nth: self.panel.nth, app: if tab == Tab::App { self.panel.app.clone() } else { String::new() } })
+        Some(Spot { tab, nth: self.panel.nth, app: self.panel.whose(tab) })
     }
 
     pub(crate) fn layout(&self) -> Option<&Layout> {
@@ -184,8 +188,10 @@ impl App {
     }
 
     fn put(&mut self, to: Spot) {
-        if to.tab == Tab::App {
-            self.panel.app = to.app;
+        match to.tab {
+            Tab::App => self.panel.app = to.app,
+            Tab::Piece => self.panel.piece = to.app,
+            _ => {}
         }
         (self.panel.tab, self.panel.nth) = (Some(to.tab), to.nth);
     }
@@ -242,6 +248,7 @@ impl App {
                 self.page_task().is_some_and(|id| self.more_tabs(id).iter().any(|m| m.tab == x.tab && m.nth == x.nth))
             }
             Tab::Watch => self.watched().is_some(),
+            Tab::Piece => !self.loaded || self.pieces_in(crate::bits::BESIDE).any(|u| s(u, "id") == x.app),
             _ => true,
         }
     }
@@ -296,7 +303,7 @@ impl App {
     pub fn land_tab(&mut self, held: &Spot, to: &Land) {
         let (all, Some(now)) = (self.spots(), self.spot()) else { return };
         // there's one page of each of these: they're never seen two at a time, so they go together
-        let group = |s: &Spot| s == held || s.tab == held.tab && matches!(s.tab, Tab::Preview | Tab::App);
+        let group = |s: &Spot| s == held || s.tab == held.tab && matches!(s.tab, Tab::Preview | Tab::App | Tab::Piece);
         let first = held.key();
         match to {
             Land::Edge { second, across } => {

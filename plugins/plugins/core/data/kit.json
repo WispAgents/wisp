@@ -198,6 +198,10 @@
       "words": "a button at the top of a task, which opens a card",
       "drawn": true
     },
+    "shell.beside": {
+      "words": "a tab beside a task, with Review and Preview; its code is told which task: wisp.on('task', t => …)",
+      "drawn": true
+    },
     "shell.home": {
       "words": "a section on New task, over or under its own lists",
       "drawn": true
@@ -206,6 +210,6 @@
       "words": "a button in the prompt box, which opens a card over it or runs at once",
       "drawn": true
     },
-    "shell.run": { "words": "code that shows nothing and runs while the app is open: actions in Search, on a key and in a task's menu, and what it does when a task starts, asks, finishes or fails", "drawn": true }
+    "shell.run": { "words": "code that shows nothing and runs while the app is open: actions in Search, on a key and in a task's menu, and what it does when a task starts, asks, finishes or fails; with shows, draws and steps it also puts words on a task's row, under an answer and under the prompt box, and draws code blocks and steps", "drawn": true }
   }
 }

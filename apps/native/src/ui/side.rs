@@ -535,6 +535,7 @@ fn line(app: &App, i: usize, l: &Look) -> El {
                 .children(began(t).map(|(i, says)| ic(i, 14.0, l.t.mut_).key("began").label(says.clone()).help(says)))
                 .children(super::work::aims(t).then(|| ic(&icons::GOAL, 14.0, l.t.mut_).key("aims").label("Works until its goal holds")))
                 .children(app.doer(t).map(|m| super::crew::face(m, 16.0)))
+                .children(super::bits::marks(app, id, l))
                 .child(ends(app, i, t, l));
             // why it stopped, and who does it where: more than one line holds
             let whose = app.doer(t).map_or(String::new(), |m| s(m, "name").to_owned());

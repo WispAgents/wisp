@@ -28,6 +28,8 @@ pub enum Tab {
     Watch,
     /// an app of My Stuff pinned beside every task
     App,
+    /// a plugin's, which `app` names
+    Piece,
     /// a file of the task's folder
     File,
     /// that folder, to walk through
@@ -129,6 +131,8 @@ pub struct Panel {
     pub list: Option<f32>,
     /// the pinned app its tab shows
     pub app: String,
+    /// the plugin whose tab it shows
+    pub piece: String,
     /// its width once dragged
     pub w: Option<f32>,
     /// it takes the page
@@ -275,11 +279,22 @@ fn line_of(r: &Row) -> Option<(bool, i64)> {
 }
 
 impl Panel {
+    /// Which app, or which plugin, a tab of this kind shows.
+    #[must_use]
+    pub fn whose(&self, tab: Tab) -> String {
+        match tab {
+            Tab::App => self.app.clone(),
+            Tab::Piece => self.piece.clone(),
+            _ => String::new(),
+        }
+    }
+
     /// The same tab at the same width, with nothing read yet.
     #[must_use]
     pub fn next(&self) -> Self {
         Self {
             app: self.app.clone(),
+            piece: self.piece.clone(),
             tab: self.tab,
             activity: self.activity,
             list: self.list,
@@ -500,7 +515,7 @@ impl App {
         }
         match tab {
             Some(tab) => {
-                let app = if tab == Tab::App { self.panel.app.clone() } else { String::new() };
+                let app = self.panel.whose(tab);
                 self.turn_halves(&crate::halves::Spot { tab, nth, app });
                 self.ask_for(tab);
             }
@@ -551,6 +566,7 @@ impl App {
         if self.split().is_some() {
             self.tidy_panel();
         }
+        self.beside_piece();
         for x in self.shown_spots().collect::<Vec<_>>() {
             self.read_tab(x.tab);
         }
@@ -580,7 +596,7 @@ impl App {
                     self.read_preview(&id);
                 }
             }
-            Tab::Shell | Tab::Side | Tab::Notes | Tab::Uses | Tab::Watch | Tab::App => {}
+            Tab::Shell | Tab::Side | Tab::Notes | Tab::Uses | Tab::Watch | Tab::App | Tab::Piece => {}
             Tab::File => {
                 let now = json!([id, get("changed"), get("state"), get("turnCount")]);
                 if self.panel.seen_open != now {

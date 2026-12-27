@@ -509,6 +509,9 @@ impl App {
         if p.spot.tab == Tab::App {
             self.panel.app.clone_from(&p.spot.app);
         }
+        if p.spot.tab == Tab::Piece {
+            self.panel.piece.clone_from(&p.spot.app);
+        }
         if p.spot.tab == Tab::Side {
             return self.open_sides();
         }

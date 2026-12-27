@@ -48,6 +48,22 @@ fn a_good_plugin_checks_ok_and_says_what_it_does_in_plain_words() {
 }
 
 #[test]
+fn code_shows_only_where_its_entry_says_and_draws_with_its_permission() {
+    let mut m = pane("user.mine", &json!([]));
+    m["contributes"]["ui"][0]["attachTo"]["id"] = json!("shell.run");
+    m["contributes"]["ui"][0]["draws"] = json!(["explain"]);
+    let ui = "wisp.draw('explain', ({ text }) => text); wisp.foot([{ text: 'up' }]);";
+    let all = check(&m, &files(&[("ui.js", ui)]), None, &catalogue()).problems.join("\n");
+    assert!(all.contains("which needs \"runtime:turns\""), "{all}");
+    assert!(all.contains("calls wisp.foot, which shows nothing until"), "{all}");
+    m["permissions"] = json!(["runtime:turns"]);
+    m["contributes"]["ui"][0]["shows"] = json!(["foot"]);
+    let r = check(&m, &files(&[("ui.js", ui)]), None, &catalogue());
+    assert!(r.text().contains("Draws code blocks in answers its own way: explain"), "{}", r.text());
+    assert!(!r.problems.iter().any(|p| p.contains("ui.js") || p.contains("runtime:turns")), "{}", r.text());
+}
+
+#[test]
 fn a_check_lists_every_problem_at_once() {
     let mut m = pane("acme.mine", &json!(["plugins:read"]));
     m["colour"] = json!("red");

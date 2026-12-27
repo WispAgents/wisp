@@ -482,5 +482,63 @@
     "files": {
       "run.js": "let done = 0;\nlet failed = 0;\nconst tell = (t, how) => wisp.say(`${t.title} ${how}. ${done} finished, ${failed} failed since the app opened`);\nwisp.on('task.done', (t) => { done += 1; tell(t, 'finished'); });\nwisp.on('task.failed', (t) => { failed += 1; tell(t, 'failed'); });\nwisp.on('action.review', async () => {\n  const a = await wisp.ask({\n    title: 'What should it review?',\n    go: 'Write it',\n    fields: [\n      { id: 'what', name: 'Look at', kind: 'pick', value: 'bugs', options: [{ value: 'bugs', label: 'Bugs' }, { value: 'security', label: 'Security' }, { value: 'tests', label: 'Missing tests' }] },\n      { id: 'more', name: 'Anything else', kind: 'line' },\n    ],\n  });\n  if (a) await wisp.write(`Review your changes for ${a.what}. ${a.more || ''}`.trim());\n});\n"
     }
+  },
+  {
+    "ask": "Show how many turns each task took in the list, a line under the prompt box, a tab with a task's facts, and draw query plans as rows",
+    "manifest": {
+      "wispPlugin": 1,
+      "id": "user.gauges",
+      "name": "Gauges",
+      "version": "1.0.0",
+      "api": "^1",
+      "description": "Counts turns beside your tasks and under the prompt box, draws query plans, and has a tab with a task's facts.",
+      "permissions": [
+        "runtime:list",
+        "runtime:turns"
+      ],
+      "contributes": {
+        "ui": [
+          {
+            "id": "user.gauges.run",
+            "attachTo": {
+              "id": "shell.run",
+              "input": "pane"
+            },
+            "component": "./run.js",
+            "title": "Gauges",
+            "hears": [
+              "task.done"
+            ],
+            "shows": [
+              "mark",
+              "under",
+              "foot"
+            ],
+            "draws": [
+              "explain"
+            ],
+            "actions": [
+              {
+                "id": "count",
+                "title": "Count turns again"
+              }
+            ]
+          },
+          {
+            "id": "user.gauges.tab",
+            "attachTo": {
+              "id": "shell.beside",
+              "input": "pane"
+            },
+            "component": "./tab.js",
+            "title": "Facts"
+          }
+        ]
+      }
+    },
+    "files": {
+      "run.js": "const said = (n) => `${n} ${n === 1 ? 'turn' : 'turns'}`;\nconst count = async () => {\n  const tasks = await wisp.call('runtime.list', {});\n  let all = 0;\n  for (const t of tasks) {\n    all += t.turnCount;\n    if (!t.turnCount) continue;\n    wisp.mark(t.id, { text: said(t.turnCount) });\n    wisp.under(t.id, [{ text: said(t.turnCount), tone: 'good' }, { text: `On ${t.branch || 'no branch'}` }]);\n  }\n  wisp.foot([{ text: `${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'}` }, { text: said(all), tone: 'good' }, { text: 'Count again', action: 'count' }]);\n};\nwisp.on('action.count', count);\nwisp.on('task.done', count);\ncount();\n\n// \"Seq Scan on tasks  812 ms\", one a line\nwisp.draw('explain', ({ text }) => {\n  const rows = text.split('\\n').map((l) => l.match(/^\\s*(.+?)\\s+([\\d.]+) ms$/)).filter(Boolean);\n  if (!rows.length) return null;\n  return { c: 'Stack', p: { gap: '1' }, k: [\n    { c: 'Text', p: { size: 'sm', tone: 'muted' }, k: ['Query plan'] },\n    ...rows.map(([, what, ms]) => ({ c: 'Inline', p: { justify: 'between' }, k: [\n      { c: 'Text', k: [what] },\n      { c: 'Text', p: { weight: 'medium', tone: ms > 100 ? 'bad' : 'good' }, k: [`${ms} ms`] },\n    ] })),\n  ] };\n});\n",
+      "tab.js": "wisp.on('task', (t) => wisp.render({ c: 'Stack', p: { gap: '2' }, k: [\n  { c: 'Text', p: { weight: 'semibold' }, k: [t.title] },\n  { c: 'ListRow', p: { title: 'Project', sub: t.project || 'None' } },\n  { c: 'ListRow', p: { title: 'Branch', sub: t.branch || 'None' } },\n  { c: 'ListRow', p: { title: 'Folder', sub: t.folder } },\n] }));\n"
+    }
   }
 ]

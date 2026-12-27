@@ -85,6 +85,12 @@ pub fn places(app: &App, id: &str, phone: bool) -> Vec<Place> {
         // on a phone it opens from the task's menu: while it's open, it says where you are
         v.push(one("Shell", Tab::Shell));
     }
+    // a tab you put there yourself comes before the ones that are always there
+    if crate::web::APPS {
+        v.extend(
+            app.pieces_in(crate::bits::BESIDE).map(|u| place(s(u, "title"), Spot { tab: Tab::Piece, nth: 0, app: s(u, "id").to_owned() })),
+        );
+    }
     // a phone has no room to keep them in the +: they stand there from the start
     for (name, tab) in [("Notes", Tab::Notes), ("Resources", Tab::Uses), ("Files", Tab::Files)] {
         let mine = list.iter().any(|m| m.tab == tab);
@@ -407,7 +413,7 @@ fn half(app: &App, id: &str, h: Half, room: f32, l: &Look) -> El {
     }
     let body = match tab {
         // a page of its own is over everything the app draws: it makes way for where the tab would go
-        Tab::Preview | Tab::App if app.panel.held.is_some() => el().grow(1.0),
+        Tab::Preview | Tab::App | Tab::Piece if app.panel.held.is_some() => el().grow(1.0),
         Tab::Review => super::review::view(app, id, l),
         Tab::Preview => super::preview::view(app, l),
         Tab::Shell => super::shell::view(app, id, second, l),
@@ -415,6 +421,7 @@ fn half(app: &App, id: &str, h: Half, room: f32, l: &Look) -> El {
         Tab::Notes => super::notes::view(app, id, l),
         Tab::Uses => super::uses::view(app, id, l),
         Tab::Watch => super::watch::view(app, l),
+        Tab::Piece => super::bits::tab(app, l),
         Tab::App => app.pane.as_ref().map_or_else(el, |p| super::stuff::run(p, l).mx(1.0)),
         Tab::File => app.file_in(second).map_or_else(el, |f| super::file::view(app, f, second, l)),
         Tab::Files => super::tree::view(app, l),
