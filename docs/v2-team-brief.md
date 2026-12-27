@@ -43,7 +43,7 @@ not code.
   `plugins/*/{api,core,host}`; a folder without one breaks everyone's build). Use `[lints] workspace = true`
   and workspace dependencies. A dependency not in the root `Cargo.toml` needs a line there plus a sentence in
   your report (the lead records it in an ADR).
-- **Build with your own target dir:** `export CARGO_TARGET_DIR=/tmp/wisp-target-<your-name>`, and build or
+- **Target dir:** follow AGENTS.md (*Git and CI*): with mbx set up, leave `CARGO_TARGET_DIR` unset. Build or
   test only your crates (`cargo test -p <crate>`). Never `cargo build --workspace` (the machine is shared).
 - Plan §9.2: no `unsafe` (except `wisp-proc`'s reviewed sys module), clippy pedantic clean
   (`cargo clippy -p <crate> --all-targets -- -D warnings`), no `unwrap`/`expect`/`panic` outside tests,
