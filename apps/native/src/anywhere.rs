@@ -1,4 +1,4 @@
-//! A new task from any app (ADR-0271): ⌥W opens a small box over what you're in, with a picture of that window in it.
+//! A new task from any app (ADR-0274): ⌥W opens a small box over what you're in, with a picture of that window in it.
 //! Held, it listens, and letting go sends what you said. The box has words and files of its own: what's half written in
 //! the app stays as it is.
 

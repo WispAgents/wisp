@@ -3,7 +3,7 @@
 
 use rune::{El, canvas_live, col, el, row, text};
 use serde_json::Value;
-use wisp_call_api::{Helper, HelperState, Layout};
+use wisp_call_api::{Given, Helper, HelperState, Layout};
 
 use super::{Look, button, ic, icon_button};
 use crate::call::{Call, Place};
@@ -17,10 +17,16 @@ pub fn press(app: &App, l: &Look) -> Option<El> {
     on.then(|| icon_button("call", &icons::CALL, "Call", l).on_press(App::ring))
 }
 
-/// End, red: the one thing here that can't be taken back.
+/// Too narrow for all of a call's line as it is (a small phone, or large text): it stands closer.
+fn tight(l: &Look) -> bool {
+    l.width - l.side < 400.0
+}
+
+/// Hang up, red: the one thing here that can't be taken back.
 fn end_it(key: &str, h: f32, l: &Look) -> El {
-    let r = row().key(key.to_owned()).role("button").label("End the call").focusable(true).h(h).px(h * 0.45).center_y().justify_center();
-    r.radius(h / 2.0).shrink_by(0.0).fill(l.t.bad).child(text("End").font(theme::row_b()).color(l.t.bg).nowrap()).on_press(App::hang_up)
+    let r = row().key(key.to_owned()).role("button").label("Hang up").focusable(true).h(h).center_y().justify_center();
+    let r = r.px(h * if tight(l) { 0.25 } else { 0.45 });
+    r.radius(h / 2.0).shrink_by(0.0).fill(l.t.bad).child(text("Hang up").font(theme::row_b()).color(l.t.bg).nowrap()).on_press(App::hang_up)
 }
 
 fn mute(c: &Call, size: f32, l: &Look) -> El {
@@ -28,6 +34,55 @@ fn mute(c: &Call, size: f32, l: &Look) -> El {
     let (fill, ink) = if c.muted { (l.t.ink, l.t.bg) } else { (l.t.up, l.t.mut_) };
     let b = row().key("mute").role("button").label(name).help(name).focusable(true).size(size, size).radius(size / 2.0);
     b.shrink_by(0.0).center_y().justify_center().fill(fill).child(ic(i, 18.0, ink)).on_press(App::mute_call)
+}
+
+/// A file or a picture for the call, picked: what a hand on a phone has in place of dropping it.
+fn add(size: f32, l: &Look) -> El {
+    let help = if l.finger { "Add a file or a picture" } else { "Add files. You can drop or paste them too" };
+    let b = row().key("call-add").role("button").label("Add files to the call").help(help).focusable(true).size(size, size);
+    b.radius(size / 2.0)
+        .shrink_by(0.0)
+        .center_y()
+        .justify_center()
+        .fill(l.t.up)
+        .child(ic(&icons::CLIP, 18.0, l.t.mut_))
+        .on_press(|_: &mut App, tx: &mut rune::Tx| super::prompt::pick_files(tx))
+}
+
+/// What's let go over it goes on the call, whatever the page under it is about.
+fn takes(e: El) -> El {
+    e.on_drop_file_handles(|s: &mut App, l: &[rune::FileHandle], _: &mut rune::Tx| {
+        (s.dropping, s.drops_on_call) = (0, false);
+        s.give_picked(l.to_vec());
+    })
+    .on_drop_hover(|s: &mut App, over: bool, tx: &mut rune::Tx| {
+        s.dropping = if over { tx.drag_paths().map_or(1, <[_]>::len) } else { 0 };
+        s.drops_on_call = over;
+    })
+}
+
+/// What you put on the call, by the name its agent knows it by, and what's still on its way.
+fn yours(app: &App, c: &Call, l: &Look) -> Option<El> {
+    if c.files.is_empty() && c.adding.is_empty() {
+        return None;
+    }
+    let chip = |key: String, mark: El, name: &str| {
+        let r = row().key(key).h(40.0).pl(4.0).pr(12.0).gap(8.0).center_y().radius(theme::round(8.0)).fill(l.t.hov).max_w_full();
+        let name = text(name.to_owned()).font(theme::row()).color(l.t.ink).max_w(220.0).truncate();
+        r.child(el().size(32.0, 32.0).center().shrink_by(0.0).child(mark)).child(name.shrink().min_w(0.0))
+    };
+    let one = |f: &Given| {
+        let mark = if f.mime.starts_with("image/") {
+            super::pics::mark(app, &format!("/api/uploads/{}", f.id), &f.name, 32.0, l)
+        } else {
+            ic(&icons::CLIP, 14.0, l.t.mut_)
+        };
+        chip(format!("given-{}", f.id), mark, &f.name)
+    };
+    let coming =
+        c.adding.iter().map(|f| chip(format!("adding-{}", f.n), super::at_work(12.0, l), &f.name).label(format!("Adding {}", f.name)));
+    let r = row().key("yours").role("group").label("What you put on the call").w_full().shrink_by(0.0).gap(8.0).flex_wrap();
+    Some(r.children(c.files.iter().map(one)).children(coming))
 }
 
 /// The line that moves. It says nothing a reader can't see in words.
@@ -53,7 +108,7 @@ fn name(app: &App, c: &Call) -> String {
     title.strip_prefix("Call: ").unwrap_or(title).to_owned()
 }
 
-/// Those at work for the call that aren't on its screen already.
+/// Those at work for the call that aren't on its screen already, for where there's no list of them to open.
 fn jobs<'a>(app: &'a App, c: &'a Call, l: &'a Look) -> impl Iterator<Item = El> + 'a {
     let put = |id: &str| c.screen.iter().any(|b| wisp_view::model::s(b, "type") == "task" && wisp_view::model::s(b, "id") == id);
     c.helpers.iter().filter(move |h| !put(&h.id)).map(move |h| job(app, h, l))
@@ -236,42 +291,148 @@ fn unseen(c: &Call) -> Option<String> {
     Some(if more > 0 { format!("{said} and {more} more") } else { said.to_owned() })
 }
 
-/// One at work, or done.
-fn job(app: &App, h: &Helper, l: &Look) -> El {
-    let mark = match h.state {
+/// The mark of one at work, or done.
+fn sign(h: &Helper, l: &Look) -> El {
+    let m = match h.state {
         HelperState::Working => super::at_work(12.0, l),
         HelperState::Needs => super::mark(l.t.ask),
         HelperState::Done => ic(&icons::CHECK, 14.0, l.t.fin),
         HelperState::Stopped => ic(&icons::STOP, 14.0, l.t.mut_),
         HelperState::Failed => ic(&icons::X, 14.0, l.t.bad),
     };
-    let (says, id) = (
-        match h.state {
-            // what it does right now, as the list has it
-            HelperState::Working => app.task(&h.id).and_then(super::lines_said).unwrap_or_else(|| "Working".to_owned()),
-            HelperState::Needs => "Waits for you".to_owned(),
-            HelperState::Done => "Done".to_owned(),
-            HelperState::Stopped => "Stopped".to_owned(),
-            HelperState::Failed => "Didn't finish".to_owned(),
-        },
-        h.id.clone(),
-    );
-    let mut name = h.name.clone();
-    if let Some(c) = name.get(..1).map(str::to_uppercase) {
-        name.replace_range(..1, &c);
-    }
+    el().w(16.0).shrink_by(0.0).child(m)
+}
+
+/// What it does right now, asks, or came to.
+fn does(app: &App, h: &Helper) -> String {
+    let line = |k: &str| app.task(&h.id).map(|t| super::home::first_line(wisp_view::model::s(t, k))).filter(|x| !x.is_empty());
+    let (is, else_) = match h.state {
+        HelperState::Needs => (h.ask.as_ref().map(|q| super::home::first_line(&q.question)).filter(|x| !x.is_empty()), "Waits for you"),
+        HelperState::Working if h.theirs => (line("live"), "Got a message from this call"),
+        HelperState::Working => (line("live"), "Working"),
+        HelperState::Done => (line("preview"), "Done"),
+        HelperState::Stopped => (None, "Stopped"),
+        HelperState::Failed => (None, "Didn't finish"),
+    };
+    is.map_or_else(|| else_.to_owned(), |x| app.plainly(&x))
+}
+
+/// One at work, or done.
+fn job(app: &App, h: &Helper, l: &Look) -> El {
+    let (says, name, id) = (does(app, h), crate::settings::capital(&h.name), h.id.clone());
     let r = row().key(format!("job-{id}")).role("button").label(format!("{name}, {says}. Open it")).focusable(true).w_full();
     r.h(l.tall(32.0))
         .gap(8.0)
         .center_y()
-        .child(el().w(16.0).shrink_by(0.0).child(mark))
+        .child(sign(h, l))
         .child(text(name).font(theme::row_b()).color(l.t.ink).nowrap().shrink_by(0.0).max_w(260.0).truncate())
         .child(text(says).font(theme::row()).color(l.t.mut_).truncate().shrink().min_w(0.0))
-        .on_press(
-            move |s: &mut App| {
-                if s.call.as_ref().is_some_and(|c| c.key == id) { s.fold_call() } else { s.go(crate::state::Page::Task(id.clone())) }
-            },
-        )
+        .on_press(move |s: &mut App| s.open_job(&id))
+}
+
+/// Those that wait for you first, then those at work, then what's over; each as it came.
+fn in_turn(c: &Call) -> Vec<&Helper> {
+    let mut all: Vec<&Helper> = c.helpers.iter().collect();
+    all.sort_by_key(|h| match h.state {
+        HelperState::Needs => 0,
+        HelperState::Working => 1,
+        HelperState::Done | HelperState::Stopped | HelperState::Failed => 2,
+    });
+    all
+}
+
+/// What opens the list of who the call has at work, and says of them what matters most. Nobody yet: nothing.
+fn lists(c: &Call, l: &Look) -> Option<El> {
+    let first = in_turn(c).first()?.state;
+    let (n, needs) = (c.helpers.len(), c.helpers.iter().filter(|h| h.state == HelperState::Needs).count());
+    let tasks = if n == 1 { "1 task".to_owned() } else { format!("{n} tasks") };
+    let ask = if needs == 1 { "1 needs you".to_owned() } else { format!("{needs} need you") };
+    let aloud = match (needs, c.working()) {
+        (0, 0) => tasks.clone(),
+        (0, w) => format!("{tasks}, {w} at work"),
+        _ => format!("{tasks}, {ask}"),
+    };
+    let says = match () {
+        // a phone's line has room for the number
+        () if l.phone => if needs > 0 { needs } else { n }.to_string(),
+        () if needs > 0 => ask,
+        () => tasks,
+    };
+    // over, however each ended: the rows say how
+    let mark = match first {
+        HelperState::Needs => super::mark(l.t.ask),
+        HelperState::Working => super::at_work(12.0, l),
+        _ => ic(&icons::CHECK, 14.0, l.t.mut_),
+    };
+    let ink = match () {
+        () if needs > 0 => l.t.ask,
+        () if c.jobs => l.t.ink,
+        () => l.t.mut_,
+    };
+    let does = if c.jobs { "Hide" } else { "Show" };
+    let r = row().key("call-jobs").role("button").label(format!("{does} who is at work: {aloud}")).focusable(true).h(l.tall(32.0)).px(8.0);
+    let r = r.gap(8.0).center_y().shrink_by(0.0).radius(theme::round(8.0)).hover_fill(l.t.hov);
+    let r = if c.jobs { r.fill(l.t.hov) } else { r };
+    Some(r.child(mark).child(text(says).key("call-jobs-says").font(theme::row()).color(ink).nowrap()).on_press(App::list_jobs))
+}
+
+/// One in the list: its name and since when, and under them what it does, asks or came to.
+fn listed(app: &App, h: &Helper, l: &Look) -> El {
+    let (says, name, id) = (does(app, h), crate::settings::capital(&h.name), h.id.clone());
+    let ink = if h.state == HelperState::Needs { l.t.ask } else { l.t.mut_ };
+    let top = row().w_full().gap(8.0).center_y();
+    let top = top.child(text(name.clone()).font(theme::row_b()).color(l.t.ink).truncate().grow(1.0).min_w(0.0));
+    let top = top.children(app.task(&h.id).map(|t| super::when(t, l).shrink_by(0.0)));
+    let words = col().grow(1.0).min_w(0.0).child(top).child(text(says.clone()).font(theme::row()).color(ink).truncate().w_full());
+    let r = row().key(format!("listed-{id}")).role("button").label(format!("{name}, {says}. Open it")).focusable(true).w_full();
+    r.px(12.0)
+        .py(6.0)
+        .gap(8.0)
+        .center_y()
+        .shrink_by(0.0)
+        .radius(theme::round(8.0))
+        .hover_fill(l.t.hov)
+        .child(sign(h, l))
+        .child(words)
+        .on_press(move |s: &mut App| s.open_job(&id))
+}
+
+/// How wide the list is beside what's there.
+const LIST: f32 = 320.0;
+
+/// Where the list of who is at work is.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum At {
+    Shut,
+    /// beside the rest of the call: both have room
+    Beside,
+    Over,
+}
+
+fn list_at(c: &Call, l: &Look) -> At {
+    match () {
+        () if !c.jobs || c.helpers.is_empty() => At::Shut,
+        () if !l.phone && l.width - l.side >= 900.0 => At::Beside,
+        () => At::Over,
+    }
+}
+
+fn list(app: &App, c: &Call, l: &Look) -> El {
+    let rows = in_turn(c).into_iter().map(|h| listed(app, h, l));
+    col().key("call-list").role("group").label("At work for this call").scroll(rune::ScrollSpec::default()).children(rows)
+}
+
+/// `under`, with the list over its upper end when that's where it is. `wide`: how wide `under` is.
+/// What you hear and what you answer are over it, and stay in sight.
+fn under_list(app: &App, c: &Call, at: At, under: El, wide: f32, l: &Look) -> El {
+    let room = col().key("call-room").w_full().flex_basis(0.0).grow(1.0).min_h(0.0).child(under.key("call-under"));
+    if at != At::Over {
+        return room;
+    }
+    // on a phone it's nearly as wide as the page, whatever stands in from its edges
+    let (w, x) = if l.phone { (l.width - 16.0, (wide - l.width) / 2.0 + 8.0) } else { (wide.min(420.0), wide - wide.min(420.0)) };
+    let on = list(app, c, l).w(w).max_h_full().px(4.0).py(4.0).radius(theme::round(12.0)).fill(l.t.bg).border(1.0, l.t.line);
+    room.child(on.shadow(12.0, 36.0, l.t.shade).hit().absolute(x, 0.0))
 }
 
 /// The whole page.
@@ -289,9 +450,10 @@ pub fn view(app: &App, c: &Call, l: &Look) -> El {
         .radius(theme::round(8.0))
         .hover_fill(l.t.hov)
         .child(ic(&icons::SHRINK, 16.0, l.t.mut_))
-        .child(text("Minimize").font(theme::row()).color(l.t.mut_).nowrap())
+        // on a phone the call's name needs the room
+        .children((!l.phone).then(|| text("Minimize").font(theme::row()).color(l.t.mut_).nowrap()))
         .on_press(App::fold_call);
-    let head = super::header(Some(&title), None, vec![fold], l);
+    let head = super::header(Some(&title), None, lists(c, l).into_iter().chain([fold]).collect(), l);
     let (yours, mine) = (c.yours.0.trim(), c.yours.1);
     let says = c.says();
     // your words are the big ones while you say them, then its answer is
@@ -300,7 +462,14 @@ pub fn view(app: &App, c: &Call, l: &Look) -> El {
         () if !says.is_empty() => (yours.to_owned(), says, l.t.ink),
         () => (String::new(), yours.to_owned(), l.t.mut_),
     };
-    let how = stand(c, l);
+    let list_at = list_at(c, l);
+    let beside = list_at == At::Beside;
+    // what stands beside the list is made for the room that's left
+    let own = if beside { Look { width: l.width - LIST, ..*l } } else { *l };
+    let how = match stand(c, &own) {
+        Stand::Sheet if beside => Stand::Below,
+        x => x,
+    };
     let size = match how {
         Stand::Full => 18.0,
         Stand::Sheet => 22.0,
@@ -326,7 +495,13 @@ pub fn view(app: &App, c: &Call, l: &Look) -> El {
             .child(super::words("saying", big, large, ink).align(at));
     let short = l.free() < 520.0;
     let foot = foot(c, short, l);
-    let body = stage(app, c, how, shown, l);
+    let body = stage(app, c, (how, list_at), shown, &own);
+    let body = if beside {
+        let left = col().key("call-rest").w(own.width - own.side).h_full().min_h(0.0).child(body);
+        row().w_full().flex_basis(0.0).grow(1.0).min_h(0.0).child(left).child(list(app, c, l).w(LIST).h_full().pt(8.0).pr(16.0))
+    } else {
+        body
+    };
     let page = col().key("on-call").role("group").label("Call").w_full().h_full().child(head);
     if how != Stand::Sheet {
         return page.child(body).child(foot);
@@ -335,7 +510,7 @@ pub fn view(app: &App, c: &Call, l: &Look) -> El {
     let round = 16.0;
     let sheet = col().w_full().flex_basis(0.0).grow(1.5).min_h(0.0).mb(-round).pb(round).radius(round).fill(l.t.up);
     let on = col().w_full().grow(1.0).min_h(0.0).px(20.0).pt(16.0).scroll(rune::ScrollSpec::default()).child(things(app, c, l));
-    page.child(body).child(sheet.child(on).child(foot))
+    page.child(body).child(sheet.child(under_list(app, c, list_at, on, l.width - l.side, l)).child(foot))
 }
 
 /// How the screen stands to the words, in the room there is.
@@ -359,15 +534,18 @@ fn stand(c: &Call, l: &Look) -> Stand {
     }
 }
 
-/// What the agent put here, then who is at work for you.
+/// What you put here and what the agent did. With nothing to look at, who is at work for you, unless they're in the list you
+/// opened. A thing that has the page stays first on it.
 fn things(app: &App, c: &Call, l: &Look) -> El {
     let gap = if l.phone { 4.0 } else { 8.0 };
     let on = c.screen.iter().enumerate().map(|(i, b)| put(app, c, i, b, l));
-    col().key("screen").w_full().shrink_by(0.0).gap(gap).children(on).children(jobs(app, c, l))
+    let (over, under) = if stand(c, l) == Stand::Full { (None, yours(app, c, l)) } else { (yours(app, c, l), None) };
+    let alone = (c.screen.is_empty() && !c.jobs).then(|| jobs(app, c, l)).into_iter().flatten();
+    col().key("screen").w_full().shrink_by(0.0).gap(gap).children(over).children(on).children(under).children(alone)
 }
 
 /// The words, the line that moves, and what's on the screen, as they stand to each other.
-fn stage(app: &App, c: &Call, how: Stand, shown: El, l: &Look) -> El {
+fn stage(app: &App, c: &Call, (how, at): (Stand, At), shown: El, l: &Look) -> El {
     let short = l.free() < 520.0;
     let side = if l.phone { 20.0 } else { 32.0 };
     let line = |y: f32| el().w_full().py(if short { 8.0 } else { y }).child(wave(c, 40.0, l).w_full());
@@ -384,8 +562,12 @@ fn stage(app: &App, c: &Call, how: Stand, shown: El, l: &Look) -> El {
                 .px(side)
                 .child(col().w_full().flex_basis(0.0).grow(1.0).min_h(0.0).justify_end().child(shown))
                 .child(line(20.0))
+                .children(asked.map(|a| a.shrink_by(0.0).pb(16.0)))
                 // what's there to look at has the room, and the words keep theirs over the line
-                .child(over(if c.screen.is_empty() { 1.0 } else { 1.8 }).gap(16.0).children(asked).child(things(app, c, l))),
+                .child({
+                    let wide = (l.width - l.side).min(780.0) - 2.0 * side;
+                    under_list(app, c, at, over(1.0).child(things(app, c, l)), wide, l).grow(if c.screen.is_empty() { 1.0 } else { 1.8 })
+                }),
         ),
         Stand::Sheet => all
             .flex_basis(0.0)
@@ -400,7 +582,10 @@ fn stage(app: &App, c: &Call, how: Stand, shown: El, l: &Look) -> El {
                     .min_h(0.0)
                     .max_w(1024.0)
                     .px(side)
-                    .child(over(1.0).child(el().grow(1.0)).child(things(app, c, &wide)).child(el().grow(1.0)))
+                    .child({
+                        let on = over(1.0).child(el().grow(1.0)).child(things(app, c, &wide)).child(el().grow(1.0));
+                        under_list(app, c, at, on, (l.width - l.side).min(1024.0) - 2.0 * side, l)
+                    })
                     .child(col().w_full().shrink_by(0.0).max_w(716.0).self_center().pt(12.0).child(shown).child(line(8.0)).children(asked)),
             )
         }
@@ -420,26 +605,34 @@ fn stage(app: &App, c: &Call, how: Stand, shown: El, l: &Look) -> El {
                 .scroll(rune::ScrollSpec::default())
                 .child(things(app, c, &Look { col: col_w.min(l.col), ..*l }));
             let words = col().flex_basis(0.0).grow(1.0).min_w(0.0).max_h_full().child(shown).child(line(20.0)).children(asked);
-            all.child(row().grow(1.0).w_full().min_h(0.0).max_w(1240.0).px(side).pt(8.0).gap(32.0).center_y().child(words).child(panel))
+            let two = row().grow(1.0).w_full().min_h(0.0).max_w(1240.0).px(side).pt(8.0).gap(32.0).center_y().child(words).child(panel);
+            all.child(under_list(app, c, at, two, (l.width - l.side).min(1240.0) - 16.0, l))
         }
     }
 }
 
 /// Where it stands, and what ends it.
 fn foot(c: &Call, short: bool, l: &Look) -> El {
-    row()
-        .key("call-bar")
-        .w_full()
-        .shrink_by(0.0)
-        .justify_center()
-        .center_y()
-        .gap(16.0)
-        .pt(8.0)
-        .pb(if short { 12.0 } else { 32.0 } + if l.phone { l.bottom } else { 0.0 })
-        .child(stands(c, l))
-        .child(time(c, l))
-        .child(if stand(c, l) == Stand::Sheet && !c.muted { mute(c, 48.0, l).fill(l.t.bg) } else { mute(c, 48.0, l) })
-        .child(end_it("end-call", 48.0, l))
+    let on = stand(c, l) == Stand::Sheet;
+    let gap = match () {
+        () if tight(l) => 8.0,
+        () if l.phone => 12.0,
+        () => 16.0,
+    };
+    let line = || row().w_full().shrink_by(0.0).justify_center().center_y().gap(gap).px(8.0);
+    let says = [stands(c, l).truncate().shrink().min_w(0.0), time(c, l)];
+    let press = [
+        if on { add(48.0, l).fill(l.t.bg) } else { add(48.0, l) },
+        if on && !c.muted { mute(c, 48.0, l).fill(l.t.bg) } else { mute(c, 48.0, l) },
+        end_it("end-call", 48.0, l),
+    ];
+    // large text on a phone leaves no room for both in one line
+    let bar = if l.width - l.side < 300.0 {
+        col().w_full().shrink_by(0.0).gap(8.0).child(line().children(says)).child(line().children(press))
+    } else {
+        line().children(says).children(press)
+    };
+    bar.key("call-bar").pt(8.0).pb(if short { 12.0 } else { 32.0 } + if l.phone { l.bottom } else { 0.0 })
 }
 
 /// The call on one line, over the box of the page it's in.
@@ -452,11 +645,13 @@ pub fn line(app: &App, l: &Look) -> Vec<El> {
     if let Some(a) = c.needs().and_then(|h| asks(h, l)) {
         v.push(a.px(8.0).pb(8.0));
     }
-    let words = row().center_y().shrink_by(0.0).child(stands(c, l)).children(
+    let near = tight(l);
+    let state = if near { stands(c, l).truncate().shrink().min_w(0.0) } else { stands(c, l) };
+    let words = row().center_y().shrink_by(if near { 1.0 } else { 0.0 }).min_w(0.0).child(state).children(
         (!help.is_empty() && !c.muted && !c.lost && c.coming.is_none() && c.needs().is_none())
             .then(|| text(help).font(theme::row()).color(l.t.ink).nowrap()),
     );
-    v.push(
+    v.push(takes(
         row()
             .key("call-line")
             .role("group")
@@ -464,15 +659,15 @@ pub fn line(app: &App, l: &Look) -> Vec<El> {
             .w_full()
             .h(l.tall(40.0))
             .px(4.0)
-            .gap(8.0)
+            .gap(if near { 4.0 } else { 8.0 })
             .center_y()
             .child(icon_button("unfold-call", &icons::GROW, "Expand the call", l).on_press(App::unfold_call))
             .child(words)
-            .child(wave(c, 28.0, l).grow(1.0).min_w(24.0))
-            .child(time(c, l))
+            .child(if near { el().grow(1.0) } else { wave(c, 28.0, l).grow(1.0).min_w(24.0) })
+            .children((room >= 300.0).then(|| time(c, l)))
             .child(mute(c, l.tall(32.0), l).fill(if c.muted { l.t.ink } else { rune::Color::TRANSPARENT }))
             .child(end_it("end-line", 32.0, l)),
-    );
+    ));
     v
 }
 
@@ -483,6 +678,9 @@ fn elsewhere(app: &App) -> Option<&Call> {
 
 /// What it says of itself there: something new to look at, else where it stands.
 fn news(c: &Call, l: &Look) -> El {
+    if let Some((x, _)) = c.put.as_ref().filter(|x| crate::state::now_ms() - x.1 < 4000) {
+        return text(x.clone()).key("stands").font(theme::row()).color(l.t.ink).truncate();
+    }
     match unseen(c) {
         Some(x) if c.needs().is_none() && !c.lost => {
             text(format!("On your screen: {x}")).key("stands").font(theme::row()).color(l.t.ink).truncate()
@@ -506,6 +704,7 @@ fn more(app: &App, c: &Call, l: &Look) -> El {
         .scroll(rune::ScrollSpec::default())
         .children((!big.is_empty()).then(|| super::words("saying", big, font, ink)))
         .children(c.needs().and_then(|h| asks(h, l)))
+        .children(yours(app, c, l))
         .children(c.screen.iter().enumerate().map(|(i, b)| put(app, c, i, b, l)))
         .children(jobs(app, c, l))
 }
@@ -521,7 +720,7 @@ fn head(app: &App, c: &Call, l: &Look) -> El {
         .child(time(c, l))
 }
 
-/// Where it stands, with Mute and End.
+/// Where it stands, with Mute and Hang up.
 fn strip(c: &Call, l: &Look) -> El {
     row()
         .w_full()
@@ -572,7 +771,7 @@ pub fn afloat(app: &App, cx: &mut rune::Cx<App>) -> El {
         .py(8.0)
         .gap(4.0)
         .radius(12.0)
-        .fill(t.bg)
+        .fill(if app.drops_on_call { t.hov } else { t.bg })
         .border(1.0, t.line)
         .instant_changes()
         .window_drag()
@@ -584,7 +783,7 @@ pub fn afloat(app: &App, cx: &mut rune::Cx<App>) -> El {
         None if h > Place::LOW + 24.0 => all.child(more(app, c, l)),
         None => all.child(el().grow(1.0)),
     };
-    all.child(strip(c, l))
+    takes(all.child(strip(c, l)))
         .child(edge("size-start", rune::ResizeEdge::West).absolute(0.0, 0.0).w(5.0).h_full())
         .child(edge("size-end", rune::ResizeEdge::East).absolute(w - 5.0, 0.0).w(5.0).h_full())
         .child(edge("size-low", rune::ResizeEdge::South).absolute(0.0, h - 5.0).w_full().h(5.0))
@@ -656,7 +855,7 @@ pub fn window(app: &App, l: &Look) -> Option<El> {
         .child(side("pull-start", [-1, 0], rune::Cursor::ResizeEw).absolute(-g / 2.0, 0.0).w(g).h_full())
         .child(side("pull-end", [1, 0], rune::Cursor::ResizeEw).absolute(at.w - g / 2.0, 0.0).w(g).h_full())
         .child(low);
-    Some(w.absolute(end - at.right - at.w, over + at.top))
+    Some(takes(w).absolute(end - at.right - at.w, over + at.top))
 }
 
 /// On a phone it's a bar over the page instead: it covers nothing.
@@ -672,7 +871,9 @@ pub fn bar(app: &App, l: &Look) -> Option<El> {
         .child(text(name(app, c)).font(theme::row_b()).color(l.t.ink).truncate())
         .child(row().gap(8.0).center_y().child(news(c, l).shrink().min_w(0.0)).child(time(c, l)))
         .on_press(App::back_to_call);
-    let line = row().w_full().gap(12.0).center_y().child(ic(&icons::CALL, 18.0, l.t.run)).child(words);
+    let near = tight(l);
+    let line = row().w_full().gap(if near { 8.0 } else { 12.0 }).center_y();
+    let line = line.children((!near).then(|| ic(&icons::CALL, 18.0, l.t.run))).child(words);
     let line = line.child(mute(c, 40.0, l).fill(if c.muted { l.t.ink } else { l.t.bg })).child(end_it("end-window", 40.0, l));
     let b = col().key("call-window").role("group").label("Call").w_full().px(16.0).py(8.0).gap(8.0).fill(l.t.up);
     Some(b.child(line).children(c.needs().and_then(|h| asks(h, l))))
@@ -685,9 +886,9 @@ pub fn which(app: &App, card: El, l: &Look) -> El {
     let all = [
         button("ask-no", "Cancel", false, l).on_press(|s: &mut App| s.ask = None),
         button("ask-back", "Back to that call", false, l).on_press(App::back_to_call),
-        super::pressable("ask-yes", "End it and call here", true, l)
+        super::pressable("ask-yes", "Hang up and call", true, l)
             .fill(l.t.bad)
-            .child(text("End it and call here").font(theme::row_b()).color(l.t.bg).nowrap())
+            .child(text("Hang up and call").font(theme::row_b()).color(l.t.bg).nowrap())
             .on_press(App::asked_yes),
     ];
     // under a thumb they stand one over the other, what you came for first
@@ -699,7 +900,7 @@ pub fn which(app: &App, card: El, l: &Look) -> El {
     card.child(super::words("why", why, theme::row(), l.t.mut_)).child(acts)
 }
 
-/// On its task's row in the list: how long it's been, and End.
+/// On its task's row in the list: how long it's been, and Hang up.
 pub fn on_row(app: &App, id: &str, l: &Look) -> Option<El> {
     let c = app.call.as_ref().filter(|c| c.key == id)?;
     Some(
@@ -708,7 +909,7 @@ pub fn on_row(app: &App, id: &str, l: &Look) -> Option<El> {
             .center_y()
             .shrink_by(0.0)
             .child(time(c, l).color(l.t.run))
-            .child(icon_button("end-row", &icons::X, "End the call", l).size(l.tall(24.0), l.tall(24.0)).on_press(App::hang_up)),
+            .child(icon_button("end-row", &icons::X, "Hang up", l).size(l.tall(24.0), l.tall(24.0)).on_press(App::hang_up)),
     )
 }
 
@@ -750,5 +951,98 @@ mod tests {
         assert_eq!([lasted(24), lasted(70), lasted(3_720)], ["24 s", "1 min", "1 h 2 min"]);
         a.go(Page::New);
         assert!(a.talks.is_empty());
+    }
+
+    /// A call about task `c`, on its page, with these at work for it.
+    fn with_helpers(size: (f32, f32), helpers: Value) -> rune::Runtime<App> {
+        let mut rt = rune::Runtime::new(App::with(Link::offline()), crate::ui::view, size, rune::Env::new(true, 2.0));
+        rt.update(move |a, _| {
+            let t = |id: &str, more: Value| {
+                let mut v = json!({ "id": id, "state": "running", "title": id, "createdAt": 1, "updatedAt": 2 });
+                for (k, x) in more.as_object().unwrap() {
+                    v[k] = x.clone();
+                }
+                row("session", v)
+            };
+            let done = t("logos", json!({ "state": "review", "preview": "**12 logos** resized" }));
+            let rows = vec![t("c", json!({})), t("form", json!({ "live": "Running npm test" })), t("pay", json!({})), done];
+            a.hear(vec![News::Snapshot("list".to_owned(), rows)]);
+            a.go(Page::Task("c".to_owned()));
+            a.pretend_call(1, "c");
+            let d = json!({ "type": "helpers", "helpers": helpers });
+            a.called(1, crate::call::Said::Down(serde_json::from_value(d).unwrap()));
+        });
+        settle(&mut rt);
+        rt
+    }
+
+    fn settle(rt: &mut rune::Runtime<App>) {
+        for _ in 0..60 {
+            rt.frame(1.0 / 60.0);
+        }
+    }
+
+    fn at(rt: &rune::Runtime<App>, key: &str) -> Option<[f32; 4]> {
+        rt.elements().iter().find(|e| e.key.as_deref() == Some(key) && !e.exiting).map(|e| e.rect)
+    }
+
+    /// Everyone the call gave work to is one press away, whoever waits for you first: beside what's there in a wide window,
+    /// over it in a narrow one, and never past an edge.
+    #[test]
+    fn who_is_at_work_opens_from_the_top() {
+        let all = json!([
+            { "id": "logos", "name": "logos", "state": "done" },
+            { "id": "form", "name": "sign-up form", "state": "working" },
+            { "id": "pay", "name": "Payments", "state": "working", "theirs": true },
+            { "id": "mail", "name": "emails", "state": "needs", "ask": { "id": "q", "question": "Which address?", "options": ["a", "b"] } },
+        ]);
+        for size in [(1440.0, 900.0), (1000.0, 700.0), (390.0, 844.0), (320.0, 640.0)] {
+            assert!(at(&with_helpers(size, json!([])), "call-jobs").is_none(), "nobody at work: nothing to open");
+            let mut rt = with_helpers(size, all.clone());
+            let (press, fold) = (at(&rt, "call-jobs").unwrap(), at(&rt, "fold-call").unwrap());
+            assert!(press[0] >= 0.0 && press[0] + press[2] <= fold[0] + 0.5 && fold[0] + fold[2] <= size.0, "{press:?} {fold:?} {size:?}");
+            assert!(at(&rt, "call-list").is_none() && at(&rt, "job-form").is_some(), "shut, they're under the words at {size:?}");
+            rt.update(|a, _| a.list_jobs());
+            settle(&mut rt);
+            let list = at(&rt, "call-list").unwrap();
+            assert!(list[0] >= 0.0 && list[0] + list[2] <= size.0 + 0.5, "{list:?} at {size:?}");
+            assert!(list[1] + list[3] <= at(&rt, "call-bar").unwrap()[1] + 0.5, "Mute and End stay in reach at {size:?}");
+            let y = ["mail", "form", "pay", "logos"].map(|k| at(&rt, &format!("listed-{k}")).unwrap()[1]);
+            assert!(y.is_sorted(), "{y:?} at {size:?}");
+            assert!(at(&rt, "job-form").is_none(), "nobody is there twice");
+            // your answer is said on the call and pressed under the words: the list never lies on either
+            for k in ["said", "asks", "say-0", "say-1"] {
+                let e = at(&rt, k).unwrap();
+                let apart = e[0] + e[2] <= list[0] + 0.5 || e[1] + e[3] <= list[1] + 0.5;
+                assert!(apart, "{k} {e:?} is under the list {list:?} at {size:?}");
+            }
+            rt.update(|a, _| a.open_job("form"));
+            settle(&mut rt);
+            assert!(rt.state.page == Page::Task("form".to_owned()) && rt.state.call.is_some(), "its task, and the call goes on");
+        }
+    }
+
+    /// What each row and the button say, and a wisp from before it could say whose task it is.
+    #[test]
+    fn the_list_says_what_each_does() {
+        let says = |helpers: Value| {
+            let mut rt = with_helpers((1440.0, 900.0), helpers);
+            rt.update(|a, _| a.list_jobs());
+            settle(&mut rt);
+            let of = |e: &rune::ElementInfo| e.key.as_deref().is_some_and(|k| k.starts_with("listed-") || k == "call-jobs");
+            rt.elements().iter().filter(|e| of(e)).filter_map(|e| e.label.clone()).collect::<Vec<_>>()
+        };
+        let one = |id: &str, state: &str, theirs: bool| json!({ "id": id, "name": id, "state": state, "theirs": theirs });
+        assert_eq!(
+            says(json!([one("form", "working", false)])),
+            ["Hide who is at work: 1 task, 1 at work", "Form, Running npm test. Open it"]
+        );
+        assert_eq!(
+            says(json!([one("logos", "done", false), one("pay", "working", true)])),
+            ["Hide who is at work: 2 tasks, 1 at work", "Pay, Got a message from this call. Open it", "Logos, 12 logos resized. Open it"]
+        );
+        let old: Helper = serde_json::from_value(json!({ "id": "a", "name": "a", "state": "failed" })).unwrap();
+        assert!(!old.theirs);
+        assert_eq!(says(json!([old])), ["Hide who is at work: 1 task", "A, Didn't finish. Open it"]);
     }
 }

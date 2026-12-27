@@ -69,11 +69,16 @@ pub fn heard(prompt: &str) -> (Who, String) {
     if prompt.starts_with("[the call starts]") {
         return (Who::Wisp, "You called".to_owned());
     }
+    // the files are shown beside the words, by themselves
+    let prompt = prompt.rsplit_once("\n[files] ").map_or(prompt, |x| x.0);
     if let Some((name, said)) = prompt.strip_prefix("[helper ").and_then(|r| r.split_once("] ")) {
         return (Who::Wisp, format!("{name}: {said}"));
     }
     let words = prompt.strip_prefix("[spoken").and_then(|r| r.split_once("] ")).map_or(prompt, |x| x.1);
     let words = words.rsplit_once("\n[helpers] ").map_or(words, |x| x.0);
+    if words.starts_with("[no words]") {
+        return (Who::You, String::new());
+    }
     (Who::You, words.trim().to_owned())
 }
 
@@ -143,6 +148,9 @@ mod tests {
         you("[spoken] How is it going?\n[helpers] the task: working; tests: done");
         you("[spoken, over you: they heard you only up to \u{201c}I am\u{201d}] How is it going?");
         you("How is it going?");
+        you("[spoken] How is it going?\n[helpers] tests: done\n[files] The user put on the call: a.png (image/png) at /f/a.png");
+        let alone = "[no words] The user put something on the call.\n[files] The user put on the call: a.png (image/png) at /f/a.png";
+        assert_eq!(super::heard(alone), (Who::You, String::new()), "only the file is shown");
         assert_eq!(super::heard("[helper tests] It's done. All pass"), (Who::Wisp, "tests: It's done. All pass".to_owned()));
         assert_eq!(super::heard("[the call starts] The user just called").1, "You called");
     }

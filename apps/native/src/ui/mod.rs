@@ -322,16 +322,27 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             s.keep();
         })
         // a file dropped or pasted anywhere goes with the prompt that's open
-        .on_drop_files(|s: &mut App, paths: &[std::path::PathBuf], _: &mut rune::Tx| {
-            s.dropping = 0;
-            s.attach_paths(paths);
-        })
         .on_drop_hover(|s: &mut App, over: bool, tx: &mut rune::Tx| {
             s.dropping = if over { tx.drag_paths().map_or(1, <[_]>::len) } else { 0 }
         })
         .on_paste_content(|s: &mut App, c: &rune::ClipboardContent, _: &mut rune::Tx| {
             s.pasted(c);
         });
+    // a browser and an iPad have no path to give
+    #[cfg(any(target_arch = "wasm32", target_os = "ios"))]
+    {
+        root = root.on_drop_file_handles(|s: &mut App, l: &[rune::FileHandle], _: &mut rune::Tx| {
+            s.dropping = 0;
+            s.attach_picked(l.to_vec());
+        });
+    }
+    #[cfg(not(any(target_arch = "wasm32", target_os = "ios")))]
+    {
+        root = root.on_drop_files(|s: &mut App, paths: &[std::path::PathBuf], _: &mut rune::Tx| {
+            s.dropping = 0;
+            s.attach_paths(paths);
+        });
+    }
     let mut base = el().ml(start).w(width).h_full();
     if look.side > 0.0 {
         base = base.child(side::view(app, &look));
@@ -447,8 +458,11 @@ fn said(app: &App, l: &Look) -> Option<El> {
         return (!app.toasts.is_empty()).then(|| toasts(&app.toasts, docked(app, l), app.pop.is_some(), l));
     }
     let what = if app.dropping == 1 { "it" } else { "them" };
-    let text =
-        if app.page == Page::Stuff { format!("Drop {what} to keep in My Stuff") } else { format!("Drop {what} to send with your message") };
+    let text = match () {
+        () if app.drops_on_call || app.takes_files() => format!("Drop {what} on the call"),
+        () if app.page == Page::Stuff => format!("Drop {what} to keep in My Stuff"),
+        () => format!("Drop {what} to send with your message"),
+    };
     let held = crate::toasts::Toast { n: 0, text, undo: None, until: crate::sys::Instant::now() };
     Some(toasts(&[held], docked(app, l), false, l))
 }

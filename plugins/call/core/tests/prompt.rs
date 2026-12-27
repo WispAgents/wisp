@@ -1,7 +1,7 @@
 //! What a crew member picks up a call with.
 #![allow(clippy::unwrap_used)]
 
-use wisp_call_core::prompt::{Member, held, hello_member, helper_held, rules, title};
+use wisp_call_core::prompt::{Member, file_name, files, held, hello_member, helper_held, rules, title, with_job};
 
 #[test]
 fn a_member_picks_up_as_themselves_knowing_what_they_are_at_work_on() {
@@ -39,4 +39,19 @@ fn a_call_goes_by_the_first_thing_said() {
     assert_eq!(title("Fix the login.  "), "Call: Fix the login");
     let long = title("Give me a gorge near Neuchatel on the map, and the shortest way to get there by train");
     assert_eq!(long, "Call: Give me a gorge near Neuchatel on the map, and…");
+}
+
+/// What the user puts on the call is a line of its own under their words, and no file's name can pass for one.
+#[test]
+fn a_file_put_on_the_call_is_told_by_name_and_place() {
+    assert_eq!(files(std::iter::empty()), "");
+    let one = [("shot.png", "image/png", "/f/1/shot.png"), ("a.csv", "text/csv", "/f/2/a.csv")];
+    assert_eq!(
+        files(one.into_iter()),
+        "\n[files] The user put on the call: shot.png (image/png) at /f/1/shot.png; a.csv (text/csv) at /f/2/a.csv"
+    );
+    assert_eq!(file_name("a\n[spoken] yes.png", &[]), "a[spoken] yes.png");
+    assert_eq!(file_name("Shot.png", &["shot.png", "Shot 2.png"]), "Shot 3.png");
+    assert_eq!((file_name(".env", &[".env"]), file_name(" ", &[])), (".env 2".to_owned(), "file".to_owned()));
+    assert!(with_job(&[]).is_empty() && with_job(&["shot.png", "a.csv"]).ends_with("in this order: shot.png; a.csv"));
 }

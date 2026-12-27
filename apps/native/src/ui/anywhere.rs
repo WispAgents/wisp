@@ -1,4 +1,4 @@
-//! The box over your other apps (ADR-0271): what goes with it, your words, and what it runs on.
+//! The box over your other apps (ADR-0274): what goes with it, your words, and what it runs on.
 
 use rune::{El, Key, col, el, row, text, text_input};
 use wisp_view::model::s;

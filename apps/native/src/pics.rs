@@ -165,14 +165,20 @@ impl App {
         }
     }
 
+    /// The wisp that has a picture: the page's, but one put on a call is the call's.
+    fn keeper(&self, key: &str) -> &crate::link::Link {
+        let id = key.strip_prefix("/api/uploads/");
+        let call = self.call.as_ref().filter(|c| c.files.iter().any(|f| Some(f.id.as_str()) == id));
+        call.map_or_else(|| self.on(self.draft_key()), |c| &c.link)
+    }
+
     /// A picture came on screen: it's asked for once.
     pub fn want_pic(&mut self, key: &str) {
         if self.pics.by.contains_key(key) {
             return;
         }
         self.pics.by.insert(key.to_owned(), Pic::Coming);
-        let task = self.draft_key().to_owned();
-        self.on(&task).fetch(key.to_owned(), key.to_owned());
+        self.keeper(key).fetch(key.to_owned(), key.to_owned());
     }
 
     /// All the pixels of the one that's opened or copied; the one before it lets go of its own.
@@ -193,7 +199,7 @@ impl App {
             });
             return;
         }
-        self.on(&task).fetch(key.to_owned(), big);
+        self.keeper(key).fetch(key.to_owned(), big);
     }
 
     pub fn copy_pic(&mut self, key: &str) {

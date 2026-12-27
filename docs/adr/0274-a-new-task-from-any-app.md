@@ -1,4 +1,4 @@
-# ADR-0271: A new task from any app
+# ADR-0274: A new task from any app
 
 - Status: accepted
 - Date: 2026-12-27
