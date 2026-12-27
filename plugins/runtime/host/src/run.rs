@@ -1041,10 +1041,11 @@ fn joinable(h: &dyn Harness, run: &HarnessRun) -> bool {
 /// refused: it would resolve against the server's folder.
 /// Every ext slot but runtime's own as `now` has it (other plugins write theirs under the task's lock).
 /// Runtime's own fields the list sets at any time (`runtime.pin`) come from `now` too: a pin made while the turn
-/// started was overwritten by the copy read before the start's awaits (TRY-17 #30). So does whose title it has.
+/// started was overwritten by the copy read before the start's awaits (TRY-17 #30). So do whose title it has and the
+/// team a follow-up gave it (`give_team`).
 fn carry_others_ext(s: &mut Session, mut now: wisp_runtime_api::model::Ext) {
     let mut own = s.ext.remove(OWN);
-    for key in [PINNED, TITLE_AUTO] {
+    for key in [PINNED, TITLE_AUTO, SUBAGENTS] {
         let set = now.get(OWN).and_then(|o| o.get(key)).cloned();
         if let Some(o) = own.as_mut().and_then(Value::as_object_mut) {
             match set {
@@ -1064,6 +1065,7 @@ fn carry_others_ext(s: &mut Session, mut now: wisp_runtime_api::model::Ext) {
 
 const PINNED: &str = "pinned";
 const TITLE_AUTO: &str = "titleAuto";
+const SUBAGENTS: &str = "subagents";
 
 const OWN: &str = "wisp.runtime";
 /// How long `stop_and_wait` waits for a stopped run (its CLI's kill grace and tree sweep are 2 s each).
@@ -1363,6 +1365,20 @@ mod tests {
         now.insert("wisp.runtime".into(), json!({}));
         super::carry_others_ext(&mut s, now);
         assert_eq!(s.ext["wisp.runtime"], json!({}));
+    }
+
+    /// A follow-up's team sent while a queued follow-up's turn starts was overwritten by the start's older copy: the
+    /// removed team came back (`tests/team.rs` failed on CI when the start was slow).
+    #[test]
+    fn a_team_given_while_a_turn_starts_survives_the_starts_write() {
+        for (read, set) in [(json!([{ "name": "tester" }]), json!([])), (json!([]), json!([{ "name": "tester" }]))] {
+            let mut s = Session::default();
+            s.ext.insert("wisp.runtime".into(), json!({ "cap": "plan", "subagents": read }));
+            let mut now = s.ext.clone();
+            now.insert("wisp.runtime".into(), json!({ "cap": "plan", "subagents": set }));
+            super::carry_others_ext(&mut s, now);
+            assert_eq!(s.ext["wisp.runtime"], json!({ "cap": "plan", "subagents": set }));
+        }
     }
 
     fn item(opts: &serde_json::Value) -> wisp_runtime_api::model::QueueItem {
