@@ -20,7 +20,7 @@ const LEFT: u64 = 400;
 const EDGE: f32 = 40.0;
 /// How tall the low one gets while a helper waits for an answer.
 pub const ASKS: f32 = 216.0;
-/// macOS: on every desktop, beside an app that fills the screen, and out of the way of ⌘`.
+/// macOS: on every desktop, beside an app that fills the screen, and out of the way of the key that goes through an app's windows.
 const EVERYWHERE: usize = 1 | 1 << 6 | 1 << 8;
 
 static HANDLE: OnceLock<rune::AppHandle<App>> = OnceLock::new();
@@ -73,7 +73,7 @@ impl App {
         if !on && self.call.is_some() {
             net::later(LEFT + 20, || {
                 if let Some(app) = HANDLE.get() {
-                    app.update_if(|s, tx| s.float_call(tx));
+                    app.update_if(App::float_call);
                 }
             });
         }
@@ -272,7 +272,7 @@ mod tests {
     }
 
     fn find(rt: &Runtime<App>, key: &str) -> [f32; 4] {
-        rt.elements().iter().find(|e| e.key.as_deref() == Some(key)).map(|e| e.rect).unwrap_or_else(|| unreachable!("no {key}"))
+        rt.elements().iter().find(|e| e.key.as_deref() == Some(key)).map_or_else(|| unreachable!("no {key}"), |e| e.rect)
     }
 
     /// A question has its answers in sight at the size it opens to, with nothing else said there.
