@@ -44,6 +44,7 @@
         { "permission": "runtime:adoptSession", "why": "adopt another harness’s sessions: the user does" },
         { "permission": "runtime:signIn", "why": "sign a harness in: the user does" },
         { "permission": "runtime:signInDone", "why": "sign a harness in: the user does" },
+        { "permission": "runtime:putToWork", "why": "give a call’s task the hands its agent didn’t have: wisp.call does, once the call is over" },
         { "permission": "runtime:setExt", "why": "write a task’s plugin fields: the plugins do" },
         { "permission": "runtime:turn.setExt", "why": "write a turn’s plugin fields: the plugins do" },
         { "permission": "runtime:approveBlocked", "why": "approve what it was blocked from: the user does" },

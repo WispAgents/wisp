@@ -117,6 +117,7 @@
       },
       { "id": "runtime.held", "title": "Start or skip a task's held turn" },
       { "id": "runtime.setMode", "title": "Set the mode a task's next turns run in" },
+      { "id": "runtime.putToWork", "title": "Make a call that is over a task like any other", "uiOnly": "wisp.call does it as you hang up; an agent writes to a task with runtime_followUp" },
       { "id": "runtime.setLean", "title": "Run a task's turns lean (on, off, or none to follow Settings)" },
       { "id": "runtime.setAgent", "title": "Set the harness a task's next turns run on" },
       { "id": "runtime.forLater", "title": "Save a task for later, or take it out" },

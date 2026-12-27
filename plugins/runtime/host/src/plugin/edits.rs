@@ -23,6 +23,7 @@ pub(super) fn edits(s: &mut Setup, slot: &Slot) {
             Err(e) => Err(e),
         }
     });
+    cmd!(s, slot, c::PutToWork, |r, call, a| r.put_to_work(a).await.map(|()| c::Ack {}));
     cmd!(s, slot, c::SetLean, |r, call, a| r.set_lean(a.id.as_str(), a.lean).await.map(|()| c::Ack {}));
     cmd!(s, slot, c::SetAgent, |r, call, a| r.set_agent(a.id.as_str(), &a.agent).await.map(|()| c::Ack {}));
     cmd!(s, slot, c::ForLater, |r, call, a| r.for_later(a.id.as_str(), a.for_later, a.at).await.map(|()| c::Ack {}));
