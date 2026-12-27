@@ -1,10 +1,10 @@
 //! The screens. Each takes the state and returns what to draw; every number is the mock's.
 
 pub mod activity;
-pub mod anywhere;
 mod adding;
 pub mod agents;
 mod answers;
+pub mod anywhere;
 pub mod ask;
 mod auto;
 mod autopick;
@@ -82,6 +82,7 @@ pub mod used;
 pub mod uses;
 pub mod vault;
 pub mod versus;
+pub mod voices;
 pub mod watch;
 mod ways;
 pub mod work;

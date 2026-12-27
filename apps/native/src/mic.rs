@@ -72,7 +72,7 @@ pub fn loud(samples: &[i16]) -> f32 {
 
 /// What a page's microphone is held by.
 #[cfg(target_arch = "wasm32")]
-pub use page::{Open, open, talk};
+pub use page::{Open, Plays, open, play, talk};
 
 #[cfg(target_arch = "wasm32")]
 mod page {
@@ -105,6 +105,39 @@ mod page {
     /// The same, and plays what `from` says: a browser takes what its page plays out of what the microphone hears.
     pub fn talk(to: Sender<Vec<i16>>, from: crate::speaker::Speaker, then: impl FnOnce(Result<Open, String>) + 'static) {
         spawn_local(async move { then(ask(to, Some(from)).await) });
+    }
+
+    /// The speaker alone, until it's dropped.
+    pub struct Plays {
+        sound: AudioContext,
+        _says: Closure<dyn FnMut(AudioProcessingEvent)>,
+    }
+
+    impl Drop for Plays {
+        fn drop(&mut self) {
+            let _ = self.sound.close();
+        }
+    }
+
+    /// Plays what `from` says, with no microphone. Asked for in a press: a browser gives sound to nothing else.
+    pub fn play(from: crate::speaker::Speaker) -> Result<Plays, String> {
+        let make = || -> Result<Plays, JsValue> {
+            let sound = AudioContext::new()?;
+            let says = Closure::new(move |e: AudioProcessingEvent| {
+                if let Ok(b) = e.output_buffer() {
+                    let mut out = vec![0.0; b.length() as usize];
+                    from.fill(b.sample_rate(), &mut out);
+                    let _ = b.copy_to_channel(&out, 0);
+                }
+            });
+            let node =
+                sound.create_script_processor_with_buffer_size_and_number_of_input_channels_and_number_of_output_channels(2048, 1, 1)?;
+            node.set_onaudioprocess(Some(says.as_ref().unchecked_ref()));
+            node.connect_with_audio_node(&sound.destination())?;
+            let _ = sound.resume()?;
+            Ok(Plays { sound, _says: says })
+        };
+        make().map_err(|_| "This browser gave the page no sound.".to_owned())
     }
 
     async fn ask(to: Sender<Vec<i16>>, says: Option<crate::speaker::Speaker>) -> Result<Open, String> {

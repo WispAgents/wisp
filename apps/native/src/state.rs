@@ -573,6 +573,8 @@ pub struct App {
     pub page_asks: std::collections::BTreeMap<String, u64>,
     /// a dictation going on
     pub voice: Option<crate::voice::Voice>,
+    /// a call's voice being heard before it's picked
+    pub sampling: Option<crate::voices::Trying>,
     /// a call going on: one at a time, whatever page you're on
     pub call: Option<crate::call::Call>,
     /// where its window was left
@@ -956,6 +958,7 @@ impl App {
             cleans: String::new(),
             no_tips: false,
             voice: None,
+            sampling: None,
             call: None,
             call_at: crate::call::Place::default(),
             afloat: crate::afloat::Afloat::default(),

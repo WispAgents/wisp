@@ -405,6 +405,13 @@ fn one(app: &App, i: usize, f: &Field, next: Option<String>, l: &Look) -> El {
                 f.text = rune::TextEdit::new(v);
             }
         };
+        if f.id == "voice" {
+            let set = move |s: &mut App, v: &str| {
+                set(s, v);
+                s.try_voice(v);
+            };
+            return beside(f, super::voices::choose(app, &key, list.clone(), &f.text.text, l, set), l);
+        }
         let room = if l.phone { ONE_LINE / 2 } else { ONE_LINE };
         let pick = if list.iter().map(|x| x.1.chars().count() + 4).sum::<usize>() > room {
             super::settings::chooses(&key, list.clone(), &f.text.text, l, set)
