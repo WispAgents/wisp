@@ -40,3 +40,5 @@ Rejected: a tab at the edge of the screen (always in sight, which is what hiding
 ## Tests
 
 `apps/native/src/afloat.rs`: when the key is held, that hiding says so and bringing back stops it, and that both wordings fit.
+
+Pictures: `design/mockups/built-call-hide-{light,dark}.png`, as the app draws them.
