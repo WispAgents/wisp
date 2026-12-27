@@ -31,6 +31,7 @@ export function fieldVersion(docs, data) {
   return h.digest('hex').slice(0, 10);
 }
 
+const WEB_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19M12 2.5c3 2.6 4.5 5.8 4.5 9.5s-1.5 6.9-4.5 9.5c-3-2.6-4.5-5.8-4.5-9.5S9 5.1 12 2.5z"/></svg>';
 const n = (x) => x.toLocaleString('en-US');
 
 export const homeHead = (v) => `<script>document.documentElement.dataset.theme=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'</script>
@@ -115,7 +116,7 @@ function views({ esc, shot, DESK, PHONE }) {
       <div class="view v-tui" role="img" aria-label="The terminal app: the same finished task, with the project’s other tasks beside it">${screen('wide', 128)}${screen('small', 46)}</div>`;
 }
 
-export function homeBody(data, { REPO, DL, GRID, OS_ICON, SEND_ICON, esc, shot, DESK, PHONE }) {
+export function homeBody(data, { REPO, DL, GRID, OS_ICON, esc, shot, DESK, PHONE }) {
   const os = [['mac', 'macOS', 'wisp-mac-arm64.dmg', 'mac-arm64'], ['windows', 'Windows', 'wisp-windows-x64-setup.exe', 'win-x64'], ['linux', 'Linux', 'wisp-linux-x64.AppImage', 'linux-appimage']];
   const see = (k, label, on) => `<label><input type="radio" name="view" value="${k}"${on ? ' checked' : ''} /><span>${label}</span></label>`;
   const sits = (...ix) => `<span class="sits" aria-hidden="true">${ix.map((i) => spiritSvg(CREW[i].code)).join('')}</span>`;
@@ -134,7 +135,8 @@ export function homeBody(data, { REPO, DL, GRID, OS_ICON, SEND_ICON, esc, shot, 
   <div class="cta only-phone" data-where="hero">
     <a class="btn primary for-phone" data-for="iphone" href="/app.html#iphone" data-cta="phone-app-iphone">${OS_ICON.iphone}<span>Get the iPhone app</span></a>
     <a class="btn primary for-phone" data-for="android" href="/app.html#android" data-cta="phone-app-android">${OS_ICON.android}<span>Get the Android app</span></a>
-    <button class="btn ghost" type="button" data-send>${SEND_ICON}<span>Send it to my computer</span></button>
+    <a class="btn ghost" href="${GRID}/" data-cta="cloud-phone">${WEB_ICON}<span>Open in the browser</span></a>
+    <button class="plain" type="button" data-send>Send it to my computer</button>
   </div>
   <div class="stage">
     <div class="rim">${sits(0, 4)}<fieldset class="see"><legend>The same work, seen in</legend>${see('app', 'App', true)}${see('code', 'Code')}${see('cli', 'CLI')}${see('tui', 'TUI')}</fieldset>${sits(1, 6)}</div>

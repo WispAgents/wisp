@@ -26,6 +26,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   a CSV as a table) or of what a step ran. Ask *Change wisp* for "show my open pull requests under the prompt box". On desktop,
   web and iPhone (ADR-0286).
 - **trywisp.dev shows the terminal app.** The window on the home page has *TUI* after App, Code and CLI: the same tasks in `wisp tui`.
+- **trywisp.dev on a phone opens Wisp Agents in the browser.** *Open in the browser* is a button at the top, under *Get the iPhone app* or
+  *Get the Android app*.
 - **trywisp.dev shows where agents run.** The home page ends with your computers, the cloud, and a sandbox for each agent: in Wisp
   Agents Cloud, or on your own AWS, Google Cloud, Azure, Cloudflare, Vercel or Docker, with the guide for AWS.
 - **trywisp.dev shows team hubs.** The home page has what a team's hub does: what starts each job, which agent or workflow does
