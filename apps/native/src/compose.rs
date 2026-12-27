@@ -375,6 +375,7 @@ impl App {
             self.past.took(self.past.n);
         }
         self.past.n = 0;
+        self.open_begun();
         tx.focus("prompt", false);
     }
 

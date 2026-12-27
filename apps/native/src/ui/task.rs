@@ -378,7 +378,7 @@ fn tail(app: &App, id: &str, l: &Look) -> El {
     // a task beside this one has its own last turn, and says so over its own box
     if matches!(&app.page, Page::Task(p) if p == id) && !steps_say(app) {
         c = c.children(app.task(id).and_then(|t| {
-            let ready = first.is_some().then(|| ("Getting ready".to_owned(), String::new()));
+            let ready = first.is_some().then(|| ("Preparing".to_owned(), String::new()));
             work::now(t, ready.or_else(|| doing(app)), l)
         }));
     }

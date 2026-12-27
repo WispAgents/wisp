@@ -1,4 +1,4 @@
-//! A new task's page while its worktree is made: your words, and that it's getting ready. The turn takes their place.
+//! A new task's page while its worktree is made: your words, and that it's being prepared. The turn takes their place.
 
 #![allow(clippy::unwrap_used, reason = "a test")]
 
@@ -65,4 +65,28 @@ fn stopped_before_it_began_it_can_still_be_sent() {
     let mut rt = begun((1100.0, 720.0));
     hear(&mut rt, "review", true, false);
     assert_eq!(at(&rt, "queue-go").len(), 1);
+}
+
+#[test]
+fn enter_opens_the_task_before_the_wisp_answers_and_nothing_moves_when_it_does() {
+    for size in [(1100.0, 720.0), (390.0, 844.0), (320.0, 640.0)] {
+        let mut rt = begun(size);
+        rt.update(|s, tx| {
+            s.hear(vec![News::Snapshot("list".to_owned(), Vec::new())]);
+            s.pick.agent = "claude".to_owned();
+            s.turn_to(Page::New);
+            s.drafts.insert(String::new(), rune::TextEdit::new(ASKED.to_owned()));
+            s.send(tx);
+        });
+        for _ in 0..40 {
+            rt.frame(0.02);
+        }
+        let words = at(&rt, "own");
+        assert_eq!(words.len(), 1, "{size:?}");
+        assert_eq!(at(&rt, "opening").len(), 0, "{size:?}");
+        hear(&mut rt, "running", false, true);
+        // its width is the time's under it, which goes on
+        let place = |w: &[[f32; 4]]| w.iter().map(|[x, y, w, h]| [x + w, *y, *h]).collect::<Vec<_>>();
+        assert_eq!(place(&at(&rt, "own")), place(&words), "{size:?}");
+    }
 }

@@ -21,8 +21,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   removed 3 minutes after your last key, or as soon as you type for another project. Settings → Worktrees → *Make it while you
   type* turns it off (ADR-0293).
 - **A task's folder is safe with *Make it while you type* on.** Clearing unused worktrees could remove one a task had taken.
-- **A new task opens right after you press Send.** With a worktree of its own it took 2 to 5 seconds, the time to make it. Its page is
-  there at once now, with your prompt in it and *Getting ready* until the agent starts. On desktop, phones and web.
+- **A new task opens the moment you press Enter.** With a worktree of its own it took 2 to 5 seconds, the time to make it. Its page is
+  there at once now, with your prompt in it and *Preparing* until the agent starts. On desktop, phones and web.
 - **Start a task from any app no longer closes the app.** On a Mac, switching it on crashed wisp while its place in the menu bar
   was made.
 - **Backspace deletes an empty first line of the Pad.** It did nothing there, so the only line couldn't be deleted with it.
