@@ -259,3 +259,4 @@ state, a wire message, or turns off a rule in `tools/check`.
 | [0266](0266-the-older-web-ui-is-gone.md) | The Solid web UI is deleted: `apps/native` is the one UI, and a browser without WebGPU gets a short page that says what it needs |
 | [0267](0267-a-call-that-is-over-is-a-task.md) | A call that was a task of its own becomes a task like any other as you hang up (`runtime.putToWork`): it has the prompt box, its agent works, in a new conversation told what was said |
 | [0268](0268-a-calls-window-leaves-the-app.md) | On a computer a call's small window is on the desktop, over your other apps, whenever the call isn't in front of you; ✕ hides it and the call goes on; a switch keeps it inside the app, where it also stays on Wayland |
+| [0271](0271-a-new-task-from-any-app.md) | On a Mac ⌥W opens a small New task box over the app you're in, with a picture of its window attached that ✕ takes off; held, it listens and letting go starts the task; off by default |

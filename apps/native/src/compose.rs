@@ -202,16 +202,43 @@ impl App {
         true
     }
 
+    /// Files or a picture pasted in the box that `key` names.
+    pub(crate) fn pasted_in(&mut self, key: &str, c: &rune::ClipboardContent) -> bool {
+        for p in c.files().iter().filter(|p| p.is_file()) {
+            let name = p.file_name().map_or_else(|| "file".to_owned(), |n| n.to_string_lossy().into_owned());
+            self.attach_in(key, name, Bytes::File(p.clone()));
+        }
+        if c.files().is_empty() {
+            let Some(png) = c.image() else { return false };
+            self.attach_in(key, "Pasted picture.png".to_owned(), Bytes::Here(png.png().to_vec()));
+        }
+        true
+    }
+
+    /// The computer a new task goes to, by its name.
+    pub(crate) fn where_new(&self) -> String {
+        match &self.place {
+            Place::Far(m) => self.place_name(m),
+            _ => self.home_name(),
+        }
+    }
+
     pub fn attach(&mut self, name: String, from: Bytes) {
         if self.page == crate::state::Page::Stuff {
             return self.keep_bytes(name, from);
         }
         let key = self.draft_key().to_owned();
+        self.attach_in(&key, name, from);
+    }
+
+    /// The same, in the box that `key` names.
+    pub(crate) fn attach_in(&mut self, key: &str, name: String, from: Bytes) {
+        let key = key.to_owned();
         self.files_made += 1;
         let n = self.files_made;
         let ty = mime(&name).to_owned();
         self.files.entry(key.clone()).or_default().push(File { n, name: name.clone(), sent: None });
-        let link = if self.starts() { self.there() } else { self.on(&key) };
+        let link = if self.starts() || key == crate::anywhere::KEY { self.there() } else { self.on(&key) };
         link.upload(name, ty, from, For::Uploaded(key.clone(), n));
     }
 
@@ -232,7 +259,11 @@ impl App {
 
     pub fn detach(&mut self, n: u64) {
         let key = self.draft_key().to_owned();
-        if let Some(l) = self.files.get_mut(&key) {
+        self.detach_in(&key, n);
+    }
+
+    pub(crate) fn detach_in(&mut self, key: &str, n: u64) {
+        if let Some(l) = self.files.get_mut(key) {
             l.retain(|f| f.n != n);
         }
     }

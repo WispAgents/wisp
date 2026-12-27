@@ -1,5 +1,10 @@
 //! The lines of wisp's native app that speak to `AppKit` (ADR-0238).
 
+#[cfg(target_os = "macos")]
+pub mod front;
+#[cfg(target_os = "macos")]
+pub mod hotkey;
+
 /// The narrowest a menu opens, in points.
 ///
 /// A menu's window is 75 points wider than the menu on each side, for its shadow. By a screen's edge `AppKit` keeps the menu

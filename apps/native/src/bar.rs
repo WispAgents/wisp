@@ -124,6 +124,20 @@ pub fn obey(s: &mut App, tx: &mut Tx) -> bool {
         Some("sink") => s.sink_call_now(),
         #[cfg(debug_assertions)]
         Some("lift") => s.lift_call(),
+        // the key, without pressing it over whatever its user is in
+        #[cfg(debug_assertions)]
+        Some("key down") => {
+            s.key_down(tx);
+        }
+        #[cfg(debug_assertions)]
+        Some("key up") => {
+            s.key_up();
+        }
+        #[cfg(debug_assertions)]
+        Some(w) if w.starts_with("anywhere ") => {
+            s.drafts.insert(crate::anywhere::KEY.to_owned(), rune::TextEdit::new(&w[9..]));
+            s.anywhere_send(tx);
+        }
         #[cfg(debug_assertions)]
         Some("end call") => s.hang_up(),
         // a page in a web view can't be tried without a window: this opens the first one in the answer

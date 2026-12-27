@@ -159,6 +159,12 @@ const KNOWN: &[Known] = &[
         "Keep a call over your other apps",
         "Its small window stays on your desktop when you leave the app or the call",
     ),
+    k(
+        "runtime.anywhere",
+        Part::General,
+        "Start a task from any app",
+        "\u{2325}W opens a box over the app you're in, with a picture of its window. Hold it to talk",
+    ),
     k("call.model", Part::General, "Who talks", "The model on the call. The work is done by the task's own"),
     k("worktrees.worktree", Part::Worktrees, "A worktree for each new task", "Your own files stay as they are"),
     k("worktrees.makeAhead", Part::Worktrees, "Make it while you type", "So the task starts at once"),
@@ -188,6 +194,7 @@ const GROUPS: &[(&str, &[&str])] = &[
     ("Writing", &["settings.sendShortcut", "settings.readTimes"]),
     ("Opening things", &["settings.editor", "terminal.terminal", "terminal.command"]),
     ("Time", &["settings.timeFormat", "settings.timeZone"]),
+    ("From any app", &["runtime.anywhere"]),
     ("Calls", &["call.on", "call.desktop", "call.model"]),
     ("While it works", &["settings.chatFeed", "settings.chatThinking"]),
     ("How they read", &["settings.chatWidth", "settings.transcript", "runtime.blocks", "runtime.apps"]),
@@ -370,7 +377,7 @@ pub fn halves(title: &str) -> (String, String) {
 pub fn about(x: &Value) -> Option<(Part, String, String)> {
     let key = s(x, "key");
     // a phone and a browser have no window to put there
-    if HIDDEN.contains(&key) || (key == "call.desktop" && !cfg!(desk)) {
+    if HIDDEN.contains(&key) || (key == "call.desktop" && !cfg!(desk)) || (key == crate::anywhere::ON && !cfg!(target_os = "macos")) {
         return None;
     }
     if let Some(k) = KNOWN.iter().find(|k| k.key == key) {
