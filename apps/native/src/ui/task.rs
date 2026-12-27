@@ -29,6 +29,32 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
         ));
         return col().w_full().h_full().child(header(None, None, Vec::new(), l)).child(super::column("task", c, l));
     };
+    let room = l.width - l.side;
+    let mid = middle(app, id, t, super::panel::taken(app, room, l), Stands::Page, l);
+    let panel = app.panel.tab.is_some();
+    if l.phone && !panel && app.panel.activity {
+        return super::activity::page(app, id, l);
+    }
+    let panel = panel.then(|| super::panel::view(app, id, room, l));
+    if l.phone || panel.is_none() {
+        return super::slide::beside(app, mid.w_full(), panel, l);
+    }
+    row().w_full().h_full().children((!super::panel::wide(app, room)).then_some(mid)).children(panel)
+}
+
+/// How a task stands on the page.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Stands {
+    /// the page is its own, with its panel
+    Page,
+    /// alone where there may be several
+    Alone,
+    /// one of several, and the one you're in
+    One,
+}
+
+/// The conversation with its bar and its prompt box. `taken`: what stands beside it in the room `l` says.
+pub fn middle(app: &App, id: &str, t: &Value, taken: f32, how: Stands, l: &Look) -> El {
     // a call's agent is done after every answer, and the call isn't
     let gone = put_away(t) && !app.calling(id);
     let acts = acts(app, id, t, gone, l);
@@ -39,20 +65,24 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
     } else {
         whereabouts(app, id, t, l)
     };
-    let room = l.width - l.side;
     // what the panel takes isn't there for a picture or your words
-    let taken = super::panel::taken(app, room, l);
     let look = Look { width: l.width - taken, ..*l };
     let feed = feed(app, id, &look);
     let tight = tight(app, l);
-    let mut head = super::header_by(
-        Some(s(t, "title")),
-        app.doer(t).map(|m| super::crew::doer(m, l)),
-        // beside the panel there's room for the title only
-        if !tight && (app.panel.tab.is_none() || !lead.is_empty()) { under } else { Vec::new() },
-        acts,
-        &Look { trail: if app.panel.tab.is_some() { 0.0 } else { l.trail }, ..if lead.is_empty() && !app.pad.back { *l } else { l.led() } },
-    );
+    let led =
+        Look { trail: if app.panel.tab.is_some() { 0.0 } else { l.trail }, ..if lead.is_empty() && !app.pad.back { *l } else { l.led() } };
+    let mut head = if how == Stands::One {
+        super::tiles::bar(app, id, t, true, under, acts, &led)
+    } else {
+        super::header_by(
+            Some(s(t, "title")),
+            app.doer(t).map(|m| super::crew::doer(m, l)),
+            // beside the panel there's room for the title only
+            if !tight && (app.panel.tab.is_none() || !lead.is_empty()) { under } else { Vec::new() },
+            acts,
+            &led,
+        )
+    };
     head = super::pad::led(app, super::with_menu(head, id), &lead, l);
     if !lead.is_empty() && l.phone {
         let to = lead.clone();
@@ -116,17 +146,12 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
     } else {
         talk.children(super::seek::view(app, l)).child(feed).children(latest(app, id, l)).child(foot)
     };
-    let talk = super::activity::beside(app, id, talk, room, l);
-    let mid = col().grow(1.0).min_w(0.0).h_full().child(head).child(talk).children(super::change::opened(app, l));
-    let panel = app.panel.tab.is_some();
-    if l.phone && !panel && app.panel.activity {
-        return super::activity::page(app, id, l);
-    }
-    let panel = panel.then(|| super::panel::view(app, id, room, l));
-    if l.phone || panel.is_none() {
-        return super::slide::beside(app, mid.w_full(), panel, l);
-    }
-    row().w_full().h_full().children((!super::panel::wide(app, room)).then_some(mid)).children(panel)
+    let talk = if how == Stands::Page {
+        super::activity::beside(app, id, talk, l.width - l.side, l)
+    } else {
+        row().key("talk").w_full().grow(1.0).min_h(0.0).child(talk)
+    };
+    col().grow(1.0).min_w(0.0).h_full().child(head).child(talk).children(super::change::opened(app, l))
 }
 
 /// Where a task works: its project's folder, its branch, and its own worktree when it has one.
@@ -205,15 +230,15 @@ fn latest(app: &App, id: &str, l: &Look) -> Option<El> {
 const FADE: f32 = 48.0;
 
 /// The task's turns, one a row, built only while it's on screen; what follows the last turn is the last row.
-fn feed(app: &App, id: &str, l: &Look) -> El {
+pub fn feed(app: &App, id: &str, l: &Look) -> El {
     let pad = if l.phone { 16.0 } else { 24.0 };
     let (look, of) = (*l, id.to_owned());
     let place = move |x: El| row().w_full().justify_center().child(x.w_full().max_w(look.col + pad * 2.0).px(pad));
-    let key = if app.beside.as_ref().is_some_and(|b| b.t.task == id) { beside_key } else { turn_key };
+    let whose = id.to_owned();
     let turns = col().key("turns").w_full().growth(rune::GrowthSpec::default()).virtual_rows(
         app.turns_of(id).len() + 1,
         TURN_H,
-        key,
+        move |s: &App, i| s.turns_of(&whose).get(i).map_or("tail".into(), |t| t.id.as_str().into()),
         move |s: &App, i| {
             let turns = s.turns_of(&of);
             match turns.get(i) {
@@ -223,7 +248,8 @@ fn feed(app: &App, id: &str, l: &Look) -> El {
         },
     );
     let here = matches!(&app.page, Page::Task(p) if p == id);
-    let follow = rune::ScrollSpec { stick_bottom: !(here && app.spot.still) };
+    let beside = !here && app.tile(id);
+    let follow = rune::ScrollSpec { stick_bottom: !(here && app.spot.still || beside && app.spot.stays(id)) };
     // what goes on below fades out before what stands over the box; at the end nothing does, and the last line is whole
     let fade = rune::ScrollFade::feather(FADE).end_only();
     let all = col().key(crate::spot::feed(id)).grow(1.0).min_h(0.0).w_full().scroll(follow);
@@ -232,6 +258,9 @@ fn feed(app: &App, id: &str, l: &Look) -> El {
     if here {
         let of = id.to_owned();
         all = all.on_scroll_offset_state(move |s: &mut App, at, tx| s.scrolled(&of, at, tx));
+    } else if beside {
+        let of = id.to_owned();
+        all = all.on_scroll_offset_state(move |s: &mut App, at, tx| s.scrolled_by(&of, at, tx));
     }
     all.child(turns)
 }
@@ -281,7 +310,10 @@ fn acts(app: &App, id: &str, t: &Value, gone: bool, l: &Look) -> Vec<El> {
         let listed = app.panel.activity;
         let list =
             icon_button("activity-open", &icons::LIST, "Activity", l).help("Activity").expanded(listed).on_press(App::toggle_activity);
-        acts.push(if listed { list.fill(l.t.up) } else { list });
+        // a narrow one of several keeps the room for its title: the menu has Activity too
+        if listed || !app.tiled() || l.width - l.side >= 480.0 {
+            acts.push(if listed { list.fill(l.t.up) } else { list });
+        }
         let side = icon_button("panel-open", &icons::SIDE, "Side panel", l).help("Side panel").on_press(App::toggle_panel);
         acts.push(if app.panel.tab.is_some() {
             side.fill(l.t.up)
@@ -315,7 +347,7 @@ fn acts(app: &App, id: &str, t: &Value, gone: bool, l: &Look) -> Vec<El> {
             );
         }
         acts.push(icon_button("settle", &icons::SETTLED, "Settle", l).on_press(move |s: &mut App| s.settle(&idv)));
-    } else if let Some(name) = can_ship(t).filter(|_| !working) {
+    } else if let Some(name) = can_ship(t).filter(|_| !working && (!app.tiled() || l.width - l.side >= 520.0)) {
         // Review has a next step of its own at its foot
         acts.push(button("ship-it", &name, !app.in_sight(crate::panel::Tab::Review), l).on_press(App::ship_sheet));
     }
@@ -487,14 +519,6 @@ fn aside(id: &str, x: &Value, l: &Look) -> El {
 
 /// A turn's height until it has been laid out once.
 const TURN_H: f32 = 260.0;
-
-fn turn_key(s: &App, i: usize) -> std::borrow::Cow<'_, str> {
-    s.turns.get(i).map_or_else(|| "tail".into(), |t| t.id.as_str().into())
-}
-
-fn beside_key(s: &App, i: usize) -> std::borrow::Cow<'_, str> {
-    s.beside.as_ref().and_then(|b| b.turns.get(i)).map_or_else(|| "tail".into(), |t| t.id.as_str().into())
-}
 
 pub(super) fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) -> El {
     if let Some(line) = super::sender::folded(app, id, turn, l) {

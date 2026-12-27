@@ -80,6 +80,7 @@ pub mod stuff;
 mod talks;
 pub mod task;
 pub mod team;
+pub mod tiles;
 pub mod tips;
 mod trace;
 mod tree;
@@ -245,6 +246,7 @@ fn page(app: &App, l: &Look) -> El {
         p if !app.loaded && !matches!(p, Page::Settings(_)) => here::view(app, l),
         _ if app.on_call().is_some_and(|c| c.full) => app.on_call().map_or_else(el, |c| call::view(app, c, l)),
         Page::New => home::view(app, l),
+        Page::Task(id) if app.tiles_on() && app.task(id).is_some() => tiles::view(app, id, l),
         Page::Task(id) => task::view(app, id, l),
         Page::Launch(id) => boxes::page(app, id, l),
         Page::Crew => crew::view(app, l),

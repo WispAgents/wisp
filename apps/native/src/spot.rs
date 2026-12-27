@@ -47,6 +47,12 @@ impl Spot {
         self.kept = v.as_object().into_iter().flatten().filter_map(|(id, v)| Some((id.clone(), one(v)?))).collect();
     }
 
+    /// You've gone up in it: what comes next doesn't take you along.
+    #[must_use]
+    pub fn stays(&self, id: &str) -> bool {
+        self.kept.contains_key(id)
+    }
+
     /// Another page: the task it shows, if any, comes back where you left it.
     pub fn open(&mut self, page: &Page) {
         (self.still, self.away) = (false, false);
@@ -92,6 +98,21 @@ impl App {
             tx.live_only();
         }
         (self.spot.away, self.spot.still) = (away, still);
+    }
+
+    /// The same for a task beside the one you're in: only where you are in it is kept, for when you go to it.
+    pub fn scrolled_by(&mut self, id: &str, at: ScrollPos, tx: &mut Tx) {
+        tx.live_only();
+        if at.max[1] - at.offset[1] <= NEAR {
+            self.spot.kept.remove(id);
+        } else if matches!(at.source, ScrollSource::Direct | ScrollSource::Momentum | ScrollSource::EdgeReturn) {
+            let of = id.to_owned();
+            tx.read_anchor(format!("{}/turns", feed(id)), move |s: &mut Self, a, _| {
+                if let Some((key, off)) = a {
+                    s.spot.kept.insert(of, ScrollAnchor::from_viewport_offset(key, f64::from(off)));
+                }
+            });
+        }
     }
 
     /// Back to the end, and along with what comes next.
