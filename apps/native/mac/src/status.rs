@@ -46,7 +46,7 @@ impl Item {
         unsafe {
             let button: *mut AnyObject = msg_send![self.item, button];
             let words = NSString::from_str(words);
-            let (): () = msg_send![button, setTitle: &words];
+            let (): () = msg_send![button, setTitle: words.as_objc_ptr()];
         }
     }
 }
