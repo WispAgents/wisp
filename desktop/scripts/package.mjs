@@ -75,7 +75,7 @@ export function overlay(triple) {
       // %LOCALAPPDATA%, so the updater can replace it without admin rights.
       ...(mac || linux ? {} : { windows: { nsis: { installMode: 'currentUser', installerHooks: 'installer-hooks.nsh' } } }),
       // The menu entry and the package's section, as Electron's Linux builds had them.
-      ...(linux ? { shortDescription: 'Run coding agents in parallel, read the report.', linux: { deb: { section: 'devel', depends: LINUX_NEEDS } } } : {}),
+      ...(linux ? { shortDescription: 'Run coding agents in parallel, read the report.', linux: { deb: { section: 'devel', depends: LINUX_NEEDS, desktopTemplate: 'wisp.desktop' } } } : {}),
     },
   };
 }

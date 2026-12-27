@@ -52,9 +52,8 @@ pub fn view(app: &App, page: &str, l: &Look) -> El {
     if super::panel::wide(app, room) {
         return row().w_full().h_full().children(panel);
     }
-    let taken = super::panel::taken(app, room, l);
+    let taken = if panel.is_some() { super::panel::width(app, room) } else { 0.0 };
     let board = board(app, page, [room - taken, l.height - app.tiles.top.get()], panel.is_some(), l);
-    let board = super::activity::beside(app, page, board, room, l);
     row().w_full().h_full().child(col().grow(1.0).min_w(0.0).h_full().child(board)).children(panel)
 }
 
@@ -140,11 +139,12 @@ fn one(app: &App, v: &Value, t: &Tile, many: bool, slides: bool, page: &str, pan
     let first = t.row == 0 && (slides || t.x <= 0.0);
     let last = t.x + t.w >= size[0] - 1.0 && t.row == 0 && !panel;
     let side = if first { l.side } else { l.side.max(1.0) };
+    let taken = if t.id == page { super::activity::takes(app, t.w) } else { 0.0 };
     let look = Look {
         side,
         width: t.w + side,
         height: t.h,
-        col: app.reading(t.w),
+        col: app.reading(t.w - taken),
         trail: if last { l.trail } else { 0.0 },
         clock: if t.row == 0 { l.clock } else { 0.0 },
         top: if t.row == 0 { l.top } else { 0.0 },
@@ -154,7 +154,7 @@ fn one(app: &App, v: &Value, t: &Tile, many: bool, slides: bool, page: &str, pan
         return part(app, &t.id, task, &spot, v, &look);
     }
     if t.id == page {
-        let one = task::middle(app, &t.id, v, 0.0, if many { Stands::One } else { Stands::Alone }, &look).w_full();
+        let one = task::middle(app, &t.id, v, taken, if many { Stands::One } else { Stands::Alone }, &look).w_full();
         // out of the tab of it you were in
         return if app.tiles.part.is_some() {
             one.on_any_press(|s: &mut App, _: PointerButton, _: PointerEvent, _: &mut Tx| s.tiles_same())

@@ -264,3 +264,59 @@ fn a_calls_helpers_are_in_its_task() {
         }
     }
 }
+
+/// Calls has your crew and your projects at every width, with the calls you have as tabs over them; nothing runs into another.
+#[test]
+fn whom_to_call_fits_beside_your_calls() {
+    for size in [(1280.0, 800.0), (760.0, 600.0), (390.0, 844.0), (320.0, 640.0)] {
+        for calls in 0..4 {
+            let mut rt = open(size, Page::Calls, true);
+            rt.update(|s, _| {
+                let web = json!({ "body": { "path": "/code/web" } });
+                s.hear(vec![News::Snapshot("config".to_owned(), vec![Row { e: "project".to_owned(), id: "web".to_owned(), v: web }])]);
+                s.agents = ["Claude Code", "Codex"].map(|n| Agent { id: n.into(), name: n.into(), ..Agent::default() }).into();
+                for n in 1..=calls {
+                    s.pretend_call(n, "t");
+                }
+                s.new_call();
+            });
+            for _ in 0..60 {
+                rt.frame(1.0 / 60.0);
+            }
+            let at = format!("{calls} at {size:?}");
+            for key in ["call-ada", "call-in-web", "call-agent"] {
+                let r = find(&rt, key).unwrap_or_else(|| panic!("no {key} with {at}"));
+                assert!(r[0] >= 0.0 && r[0] + r[2] <= size.0 && r[3] >= 32.0, "{key} {r:?} with {at}");
+            }
+            assert_eq!(find(&rt, "call-new").is_some(), calls > 0, "{at}");
+            let mut end = 0.0;
+            for e in rt.elements().iter().filter(|e| !e.exiting) {
+                if e.key.as_deref().is_some_and(|k| k.starts_with("tab-") || k == "held-calls" || k == "call-new") {
+                    assert!(e.rect[0] >= end - 0.5 && e.rect[0] + e.rect[2] <= size.0 + 0.5, "{:?} {:?} after {end}, {at}", e.key, e.rect);
+                    end = e.rect[0] + e.rect[2];
+                }
+            }
+        }
+    }
+}
+
+/// Search stands beside what puts the sidebar away, and still does once it's away; a phone has it beside New task.
+#[test]
+fn search_is_beside_the_sidebars_button() {
+    for (size, hidden) in [((1280.0, 800.0), false), ((1280.0, 800.0), true), ((390.0, 844.0), false)] {
+        let mut rt = open(size, Page::New, true);
+        rt.update(|s, _| {
+            s.drawer = size.0 < 400.0;
+            if hidden {
+                s.toggle_side();
+            }
+        });
+        for _ in 0..60 {
+            rt.frame(1.0 / 60.0);
+        }
+        let find = |k: &str| find(&rt, k).unwrap_or_else(|| panic!("no {k} at {size:?}, {hidden}"));
+        let (search, other) = (find("go-find"), find(if size.0 < 400.0 { "go-new" } else { "fold" }));
+        assert!((search[1] + search[3] / 2.0 - other[1] - other[3] / 2.0).abs() <= 1.0, "{search:?} {other:?}");
+        assert!(search[0] + search[2] <= other[0] + 0.5 || other[0] + other[2] <= search[0] + 0.5, "{search:?} {other:?}");
+    }
+}

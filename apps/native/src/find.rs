@@ -51,8 +51,9 @@ pub struct Hit {
     pub under: String,
 }
 
-const PLACES: [(&str, Page); 10] = [
+const PLACES: [(&str, Page); 11] = [
     ("New task", Page::New),
+    ("Calls", Page::Calls),
     ("Crew", Page::Crew),
     ("Automations", Page::Scheduled),
     ("Recipes", Page::Scheduled),
@@ -168,7 +169,12 @@ impl App {
         let mut hits: Vec<Hit> = Vec::new();
         let hit = |to: To, title: &str, under: &str| Hit { to, title: title.to_owned(), under: under.to_owned() };
         if !words.is_empty() {
-            hits.extend(PLACES.iter().filter(|(n, _)| has(&words, n)).map(|(n, p)| hit(To::Page(p.clone()), n, "")));
+            hits.extend(
+                PLACES
+                    .iter()
+                    .filter(|(n, p)| has(&words, n) && (*p != Page::Calls || self.calls()))
+                    .map(|(n, p)| hit(To::Page(p.clone()), n, "")),
+            );
             let people = self.crew.iter().filter(|m| has(&words, s(m, "name")));
             hits.extend(people.map(|m| hit(To::Page(Page::Member(s(m, "id").to_owned())), s(m, "name"), s(m, "role"))));
         }

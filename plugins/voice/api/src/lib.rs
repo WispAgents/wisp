@@ -84,7 +84,7 @@ pub struct VoiceStatus {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub downloading: Option<f64>,
-    /// the service in the cloud that hears the user, when that's what they picked (ADR-0295)
+    /// the service in the cloud that hears the user, when that's what they picked (ADR-0296)
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cloud: Option<Cloud>,

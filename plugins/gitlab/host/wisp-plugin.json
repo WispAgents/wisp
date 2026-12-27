@@ -11,7 +11,7 @@
   "requires": {
     "wisp.ship": "^1.0.0-0"
   },
-  "permissions": ["net:connect{host:*}", "proc:exec{bin:glab}", "secrets:read"],
+  "permissions": ["net:connect{host:*}", "proc:exec{bin:glab}", "proc:exec{bin:git}", "secrets:read"],
   "activation": [
     "onStartup"
   ],

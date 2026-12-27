@@ -1,4 +1,4 @@
-//! Cloud (ADR-0295): a service the user picked hears them too, with their own key, beside the engine on this computer.
+//! Cloud (ADR-0296): a service the user picked hears them too, with their own key, beside the engine on this computer.
 //! [`mix`] says whose words count, [`wire`] what each service speaks; this connects them.
 //!
 //! A connection opens with the first sound and closes after [`QUIET`] without any: these services bill the time it's open.

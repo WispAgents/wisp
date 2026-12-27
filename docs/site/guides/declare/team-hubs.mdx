@@ -25,6 +25,7 @@ wisp cloud signin https://grid.example.com     # or https://grid.trywisp.dev
   hub, from your terminal or from GitHub Actions on every merge. It works like Terraform: plan, review, apply.
 - **Deploy keys** let CI deploy without anyone's sign-in. A key opens its own team's hub and nothing else.
 - **GitHub** through the grid's GitHub App (an hour's token for the repos you pick, and webhooks), or a `GH_TOKEN`.
+  **GitLab**, gitlab.com or your own server, with a [`GITLAB_TOKEN`](#repos-on-gitlab).
 - **Secrets** (the hub's Claude sign-in, a token) are kept on the grid, never in the repo.
 - **Your own SSO and SCIM**: the team signs in with its identity provider, roles by group
   ([Your team's own sign-in](../team-sign-in/)).
@@ -57,7 +58,8 @@ every command. Work in this order, and stop and tell me at each step that needs 
    in the folder: reference it as ${secret:NAME}.
 4. `cd ops/hub && wisp grid plan`. Fix every error it prints until it plans cleanly.
 5. GitHub access: run `wisp team github <team> connect` and give me the link to open. If our grid has no GitHub App,
-   ask me to run `wisp team secret <team> GH_TOKEN` myself (it reads the token hidden). Any other secret the
+   ask me to run `wisp team secret <team> GH_TOKEN` myself (it reads the token hidden). A repo on GitLab needs a
+   GITLAB_TOKEN secret instead: follow "Repos on GitLab" in the guide. Any other secret the
    folder references: the same, one command per secret, run by me.
 6. Show me the plan, then `wisp grid deploy --yes` and `wisp grid deploys`. If it says the repo couldn't be
    cloned, the hub has no GitHub access yet: wait until I've done step 5, then deploy again.
@@ -204,6 +206,45 @@ GRID_GITHUB_APP_CLIENT_SECRET=…  GRID_GITHUB_APP_PRIVATE_KEY_FILE=/etc/wisp/ap
 ```
 </details>
 
+### Repos on GitLab
+
+A hub works on repos on gitlab.com and on your own GitLab server. Make an access token for the project
+(**Settings → Access tokens**), with the scopes `api` and `write_repository`, and give it to the hub. The **Developer**
+role is enough to push branches and open merge requests; to merge into a protected branch, as `main` is by default, it
+needs **Maintainer**. One token for a whole group needs GitLab Premium.
+
+```sh
+wisp team secret acme GITLAB_TOKEN                 # gitlab.com; asked for, not shown
+wisp team secret acme GITLAB_TOKEN_GIT_ACME_COM    # your own server at git.acme.com
+wisp team restart acme
+```
+
+A server's secret is `GITLAB_TOKEN_` and its host in capitals: `.` and `:` become `_`, `-` becomes `__`
+(`my-git.acme.com` is `GITLAB_TOKEN_MY__GIT_ACME_COM`). A host only ever gets the token named for it.
+
+Then name the repo by its `https://` address (a hub has no SSH key), and switch on merge requests:
+
+```yaml
+wisp: 1
+settings:
+  gitlab.enabled: true
+  gitlab.hosts: git.acme.com       # only for a server whose name doesn't start with gitlab.
+projects:
+  web:
+    repo: https://gitlab.com/acme/web
+```
+
+The hub clones, fetches and pushes with the token, as its agents and sandboxes do. **Ship it** opens merge requests and
+follows their pipelines, reviews and conflicts ([Repos on GitLab](../../run/worktrees-and-shipping/#repos-on-gitlab)).
+
+What's different from GitHub:
+
+- `issue.opened`, `ci.failed` and the `pr.*` triggers hear of GitHub only. Start work from
+  [a GitLab webhook](#from-gitlab) instead.
+- The hub has no `glab`. For what Ship it doesn't do, such as commenting on an issue, an agent calls GitLab's API with
+  the token in its environment: say so in its brief.
+- `wisp grid init` writes a GitHub workflow only. [Deploy from GitLab CI](#from-gitlab-ci) with the job below.
+
 ## 6. The hub as code
 
 The quickest way in is a preset: `wisp create issue-to-pr --hub acme` (or `pr-review`, `ci-fixer`,
@@ -320,6 +361,30 @@ then plans each pull request, with the plan as a comment, and deploys each merge
     hub-key: ${{ secrets.WISP_HUB_KEY }}
 ```
 
+### From GitLab CI
+
+Save the key as the CI/CD variable `WISP_HUB_KEY` (**Settings → CI/CD → Variables**, masked). A variable marked
+**Protected** reaches protected branches only, so leave that off if merge requests should plan too. Better: give them a
+plan-only key in a variable of its own. On gitlab.com, a new account has to verify its identity before any pipeline runs.
+
+```yaml title=".gitlab-ci.yml"
+wisp-hub:
+  image: node:22
+  script:
+    - npm install -g wisp-agents
+    - |
+      if [ "$CI_COMMIT_BRANCH" = "$CI_DEFAULT_BRANCH" ]; then
+        wisp grid deploy ops/hub --yes
+      else
+        wisp grid plan ops/hub
+      fi
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes: [ops/hub/**/*]
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      changes: [ops/hub/**/*]
+```
+
 Anywhere else, `WISP_HUB_KEY=… wisp grid deploy --yes` deploys straight to the hub. It needs no Wisp Agents running on
 that machine.
 
@@ -361,6 +426,29 @@ wisp team url-revoke acme <id>
 
 The token is the only way in, and the trigger still checks its secret or signature. The hub wakes for each call, so
 nothing waits for a laptop to come back.
+
+### From GitLab
+
+GitLab sends a webhook's secret as it is, in `X-Gitlab-Token`. Name that header, and pick the events with `match`:
+
+```yaml
+wisp: 1
+# webhook triggers are on (the settings above)
+triggers:
+  gitlab-issues:
+    on: webhook
+    header: X-Gitlab-Token
+    secret: "${secret:GITLAB_HOOK}"    # wisp team secret acme GITLAB_HOOK: a long random value you make
+    match: { object_kind: issue, object_attributes.action: open }
+    project: web
+    crew: triager
+    prompt: "New issue {event.payload.object_attributes.url}: {event.payload.object_attributes.title}. Find the code it's about."
+```
+
+`wisp team url acme gitlab-issues` prints its URL. In GitLab, **Settings → Webhooks → Add new webhook**: paste the URL, put
+the same value in **Secret token**, and tick **Issues events**. For merge requests, tick **Merge request events** and match
+`object_kind: merge_request`; for pipelines that failed, **Pipeline events** and
+`match: { object_kind: pipeline, object_attributes.status: failed }`.
 
 ## 10. Slack and Linear
 

@@ -2,6 +2,7 @@
 //! v4. Off until `gitlab.enabled`: then ship's own dialog, card, panel, Steward, `wisp_pr` and CLI work on them.
 
 mod api;
+mod git;
 
 use std::sync::Arc;
 
@@ -34,6 +35,10 @@ impl Plugin for GitlabPlugin {
     fn setup(&self, s: &mut Setup) -> Result<()> {
         let gitlab = Gitlab { api: Api { ctx: s.ctx() } };
         s.contribute(&FORGE, Arc::new(gitlab) as Arc<dyn Forge>);
+        s.on_start(|ctx| async move {
+            git::sign_in(&ctx).await;
+            Ok(())
+        });
         Ok(())
     }
 }

@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use wisp_call_api::{Down, Given, Helper, HelperState, State};
 use wisp_sync::sse::SseParser;
 use wisp_view::model::s;
+use wisp_view::sections::{Project, project_of_row};
 
 use crate::link::{Bytes, For, Link, News, Then};
 use crate::net::{self, Ask, Piece};
@@ -340,6 +341,88 @@ impl App {
         self.call.as_ref().is_some_and(|c| c.is_at(&self.page))
     }
 
+    /// The call you're on is before you: its page, or its tab beside whom to call.
+    #[must_use]
+    pub fn sees_call(&self) -> bool {
+        self.page == Page::Calls || self.at_call()
+    }
+
+    /// You're in Calls: on a call's own page, or picking whom to call.
+    #[must_use]
+    pub fn in_calls(&self) -> bool {
+        self.page == Page::Calls || self.on_call().is_some_and(|c| c.full)
+    }
+
+    /// You're picking whom to call.
+    #[must_use]
+    pub fn picks_call(&self) -> bool {
+        self.page == Page::Calls && self.on_call().is_none_or(|c| !c.full)
+    }
+
+    /// Calls in the sidebar: the call you're on, else whom to call. One on hold is yours to take up.
+    pub fn open_calls(&mut self) {
+        match self.call.as_ref().filter(|c| !c.held).map(|c| c.n) {
+            Some(n) => self.switch_call(n),
+            None => self.go(Page::Calls),
+        }
+    }
+
+    /// Whom to call next, while the one you're on goes on.
+    pub fn new_call(&mut self) {
+        // one that has no task yet is on this very page
+        if self.page == Page::Calls {
+            self.fold_call();
+        }
+        self.go(Page::Calls);
+    }
+
+    /// A task by its row: its conversation, when its call has the page.
+    pub fn read_task(&mut self, id: &str) {
+        if self.page == Page::Task(id.to_owned()) && self.at_call() {
+            self.fold_call();
+        }
+        self.go(Page::Task(id.to_owned()));
+    }
+
+    /// What Calls calls in a project: the one you picked there, else New task's, else the first that's signed in.
+    #[must_use]
+    pub fn calls_agent(&self) -> Option<&crate::state::Agent> {
+        let of = |id: &str| self.agents.iter().find(|a| a.id == id && !a.out);
+        of(&self.call_agent).or_else(|| of(&self.pick.agent)).or_else(|| self.agents.iter().find(|a| !a.out))
+    }
+
+    /// Where an agent can be called, the one worked in last first: how many are at work there, and when it was.
+    #[must_use]
+    pub fn call_projects(&self) -> Vec<(&Project, usize, i64)> {
+        let list = &self.projects().list;
+        let mut all: Vec<_> = list.iter().filter(|p| !p.path.is_empty()).map(|p| (p, 0, 0)).collect();
+        for t in self.tasks.rows.values() {
+            let Some(p) = project_of_row(t, list) else { continue };
+            if let Some(x) = all.iter_mut().find(|x| std::ptr::eq(x.0, p)) {
+                x.1 += usize::from(s(t, "state") == "running");
+                x.2 = x.2.max(wisp_view::model::updated(t));
+            }
+        }
+        all.sort_by_key(|x| std::cmp::Reverse(x.2));
+        all
+    }
+
+    /// Calls a crew member from Calls, or goes to the call you have with them.
+    pub fn call_member(&mut self, id: &str) {
+        let on = self.calls_on().find(|c| c.member == id).map(|c| c.n);
+        match on {
+            Some(n) => self.switch_call(n),
+            None => self.ring_to(id.to_owned(), String::new(), json!({ "member": id })),
+        }
+    }
+
+    /// Calls an agent of its own in a project.
+    pub fn call_in(&mut self, path: &str) {
+        let agent = self.calls_agent().map_or("", |a| a.id.as_str());
+        let args = json!({ "agent": agent, "cwd": path });
+        self.ring_to(String::new(), String::new(), args);
+    }
+
     /// A call is in this task's conversation, or this is its agent.
     #[must_use]
     pub fn calling(&self, id: &str) -> bool {
@@ -377,12 +460,16 @@ impl App {
         if self.on_call().is_some() {
             return self.unfold_call();
         }
+        let (member, key, args) = self.whom();
+        self.ring_to(member, key, args);
+    }
+
+    fn ring_to(&mut self, member: String, key: String, args: Value) {
         // one microphone: the call you were on waits
-        self.hold_call();
+        self.set_call_aside();
         // one microphone: what was being dictated stays as it is
         self.voice = None;
         self.hush_voice();
-        let (member, key, args) = self.whom();
         let link = match () {
             () if !member.is_empty() => &self.link,
             () if key.is_empty() => self.there(),
@@ -508,16 +595,22 @@ impl App {
         Some(c)
     }
 
-    /// The one you're on waits, with its line and its helpers.
-    fn hold_call(&mut self) {
-        let Some(mut c) = self.call.take() else { return };
+    /// The one you're on waits, with its line and its helpers, and none takes its place: you're on no call until you take
+    /// one up.
+    pub fn hold_call(&mut self) {
+        let Some(c) = self.call.as_mut() else { return };
         if !c.held {
             c.wait(true);
         }
         // its page is there again once you are
         c.opens = true;
-        self.on_hold.push(c);
         self.call_page_ends();
+    }
+
+    /// The same, and it makes room for another.
+    fn set_call_aside(&mut self) {
+        self.hold_call();
+        self.on_hold.extend(self.call.take());
     }
 
     /// Takes up a call that's on hold, wherever you are; the one you were on waits.
@@ -528,7 +621,7 @@ impl App {
         if let Some(i) = self.on_hold.iter().position(|c| c.n == n) {
             let c = self.on_hold.remove(i);
             let was = self.call.as_ref().map(|c| c.n);
-            self.hold_call();
+            self.set_call_aside();
             self.call = Some(c);
             if let Some(was) = was {
                 self.keep_put_away(was);
@@ -598,7 +691,8 @@ impl App {
             }
             c.key.clone_from(&c.task);
             came = true;
-            if shows {
+            // you're on another by now, or picking one
+            if shows && (c.full || self.page != Page::Calls) {
                 to = Some(Page::Task(c.key.clone()));
             }
         }
@@ -1327,7 +1421,7 @@ impl App {
 
     /// A call with no voice and no microphone, for a test and the app's own check (`bar::obey`): it's on, and says nothing.
     pub fn pretend_call(&mut self, n: u64, task: &str) {
-        self.hold_call();
+        self.set_call_aside();
         let (tell, _) = channel();
         let (member, key, _) = self.whom();
         self.call = Some(Call {
@@ -1484,6 +1578,73 @@ mod tests {
         (a.call.as_ref().map(|c| (c.n, c.held)), a.on_hold.iter().map(|c| c.n).collect())
     }
 
+    /// Calls is the call you're on, else whom to call. + picks the next one while the first goes on, and only calling holds it.
+    #[test]
+    fn calls_goes_to_your_call_or_to_whom_to_call() {
+        let mut a = App::with(Link::offline());
+        a.open_calls();
+        assert!(a.page == Page::Calls && a.picks_call() && a.call.is_none());
+        a.call_member("ada");
+        let ada = a.call.as_ref().map(|c| (c.n, c.member.clone(), c.full)).unwrap();
+        assert!((ada.1.as_str(), ada.2) == ("ada", true) && !a.picks_call(), "at once, before its task is there");
+        a.new_call();
+        assert!(a.picks_call() && a.call.as_ref().is_some_and(|c| !c.held && !c.full), "it goes on");
+        assert!(a.sees_call(), "its tab is there: no window of its own");
+        a.call.as_mut().unwrap().task = "t".to_owned();
+        let t = |id: &str| json!({ "id": id, "state": "running", "title": id, "createdAt": 1, "updatedAt": 2 });
+        a.hear(vec![list(vec![t("t")])]);
+        assert!(a.page == Page::Calls && a.picks_call(), "its task came, and you're still picking");
+        a.call_member("ada");
+        assert!(a.page == Page::Task("t".to_owned()) && a.on_hold.is_empty() && a.in_calls(), "no second call with her");
+        a.new_call();
+        a.call_in("/code/web");
+        assert_eq!((a.on_hold.len(), a.on_hold[0].n), (1, ada.0));
+        a.hold_call();
+        a.go(Page::New);
+        a.open_calls();
+        assert!(a.picks_call() && a.calls_on().all(|c| c.held), "nothing opens the microphone by itself");
+        a.switch_call(ada.0);
+        assert_eq!(a.page, Page::Task("t".to_owned()));
+        a.read_task("t");
+        assert!(!a.in_calls() && a.at_call(), "its row is its conversation");
+    }
+
+    /// The agent you picked for calls, else New task's; never one nobody is signed in to.
+    #[test]
+    fn calls_have_an_agent_that_is_signed_in() {
+        let mut a = App::with(Link::offline());
+        let one = |id: &str, out: bool| crate::state::Agent { id: id.to_owned(), out, ..Default::default() };
+        a.agents = vec![one("codex", true), one("claude", false), one("opencode", false)];
+        let now = |a: &App| a.calls_agent().map(|x| x.id.clone()).unwrap();
+        assert_eq!(now(&a), "claude");
+        a.pick.agent = "opencode".to_owned();
+        assert_eq!(now(&a), "opencode");
+        a.call_agent = "claude".to_owned();
+        assert_eq!(now(&a), "claude");
+        a.call_agent = "codex".to_owned();
+        assert_eq!(now(&a), "opencode");
+    }
+
+    /// Hold with no other call to go to: none has the microphone, all keep their lines, and any is taken up again.
+    #[test]
+    fn all_of_them_can_be_on_hold() {
+        let mut a = App::with(Link::offline());
+        two(&mut a);
+        a.hold_call();
+        a.hold_call();
+        assert_eq!(on(&a), (Some((2, true)), vec![1]));
+        assert!(a.calls_on().all(|c| c.stop.load(Relaxed) == AWAY && !c.full), "nobody hears you");
+        a.go(Page::Task("v".to_owned()));
+        a.ring();
+        assert_eq!(on(&a).1, [1, 2], "a call elsewhere is one more");
+        a.hang_up();
+        a.pick_call(1);
+        assert_eq!(on(&a), (Some((1, false)), vec![2]));
+        a.hold_call();
+        a.pick_call(1);
+        assert_eq!(on(&a), (Some((1, false)), vec![2]), "and back again");
+    }
+
     /// Calling elsewhere puts the one you're on on hold: its line stays, it lets go of the microphone, and you go back and
     /// forth. Hang up ends the one you're on, and the other waits for you to take it up.
     #[test]
@@ -1561,7 +1722,9 @@ mod tests {
                 assert!(tabs == many || more && tabs < many, "{at}: {seen:?}");
                 let mut end = 0.0;
                 for r in seen.iter().map(|e| e.rect).chain(
-                    all.iter().filter(|e| matches!(e.key.as_deref(), Some("call-jobs" | "call-voice" | "fold-call"))).map(|e| e.rect),
+                    all.iter()
+                        .filter(|e| matches!(e.key.as_deref(), Some("call-new" | "call-jobs" | "call-voice" | "fold-call")))
+                        .map(|e| e.rect),
                 ) {
                     assert!(r[0] >= end - 0.5 && r[2] >= 24.0 && r[0] + r[2] <= wide + 0.5, "{at}: {r:?} after {end}");
                     end = r[0] + r[2];
@@ -1616,7 +1779,7 @@ mod tests {
         assert_eq!(at(far.within(984.0, 52.0, [1_000.0, 700.0])), (-8.0, 0.0, 984.0, Some(640.0)));
     }
 
-    /// Hang up is whole, and nothing is under it, wherever the call shows and however little room there is.
+    /// Hang up is whole, and nothing is under it nor under Hold, wherever the call shows and however little room there is.
     #[test]
     fn hang_up_fits_wherever_a_call_shows() {
         let mut bad = Vec::new();
@@ -1662,6 +1825,11 @@ mod tests {
                             && w[2] >= 40.0
                             && (w[0] + w[2] <= m[0] || w[1] + w[3] <= m[1])
                             && m[0] + m[2] <= e[0]
+                            && match of("hold") {
+                                Some(h) => m[0] + m[2] <= h[0] && h[0] + h[2] <= e[0],
+                                // its page always has it
+                                None => !full && (wide < 390.0 || more == 3),
+                            }
                             && e[0] + e[2] <= wide
                     });
                     if !fits {
@@ -1779,7 +1947,7 @@ mod tests {
         a.hear(vec![said(ways("two"))]);
         assert!(a.call.as_ref().is_some_and(|c| c.picked.is_none()));
         assert!(a.call_opens() && !a.call_opens(), "a page opens by itself once");
-        a.hold_call();
+        a.set_call_aside();
         assert!(a.call.is_none());
         let n = a.on_hold[0].n;
         a.pick_call(n);

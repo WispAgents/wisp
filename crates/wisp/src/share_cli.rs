@@ -239,19 +239,17 @@ pub async fn open_bundle(c: &Client, o: &Opts, cwd: &Path, bundle: Value) -> Res
     if !ok {
         return Ok(1);
     }
-    let full = s(&opened, "level") == "full";
     let action = match &o.action {
         Some(a) => a.clone(),
         None if tty() => {
-            say("\n  1. Run it on my code (my setup)\n  2. Rerun with their setup\n  3. Compare: both, side by side");
-            if full {
-                say("  4. Import it read-only");
-            }
+            say(
+                "\n  1. Run it on my code (my setup)\n  2. Rerun with their setup\n  3. Compare: both, side by side\n  4. Import it read-only",
+            );
             match ask("  pick › ").as_str() {
                 "1" => "run".into(),
                 "2" => "theirs".into(),
                 "3" => "compare".into(),
-                "4" if full => "import".into(),
+                "4" => "import".into(),
                 _ => return Ok(0),
             }
         }
@@ -268,7 +266,7 @@ pub async fn open_bundle(c: &Client, o: &Opts, cwd: &Path, bundle: Value) -> Res
             say(&format!("  {} mine {mine} · theirs {theirs}  (wisp rerun's --wait compares; wisp attach either)", paint(&st, GREEN, "◌")));
         }
         "import" => {
-            let made = c.cmd("share.import", json!({ "bundle": bundle })).await?;
+            let made = c.cmd("share.import", json!({ "bundle": bundle, "cwd": cwd.display().to_string() })).await?;
             say(&format!("  {} imported read-only: {}  (wisp task history {})", paint(&st, GREEN, "✓"), s(&made, "id"), s(&made, "id")));
         }
         other => return Err(CliError::usage(format!("--{other}: --run, --their-setup, --import or --compare"))),

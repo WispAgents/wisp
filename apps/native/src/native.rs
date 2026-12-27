@@ -297,8 +297,12 @@ impl App {
             && let Some(d) = self.draft()
         {
             let was = d.text.trim_end();
+            // the box opens one share link: a new one takes the last one's place
+            let old = crate::share::link_in(words).and_then(|_| crate::share::link_in(was));
+            let was = old.map_or_else(|| was.to_owned(), |l| crate::share::without(was, l));
             *d = rune::TextEdit::new(if was.is_empty() { words.to_owned() } else { format!("{was}\n{words}") });
         }
+        self.look_for_link();
         for f in v.get("files").and_then(Value::as_array).into_iter().flatten() {
             self.attach(s(f, "name").to_owned(), crate::link::Bytes::File(s(f, "path").into()));
         }

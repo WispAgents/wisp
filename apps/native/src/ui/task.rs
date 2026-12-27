@@ -146,11 +146,10 @@ pub fn middle(app: &App, id: &str, t: &Value, taken: f32, how: Stands, l: &Look)
     } else {
         talk.children(super::seek::view(app, l)).child(feed).children(latest(app, id, l)).child(foot)
     };
-    let talk = if how == Stands::Page {
-        super::activity::beside(app, id, talk, l.width - l.side, l)
-    } else {
-        row().key("talk").w_full().grow(1.0).min_h(0.0).child(talk)
-    };
+    let room = l.width - l.side;
+    // one of several has its own room, with no panel in it
+    let panel = if how == Stands::Page && app.panel.tab.is_some() { super::panel::width(app, room) } else { 0.0 };
+    let talk = super::activity::beside(app, id, talk, room - panel, l);
     col().grow(1.0).min_w(0.0).h_full().child(head).child(talk).children(super::change::opened(app, l))
 }
 
@@ -378,7 +377,7 @@ fn tail(app: &App, id: &str, l: &Look) -> El {
     // a task beside this one has its own last turn, and says so over its own box
     if matches!(&app.page, Page::Task(p) if p == id) && !steps_say(app) {
         c = c.children(app.task(id).and_then(|t| {
-            let ready = first.is_some().then(|| ("Getting ready".to_owned(), String::new()));
+            let ready = first.is_some().then(|| ("Preparing".to_owned(), String::new()));
             work::now(t, ready.or_else(|| doing(app)), l)
         }));
     }

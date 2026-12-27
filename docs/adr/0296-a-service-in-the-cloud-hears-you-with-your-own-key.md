@@ -1,4 +1,4 @@
-# ADR-0295: A service in the cloud hears you, with your own key
+# ADR-0296: A service in the cloud hears you, with your own key
 
 - Status: accepted
 - Date: 2026-12-27

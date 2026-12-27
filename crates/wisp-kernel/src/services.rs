@@ -100,7 +100,7 @@ pub enum SocketMsg {
     Close(u16, String),
 }
 
-/// An open WebSocket ([`Net::socket`], ADR-0295). Pings are answered by it.
+/// An open WebSocket ([`Net::socket`], ADR-0296). Pings are answered by it.
 pub trait Socket: Send + Sync {
     /// the next message; `Close` exactly once, then None
     fn recv(&self) -> BoxFuture<'_, Option<SocketMsg>>;

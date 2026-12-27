@@ -47,13 +47,22 @@ impl Site {
         self.web.split_once("://").and_then(|(_, r)| r.split_once('/')).map_or("", |(_, p)| p)
     }
 
-    /// The secret its token is saved as: `GITLAB_TOKEN`, or `GITLAB_TOKEN_GIT_ACME_COM` for git.acme.com. A `-` stays,
-    /// so two hosts never share a name.
+    /// The secret its token is saved as: `GITLAB_TOKEN`, or `GITLAB_TOKEN_GIT_ACME_COM` for git.acme.com. A `-` is `__`,
+    /// so two hosts never share a name and each is an environment variable's, as a hub's secrets are (ADR-0290).
     pub fn secret(&self) -> String {
+        self.named("__")
+    }
+
+    /// The name before ADR-0290, a `-` as it is: still read.
+    pub fn old_secret(&self) -> String {
+        self.named("-")
+    }
+
+    fn named(&self, dash: &str) -> String {
         if self.host == GITLAB_COM {
             return "GITLAB_TOKEN".into();
         }
-        format!("GITLAB_TOKEN_{}", self.host.to_ascii_uppercase().replace(['.', ':'], "_"))
+        format!("GITLAB_TOKEN_{}", self.host.to_ascii_uppercase().replace('-', dash).replace(['.', ':'], "_"))
     }
 }
 

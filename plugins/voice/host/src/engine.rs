@@ -58,7 +58,7 @@ pub enum Ev {
     Judged(f32),
     /// on a call: a new turn began, what came before this was the last one's
     Next,
-    /// something the user should know, while it goes on (the cloud isn't what hears them, ADR-0295)
+    /// something the user should know, while it goes on (the cloud isn't what hears them, ADR-0296)
     Note(String),
     Error(String),
 }

@@ -52,7 +52,7 @@ pub(crate) struct State {
     pub(crate) voice: tokio::sync::Mutex<Option<Arc<speak::Voice>>>,
     /// the engine while a call may use it: read for every 100 ms of sound, without waiting on a start
     pub(crate) calling: Mutex<Option<Arc<engine::Engine>>>,
-    /// per dictation and call, the service in the cloud that hears it too (ADR-0295)
+    /// per dictation and call, the service in the cloud that hears it too (ADR-0296)
     pub(crate) clouds: Mutex<HashMap<String, mpsc::UnboundedSender<cloud::In>>>,
     /// why a service stopped the last time, and the key it had then
     trouble: Mutex<Option<Trouble>>,
