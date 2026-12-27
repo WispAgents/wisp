@@ -7,8 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
-- **trywisp.dev shows where agents run.** The home page ends with your computers, the cloud and a sandbox for each agent, on your own AWS,
-  Google Cloud, Azure, Cloudflare, Vercel or Docker, with the guide for AWS.
+- **trywisp.dev shows where agents run.** The home page ends with your computers, the cloud, and a sandbox for each agent: in Wisp
+  Agents Cloud, or on your own AWS, Google Cloud, Azure, Cloudflare, Vercel or Docker, with the guide for AWS.
 - **trywisp.dev shows team hubs.** The home page has what a team's hub does: what starts each job, which agent or workflow does
   it, and what comes back.
 - **Dictation shows which words may still change, and you can cancel it.** Words the ear hasn't settled on are grey and turn black

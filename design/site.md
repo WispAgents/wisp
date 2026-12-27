@@ -26,7 +26,7 @@ the seven-scene walk through the field (2026-12-21), which was too much.
 - **The team hub has no screenshots** (owner, 2026-12-27: option C of `design/mockups/site-hub/`). One line per job: what
   starts it, who does it, what comes back. Every line is something `team-hubs.mdx` shows how to set up.
 - **Where it runs comes last** (owner, 2026-12-27: `design/mockups/site-anywhere/`). Agents on open ground, then each in a sandbox you
-  could play in, with the provider's name on its front. Only providers a public release has, and the guide for AWS.
+  could play in, with the name on its front: ours first, twice as wide, then your own providers. Only providers a public release has, and the guide for AWS.
 - **It stays true.** Each flower is a commit, coloured by its kind (the build writes `/field.json` from git, so it needs the
   full history). The speeds are ADR-0226's and ADR-0229's measured numbers; change them there first.
 - **The words come first.** The page works with no WebGL, no JavaScript, reduced motion or data saver. The field loads after
