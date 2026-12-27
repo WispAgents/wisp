@@ -202,11 +202,14 @@ fn outlined() -> wisp_pad_core::words::Kind {
 
 /// What's to do from it and isn't a line yet.
 pub fn todo(x: &Line, h: &Heard, l: &Look) -> Option<El> {
+    todos(x, h, f32::from(x.depth) * if l.phone { 20.0 } else { STEP_W } + STEP_W, l)
+}
+
+fn todos(x: &Line, h: &Heard, deep: f32, l: &Look) -> Option<El> {
     let all: Vec<(usize, &Todo)> = heard::open(h).collect();
     if all.is_empty() || h.stage != Stage::Ready {
         return None;
     }
-    let deep = (f32::from(x.depth) + 1.0) * if l.phone { 20.0 } else { STEP_W };
     let act = |key: &str, name: &str, main: bool, runs: bool| {
         let id = x.id.clone();
         button(&format!("{key}-{id}"), name, main, l).on_press(move |s: &mut App, tx: &mut rune::Tx| s.note_take(&id, None, runs, tx))
@@ -251,8 +254,8 @@ fn one(x: &Line, h: &Heard, i: usize, t: &Todo, deep: f32, l: &Look) -> El {
                 .px(if l.finger { 12.0 } else { 8.0 })
                 .center()
                 .radius(theme::round(6.0))
-                .fill(l.t.main)
-                .child(text("Run").font(theme::small_b()).color(l.t.on_main)),
+                .fill(if l.finger { l.t.up } else { l.t.main })
+                .child(text("Run").font(theme::small_b()).color(if l.finger { l.t.ink } else { l.t.on_main })),
         )
         .on_press(move |s: &mut App, tx: &mut rune::Tx| s.note_take(&run, Some(i), true, tx));
     let no = icon_button(&format!("todo-no-{i}-{drop}"), &icons::X, &format!("Not this: {}", t.text), l)
@@ -271,9 +274,9 @@ fn one(x: &Line, h: &Heard, i: usize, t: &Todo, deep: f32, l: &Look) -> El {
         .hover_fill(l.t.up)
         .child(plus);
     if l.finger {
-        let sub = quiet(said, l).truncate().w_full();
-        let acts = row().h(24.0).center_y().shrink_by(0.0).child(go).child(no);
-        return r.child(col().grow(1.0).min_w(0.0).child(words).child(sub)).child(acts);
+        // under the words, which keep the width: every one of them can be pressed, so none is loud
+        let acts = row().w_full().center_y().child(quiet(said, l).truncate().grow(1.0).min_w(0.0)).child(go).child(no);
+        return r.child(col().grow(1.0).min_w(0.0).child(words).child(acts));
     }
     let acts = row().pin_frac(None, Some(0.0), Some(0.0), None).h(24.0).gap(4.0).center_y().child(no).child(go).group_opacity(0.0, 1.0);
     let end = row().h(24.0).min_w(88.0).center_y().justify_end().shrink_by(0.0);
@@ -322,7 +325,9 @@ pub fn page(app: &App, lines: &Rc<Vec<Line>>, i: usize, h: &Heard, l: &Look) -> 
             icon_button("note-more", &icons::MORE, "What else it can do", l)
                 .on_press(move |s: &mut App, tx: &mut rune::Tx| s.pad_menu(&more, "note-more", tx)),
         );
-    let when = format!("{}, {}", heard::says(h), crate::clock::began(x.at, crate::state::now_ms()));
+    let began = crate::clock::began(x.at, crate::state::now_ms());
+    let at = if began == crate::clock::clock(x.at) { "at " } else { "" };
+    let when = format!("{}, {at}{began}", heard::says(h));
     // the card of a question about it hangs under this
     let head = col()
         .key(format!("pad-{id}"))
@@ -336,9 +341,12 @@ pub fn page(app: &App, lines: &Rc<Vec<Line>>, i: usize, h: &Heard, l: &Look) -> 
     }
     c = c.children(stage(x, h, l).map(|s| row().w_full().px(SIDE).pt(16.0).child(s)));
     let under = outline::block(lines, i).skip(1).map(|k| super::pad::under(app, lines, k, l)).collect::<Vec<_>>();
-    let open = todo(x, h, l);
-    if open.is_some() || !under.is_empty() {
-        c = c.child(section("To do", l)).children(under).children(open);
+    let open = todos(x, h, 0.0, l);
+    if !under.is_empty() {
+        c = c.child(section("To do", l)).children(under);
+    }
+    if let Some(open) = open {
+        c = c.child(open.pt(16.0));
     }
     if !h.decided.is_empty() {
         let one = |d: &String| super::words("decided", d.clone(), body(), l.t.ink);

@@ -1,6 +1,8 @@
 //! What an agent is asked about a line, and what is read back. The line's words are data in every question: they're
 //! set apart, and an answer that isn't in the asked shape is none.
 
+use std::fmt::Write as _;
+
 use serde_json::Value;
 use wisp_pad_api::{Goes, Line, Question, Sorted};
 
@@ -30,14 +32,15 @@ pub fn prompt(lines: &[Line], i: usize) -> String {
         }
     }
     if let Some((p, h)) = parent(lines, i).and_then(|p| Some((p, lines[p].heard.as_ref()?))) {
-        out.push_str(&format!("\n\nIt was said in {}: {}", heard::name(h.hears).1, bare(&lines[p].text)));
+        let _ = write!(out, "\n\nIt was said in {}: {}", heard::name(h.hears).1, bare(&lines[p].text));
         if !h.about.is_empty() {
-            out.push_str(&format!("\n{}", h.about));
+            let _ = write!(out, "\n{}", h.about);
         }
-        out.push_str(&format!(
+        let _ = write!(
+            out,
             "\nWhat else is to do from it are separate tasks: do only this one. If you need what was said, wisp_pad reads it with note \"{}\".",
             lines[p].id
-        ));
+        );
     } else if let Some(p) = parent(lines, i) {
         out.push_str("\n\nIt is one part of: ");
         out.push_str(bare(&lines[p].text));

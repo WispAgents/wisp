@@ -136,9 +136,9 @@ pub fn markdown(title: &str, h: &Heard, said: &[Said]) -> String {
     {
         if !all.is_empty() {
             let _ = writeln!(out, "\n## {head}\n");
-            all.iter().for_each(|x| {
+            for x in all {
                 let _ = writeln!(out, "{mark} {x}");
-            });
+            }
         }
     }
     if !said.is_empty() {

@@ -1433,11 +1433,7 @@ impl App {
                 }
                 News::Plugins => self.plugins_changed(),
                 News::Told(v) => self.told(&v),
-                News::Heard(n, h) => {
-                    if let Some(h) = self.listen_heard(n, h) {
-                        self.dictated(n, h);
-                    }
-                }
+                News::Heard(n, h) => self.words_came(n, h),
                 News::Ear(run, who, says) => self.listen_says(run, who, says),
                 News::Call(n, said) => self.called(n, *said),
                 News::Answer(why, r) => self.answered(why, r),
@@ -1474,6 +1470,13 @@ impl App {
         self.check_tiles();
         self.read_panel();
         self.old_toasts() || drew
+    }
+
+    /// Words are the note's that listens, or what you dictate.
+    fn words_came(&mut self, n: u64, h: crate::voice::Heard) {
+        if let Some(h) = self.listen_heard(n, h) {
+            self.dictated(n, h);
+        }
     }
 
     /// A new task starts in the project you were last in, until you pick another.

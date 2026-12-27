@@ -179,7 +179,7 @@ fn asked(app: &App, l: &Look) -> Option<El> {
                 .gap(8.0)
                 .flex_wrap()
                 .child(button("pad-answer-copy", "Copy", false, l).on_press(|s: &mut App, tx: &mut rune::Tx| {
-                    let said = s.pad.asked.as_ref().map(|a| a.answer.clone()).unwrap_or_default();
+                    let said = s.pad.asked.as_ref().map_or_default(|a| a.answer.clone());
                     s.copied(said, "the answer", tx);
                 }))
                 .child(button("pad-answer-keep", "Add under the line", false, l).on_press(App::pad_keep_answer))

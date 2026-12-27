@@ -980,7 +980,9 @@ impl App {
             let end = outline::block(all, i).end;
             all.splice(end..end, new);
             if let Some(h) = &mut all[i].heard {
-                todo.iter().for_each(|t| h.todo[*t].taken = true);
+                for t in &todo {
+                    h.todo[*t].taken = true;
+                }
             }
             true
         });

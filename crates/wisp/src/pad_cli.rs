@@ -151,7 +151,7 @@ mod tests {
 
     #[test]
     fn a_spoken_note_shows_what_it_came_to_and_what_is_left() {
-        let todo = |text: &str, taken| json!({ "text": text, "taken": taken });
+        let todo = |text: &str, taken| json!({ "text": text, "who": "you", "at": 0, "taken": taken });
         let l: Line = serde_json::from_value(json!({ "id": "n", "project": "/p", "text": "Sign-in loops", "heard": {
             "hears": "meeting", "stage": "ready", "ms": 1_920_000, "about": "It loops on iPhone.",
             "todo": [todo("Fix the redirect", false), todo("Write a test", true)],

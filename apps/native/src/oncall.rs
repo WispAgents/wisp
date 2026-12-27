@@ -124,17 +124,18 @@ struct Seen {
 }
 
 impl Seen {
-    /// The call, when this look changed it.
-    fn look(&mut self, on: Option<&'static str>) -> Option<Option<&'static str>> {
+    /// Whether this look changed which call it is.
+    fn look(&mut self, on: Option<&'static str>) -> bool {
         if on == self.now {
             self.other = 0;
-            return None;
+            return false;
         }
         self.other += 1;
-        (self.other >= LOOKS).then(|| {
-            (self.now, self.other) = (on, 0);
-            on
-        })
+        if self.other < LOOKS {
+            return false;
+        }
+        (self.now, self.other) = (on, 0);
+        true
     }
 }
 
@@ -143,9 +144,10 @@ static LOOKS_NOW: AtomicBool = AtomicBool::new(false);
 fn watch() {
     let mut seen = Seen::default();
     while LOOKS_NOW.load(Relaxed) {
-        if let Some(on) = seen.look(known(&who()))
+        if seen.look(known(&who()))
             && let Some(app) = crate::afloat::handle()
         {
+            let on = seen.now;
             app.update_if(move |a: &mut App, tx| a.oncall_is(on, tx));
         }
         std::thread::sleep(EVERY);
@@ -297,8 +299,10 @@ mod tests {
     fn a_call_is_one_that_lasts() {
         let mut s = Seen::default();
         let looks = [Some("Zoom"), None, Some("Zoom"), Some("Zoom"), None, Some("Zoom"), None, None];
-        let said: Vec<_> = looks.into_iter().map(|x| s.look(x)).collect();
-        assert_eq!(said, [None, None, None, Some(Some("Zoom")), None, None, None, Some(None)]);
+        let said: Vec<_> = looks.into_iter().map(|x| (s.look(x), s.now)).collect();
+        let zoom = Some("Zoom");
+        let (same, none) = ((false, zoom), (false, None));
+        assert_eq!(said, [none, none, none, (true, zoom), same, same, same, (true, None)]);
     }
 
     #[test]

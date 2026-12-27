@@ -550,7 +550,7 @@ impl App {
             Heard::Last(w) => {
                 let p = l.pieces.remove(i);
                 l.bad.clear();
-                l.read(p, &w);
+                l.read(&p, &w);
                 self.listen_due();
             }
             Heard::Bad(why) => {
@@ -559,7 +559,7 @@ impl App {
                     // what it did get of it is better than nothing
                     let p = l.pieces.remove(i);
                     let w = p.words.clone();
-                    l.read(p, &w);
+                    l.read(&p, &w);
                 } else {
                     p.again = Some(Instant::now() + Duration::from_secs(u64::from(p.tries) * 2));
                     self.link.wake_in(u64::from(p.tries) * 2 + 1);
@@ -591,7 +591,7 @@ impl App {
             l.ears = 0;
             for p in std::mem::take(&mut l.pieces) {
                 let w = p.words.clone();
-                l.read(p, &w);
+                l.read(&p, &w);
             }
         }
         if l.out || l.closing || l.wait.is_some_and(|t| now < t) {
@@ -661,7 +661,7 @@ impl App {
 }
 
 impl Listen {
-    fn read(&mut self, p: Piece, words: &str) {
+    fn read(&mut self, p: &Piece, words: &str) {
         let text = if words.trim().is_empty() { p.words.trim() } else { words.trim() };
         if text.is_empty() {
             return;
@@ -695,7 +695,7 @@ mod tests {
         assert!((50..53).contains(&c[0].0) && (125..132).contains(&c[1].0), "{c:?}");
         assert!(cuts(vec![0.0; 3_000]).is_empty() && cuts(vec![0.09; 3_000]).is_empty(), "a quiet room begins nothing");
         // one knock isn't a word
-        assert!(cuts([vec![0.05; 20], vec![0.8], vec![0.05; 60]].concat()).is_empty());
+        assert_eq!(cuts([vec![0.05; 20], vec![0.8], vec![0.05; 60]].concat()), []);
     }
 
     #[test]
