@@ -27,3 +27,7 @@ jobs:
       # the rust job's three runs, ~42 min each on Windows with 5,800 tests: 104 to 114 min in all on 2026-12-19..22,
       # then cut off in the third at 120 on the 23rd and 24th
       timeout: 180
+
+  # the native app's workspace (apps/native), on every system it's downloaded for
+  native:
+    uses: ./.github/workflows/native.yml

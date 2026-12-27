@@ -1,12 +1,12 @@
 name: suite
 
-# The v2 suite, called by pr.yml (Linux, Node 22 + 24), main.yml (every OS) and nightly.yml (every OS, Node latest
+# The v2 suite, called by pr.yml (Linux, Node 22 + 24, `quick`), main.yml (every OS) and nightly.yml (every OS, Node latest
 # too, three times over). Parallel jobs, each doing one thing once (ADR-0157):
 #   lint     structure rules, fmt, spike locks, cargo deny, the tools' own tests      Linux, once
 #   clippy   the Cargo workspace, -D warnings                                        Linux (elsewhere: in `rust`)
 #   rust     the workspace's tests (cargo nextest), doctests, sdk/python, spikes     every OS
 #   node     typecheck, every npm package's tests (one vitest run)                   every OS × every Node
-#   budgets  the server budgets on a release build                                  Linux, once
+#   budgets  the server budgets on a release build                                  Linux, once, not when `quick`
 # Rust doesn't vary by Node version, so it's built once per OS, never once per Node leg. No network beyond the
 # installs, no accounts: tests use fakes. `rust` and `node` each upload a verify-all*.json (monoflow's shape, the
 # cargo run's failing crates in `rust`'s) that gate G14 (tools/g14.ts) unions.
@@ -34,6 +34,10 @@ on:
         type: number
         # macOS takes 42 min with a cold cache (clippy, a cold build, the spikes); at 45 it was cut off on 2026-12-24
         default: 60
+      quick:
+        description: A PR's run (ADR-0281), without the server budgets, and the spikes only when the PR touches them
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -150,6 +154,8 @@ jobs:
         os: ${{ fromJSON(inputs.os) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2 # a PR's merge commit and its base: whether it touches the spikes
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
@@ -225,8 +231,15 @@ jobs:
           # build waited on cargo's lock inside its first wave of `wisp serve` tests until nextest's 300 s kill
           # (nightly 2026-12-04..06, run 2 of 3: 4 to 12 timed out)
           WISP_FAKES_PREBUILT: '1'
+          QUICK: ${{ inputs.quick }}
         run: |
           failed=0
+          # a PR that touches none of the crates outside the workspace leaves their builds (minutes) to main
+          only=()
+          if [ "$QUICK" = true ]; then
+            changed=$(git diff --name-only HEAD^1 HEAD)
+            grep -qE '^(spikes|plugins/voice/engine)/' <<< "$changed" || only=(sdk/python)
+          fi
           for i in $(seq 1 ${{ inputs.repeat }}); do
             log="$RUNNER_TEMP/cargo-test-$i.log"
             echo "::group::wisp-testkit's fakes, run $i of ${{ inputs.repeat }}"
@@ -239,7 +252,7 @@ jobs:
             cargo test --workspace --doc --locked --no-fail-fast 2>&1 | tee -a "$log" || { failed=$((failed + 1)); echo "::error::doctests: run $i of ${{ inputs.repeat }} failed"; }
             echo "::endgroup::"
             echo "::group::sdk/python and the spikes, run $i of ${{ inputs.repeat }}"
-            node tools/ci-verify.ts --part=rust --no-cache --out="verify-all-$i.json" --cargo-log="$log" || { failed=$((failed + 1)); echo "::error::monoflow verify: run $i of ${{ inputs.repeat }} failed"; }
+            node tools/ci-verify.ts --part=rust --no-cache --out="verify-all-$i.json" --cargo-log="$log" ${only[@]+"${only[@]}"} || { failed=$((failed + 1)); echo "::error::monoflow verify: run $i of ${{ inputs.repeat }} failed"; }
             node tools/monoflow-report.ts "verify-all-$i.json" --title="rust, run $i (${{ matrix.os }})"
             echo "::endgroup::"
           done
@@ -322,7 +335,7 @@ jobs:
   # (exit 3, its own annotation), never passes. A job of its own: alone on its runner, nothing else disturbs the timing.
   budgets:
     name: server budgets
-    if: contains(inputs.os, 'ubuntu')
+    if: contains(inputs.os, 'ubuntu') && !inputs.quick
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:

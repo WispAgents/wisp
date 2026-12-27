@@ -22,3 +22,7 @@ jobs:
     with:
       os: '["ubuntu-latest", "macos-latest", "windows-latest"]'
       node: '["22", "24"]'
+
+  # the native app's workspace (apps/native), on every system it's downloaded for
+  native:
+    uses: ./.github/workflows/native.yml
