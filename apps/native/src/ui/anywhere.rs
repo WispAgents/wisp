@@ -66,6 +66,7 @@ fn look(app: &App, cx: &mut rune::Cx<App>) -> Look {
         rows: app.shape.rows,
         width: w,
         col: w - 32.0,
+        most: None,
         side: 0.0,
         lead: 0.0,
         trail: 0.0,
