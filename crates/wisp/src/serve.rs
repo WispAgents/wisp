@@ -257,6 +257,7 @@ fn snapshot_sources() -> Vec<wisp_api::v2_store::TopicSource> {
         }))
         .chain(goal_sources())
         .chain(threads_sources())
+        .chain(pad_sources())
         .chain(secrets_sources())
         .collect()
 }
@@ -357,6 +358,23 @@ fn threads_sources() -> Vec<wisp_api::v2_store::TopicSource> {
         ]
     }
     #[cfg(not(feature = "threads"))]
+    {
+        Vec::new()
+    }
+}
+
+/// wisp.pad's lines (ADR-0278): every project's, in full.
+fn pad_sources() -> Vec<wisp_api::v2_store::TopicSource> {
+    #[cfg(feature = "pad")]
+    {
+        vec![wisp_api::v2_store::TopicSource {
+            kind: wisp_pad_api::KIND,
+            key: "id",
+            matches: |t| t == wisp_pad_api::TOPIC,
+            query: |_| wisp_store::Query::new(),
+        }]
+    }
+    #[cfg(not(feature = "pad"))]
     {
         Vec::new()
     }

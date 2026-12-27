@@ -40,6 +40,18 @@ pub fn registry() -> Registry {
             .act('f', "fire", "automations.trigger.fire", json!({ "name": "{/name}" }), true)
             .act('t', "test", "automations.trigger.test", json!({ "name": "{/name}" }), false),
     );
+    let project = crate::pad_cli::here(&[], &std::env::current_dir().unwrap_or_default());
+    r.view(
+        Table::new("pad", "Pad", cmd("pad.list"))
+            .goto('p')
+            .col("Line", "/text", 60)
+            .col("Done", "/done/by", 8)
+            .col("Task", "/task", 14)
+            .col("Project", "/project", 0)
+            .act('n', "new line", "pad.put", json!({ "lines": [{ "project": project, "text": "{?What to write down}" }] }), false)
+            .act('s', "run it as a task", "pad.run", json!({ "ids": ["{/id}"] }), false)
+            .act('x', "delete", "pad.put", json!({ "remove": ["{/id}"] }), true),
+    );
     r.view(
         Table::new("machines", "Machines", cmd("machines.list"))
             .goto('m')

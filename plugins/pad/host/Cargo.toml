@@ -1,0 +1,26 @@
+[package]
+name = "wisp-pad"
+description = "wisp.pad host (ADR-0278): the lines' table and topic, running a line as a task, the questions an agent answers about one, and the agents' own wisp_pad tool"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde_json.workspace = true
+tracing.workspace = true
+wisp-kernel.workspace = true
+wisp-mcp-api.workspace = true
+wisp-pad-api.workspace = true
+wisp-pad-core.workspace = true
+wisp-runtime-api.workspace = true
+wisp-ship-api.workspace = true
+wisp-store.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util", "macros", "rt-multi-thread"] }
+wisp-testkit.workspace = true
+
+[lints]
+workspace = true

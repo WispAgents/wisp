@@ -618,19 +618,23 @@ impl Wire {
             a = a.with("x-wisp-plugin", of);
         }
         net::ask(a, move |r| {
-            let answer = match r {
-                None => Err(GONE.to_owned()),
-                Some(r) => match r.json() {
-                    Some(mut v) if v.get("ok") == Some(&Value::Bool(true)) => Ok(v.get_mut("result").map_or_default(Value::take)),
-                    Some(v) if v.pointer("/error/reason").and_then(Value::as_str) == Some(crate::launch::HOLD) => {
-                        Err(crate::launch::HOLD.to_owned())
-                    }
-                    Some(v) => Err(v.pointer("/error/message").and_then(Value::as_str).unwrap_or("That didn't work.").to_owned()),
-                    None => Err("wisp's answer couldn't be read.".to_owned()),
-                },
-            };
-            put(&out, News::Answer(why, answer));
+            put(&out, News::Answer(why, answered(r)));
         });
+    }
+}
+
+/// What a command came to.
+fn answered(r: Option<net::Full>) -> Result<Value, String> {
+    let Some(r) = r else { return Err(GONE.to_owned()) };
+    let v = r.json();
+    let said = v.as_ref().and_then(|v| v.pointer("/error/message")).and_then(Value::as_str).map(str::to_owned);
+    match v {
+        Some(mut v) if v.get("ok") == Some(&Value::Bool(true)) => Ok(v.get_mut("result").map_or_default(Value::take)),
+        Some(v) if v.pointer("/error/reason").and_then(Value::as_str) == Some(crate::launch::HOLD) => Err(crate::launch::HOLD.to_owned()),
+        // what stands before the wisp answered, not the wisp
+        _ if said.is_none() && (502..=504).contains(&r.status) => Err(GONE.to_owned()),
+        Some(_) => Err(said.unwrap_or_else(|| "That didn't work.".to_owned())),
+        None => Err("wisp's answer couldn't be read.".to_owned()),
     }
 }
 
@@ -742,5 +746,21 @@ mod page {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{GONE, answered};
+    use crate::net::Full;
+
+    #[test]
+    fn what_stands_before_a_wisp_thats_away_isnt_the_wisp_refusing() {
+        let said = |status, body: &str| answered(Some(Full { status, body: body.as_bytes().to_vec() })).unwrap_err();
+        assert_eq!(said(502, r#"{"error":"wisp here didn't answer"}"#), GONE);
+        assert_eq!(said(504, "<html>"), GONE);
+        assert_eq!(said(503, r#"{"ok":false,"error":{"code":"unavailable","message":"no codex"}}"#), "no codex");
+        assert_eq!(said(400, r#"{"ok":false,"error":{"message":"too long"}}"#), "too long");
+        assert_eq!(answered(None).unwrap_err(), GONE);
     }
 }

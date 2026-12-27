@@ -65,6 +65,7 @@ pub mod olds;
 pub mod order;
 pub mod outage;
 pub mod own;
+pub mod pad;
 pub mod pairs;
 pub mod panel;
 #[cfg(target_arch = "wasm32")]
@@ -371,6 +372,9 @@ fn let_go(s: &mut App, tx: &mut Tx) -> bool {
 
 /// A key with nothing of its own open to take it.
 fn loose_key(s: &mut App, e: &KeyEvent, typing: bool, tx: &mut Tx) -> bool {
+    if e.is_command('z') && !e.mods.shift && !typing && s.page == Page::Pad && s.pad_undo() {
+        return true;
+    }
     // a field undoes its own words
     if e.is_command('z') && !e.mods.shift && !typing && s.toasts.iter().any(|t| t.undo.is_some()) {
         s.undo();
@@ -417,6 +421,7 @@ fn escape(s: &mut App) -> bool {
     match () {
         () if s.watching.is_some() => s.end_watching(),
         () if s.zoom.is_some() => s.zoom = None,
+        () if s.page == Page::Pad && s.pad_escape() => {}
         () if s.pop.is_some() => s.close_pop(),
         () if s.change.open.is_some() => {
             s.pieces.clear();

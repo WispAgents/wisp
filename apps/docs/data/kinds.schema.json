@@ -1654,6 +1654,10 @@
           ],
           "type": "string"
         },
+        "pad.show": {
+          "description": "Show the Pad: a page for what you'd write in a notes app, whose lines run as tasks",
+          "type": "boolean"
+        },
         "review.harness": {
           "description": "Review by another harness",
           "enum": [

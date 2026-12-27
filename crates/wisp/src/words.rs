@@ -5,7 +5,7 @@ use crate::args::{COMMANDS, HELP, Literal, Parsed};
 
 /// The first words main.rs routes on itself besides COMMANDS (wisp as code, areas, shared and cloud: its
 /// `match first` arms). `every_word_main_routes_on_is_a_known_word` reads main.rs and keeps them in step.
-pub const ROUTED: [&str; 42] = [
+pub const ROUTED: [&str; 43] = [
     "apply",
     "create",
     "secret",
@@ -48,6 +48,7 @@ pub const ROUTED: [&str; 42] = [
     "teams",
     "notes",
     "fresh",
+    "pad",
 ];
 
 /// A word the CLI routes on as its first word (COMMANDS, ROUTED, or a built-in group).

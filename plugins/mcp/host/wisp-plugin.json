@@ -42,6 +42,8 @@
     "telemetry:track",
     "terminal:agent.preview",
     "devices:agent",
+    "pad:read",
+    "pad:suggest",
     "threads:read",
     "threads:write",
     "watch:*",

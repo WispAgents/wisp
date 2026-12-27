@@ -1,0 +1,27 @@
+{
+  "wispPlugin": 1,
+  "id": "wisp.pad",
+  "name": "Pad",
+  "version": "1.0.0-alpha.51",
+  "api": "^1",
+  "description": "A project's lines: what you write down in markdown, run as tasks, and where each stands (ADR-0278)",
+  "kind": "plugin",
+  "server": { "builtin": "wisp_pad" },
+  "requires": { "wisp.runtime": "^1.0.0-0" },
+  "permissions": ["runtime:create", "runtime:followUp", "runtime:get", "runtime:list", "runtime:quick", "store:write{owner:pad}"],
+  "activation": ["onStartup"],
+  "contributes": {
+    "commands": [
+      { "id": "pad.list", "title": "A project's lines on the Pad", "readOnly": true },
+      { "id": "pad.put", "title": "Write, move or remove lines on the Pad" },
+      { "id": "pad.run", "title": "Run lines of the Pad as tasks" },
+      { "id": "pad.send", "title": "Send a line of the Pad to a task as a follow-up" },
+      { "id": "pad.ask", "title": "Ask an agent about words on the Pad; it reads the project and changes nothing" },
+      { "id": "pad.sort", "title": "Ask an agent where pasted lines would go: a new task, one you have, or a note" },
+      { "id": "pad.suggest", "title": "Suggest lines for the Pad, for the user to keep or drop" }
+    ],
+    "settings": [
+      { "key": "pad.show", "type": "bool", "default": false, "title": "Show the Pad: a page for what you'd write in a notes app, whose lines run as tasks" }
+    ]
+  }
+}

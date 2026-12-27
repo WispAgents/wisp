@@ -1,0 +1,16 @@
+[package]
+name = "wisp-pad-api"
+description = "the contract of wisp.pad (ADR-0278): a project's lines (what you write down, in markdown, one under another), the tasks they run as, and what an agent proposes about them"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+ts-rs.workspace = true
+wisp-kernel.workspace = true
+
+[lints]
+workspace = true
