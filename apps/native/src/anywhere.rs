@@ -136,8 +136,11 @@ fn unseen() -> bool {
 impl App {
     /// The key is this app's while the switch is on.
     pub fn anywhere_beat(&mut self) -> bool {
-        self.hold_key();
-        self.menu_bar();
+        #[cfg(target_os = "macos")]
+        {
+            self.hold_key();
+            self.menu_bar();
+        }
         let a = &self.anywhere;
         if a.down.is_some_and(|t| t.elapsed().as_millis() >= HOLD) && !a.talks && a.open() {
             self.anywhere.talks = true;
@@ -179,9 +182,6 @@ impl App {
         }
     }
 
-    #[cfg(not(target_os = "macos"))]
-    fn hold_key(&mut self) {}
-
     /// The menu bar: wisp's name, and how many tasks need you.
     #[cfg(target_os = "macos")]
     fn menu_bar(&mut self) {
@@ -201,9 +201,6 @@ impl App {
             self.anywhere.said = says;
         }
     }
-
-    #[cfg(not(target_os = "macos"))]
-    fn menu_bar(&mut self) {}
 
     /// Pressed again, it closes.
     pub fn tray_pressed(&mut self, tx: &mut Tx) -> bool {

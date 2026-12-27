@@ -10,6 +10,7 @@ use crate::speaker::Speaker;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 const NONE: &str = "The microphone or the speaker couldn't be used. Check that both are plugged in and allowed.";
 
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 const MUTE: &str = "The speaker couldn't be used. Check that one is plugged in.";
 
 /// Hears and speaks until what it gives back is dropped. In words: why it can't.

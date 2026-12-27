@@ -166,7 +166,7 @@ fn health(url: &str, secs: u64) -> Ask {
 }
 
 /// Its grid has no room for it yet, and keeps its place in line.
-#[cfg(any(not(desk), test))]
+#[cfg(any(not(desk), all(test, unix)))]
 fn in_line(r: Option<&Full>) -> bool {
     r.is_some_and(|r| r.status == 503 && r.json().is_some_and(|v| v.get("queued") == Some(&Value::Bool(true))))
 }
