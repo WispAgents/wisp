@@ -79,7 +79,10 @@ const packed = brotliCompressSync(program, {
 });
 writeFileSync(join(out, 'app_bg.wasm.br'), packed);
 rmSync(join(out, 'app_bg.wasm')); // the server unpacks it for whoever can't (statics/mod.rs): no need to install both
-writeFileSync(join(dist, 'app.html'), readFileSync(join(NATIVE, 'web/app.html'), 'utf8').replaceAll('APP/', `/assets/${name}/`));
+const { side_assets: beside } = JSON.parse(readFileSync(join(from, 'assets.json'), 'utf8')) as { side_assets: Record<string, string> };
+const at = Object.fromEntries(Object.entries(beside).map(([k, f]) => [k, `/assets/${name}/${f}`]));
+const page = readFileSync(join(NATIVE, 'web/app.html'), 'utf8').replaceAll('APP/', `/assets/${name}/`).replace('APP_FILES', () => JSON.stringify(at));
+writeFileSync(join(dist, 'app.html'), page);
 
 const mb = (n: number): string => `${(n / 1e6).toFixed(2)} MB`;
 if (flag('json') !== undefined) console.log(JSON.stringify({ name, program: program.length, brotli: packed.length, js: statSync(join(out, 'app.js')).size }));

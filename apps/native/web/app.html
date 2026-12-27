@@ -103,6 +103,8 @@
     // the graphics card gave up before the app was seen
     addEventListener('runegpufallback', (e) => { if (!drawn) { e.preventDefault(); void classic(`the graphics card: ${e.detail?.reason ?? ''}`); } }, true);
     try {
+      // where the highlighter and the spell checker are: without it they're looked for beside the page
+      globalThis.__runeAssetUrls = APP_FILES;
       const program = fetch('APP/app_bg.wasm');
       const { default: init } = await import('APP/app.js');
       await init({ module_or_path: program });
