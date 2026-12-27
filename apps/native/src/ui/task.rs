@@ -579,7 +579,10 @@ pub(super) fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) 
     for (i, b) in turn.blocks.iter().enumerate().filter(|(_, b)| !short && !again(b)) {
         let drawn = match s(b, "type") {
             "app" => super::cover::small_app(app, id, turn, b, i, l),
-            "preview" => super::cover::page(app, id, turn, b, i, l),
+            "preview" => {
+                let at = super::cover::At { task: id, key: format!("{}:{i}", turn.id), with: &turn.blocks, opens: false };
+                super::cover::page(app, &at, b, i, l)
+            }
             // you steered it: that it left off what it was doing is what you asked for
             "hero" if turn.status == "stopped" && steered(b) => continue,
             "hero" if turn.status == "error" => stopped(app, id, b, last, l),

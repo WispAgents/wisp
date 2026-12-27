@@ -26,6 +26,7 @@ pub const BUILTIN_BLOCKS: &[&str] = &[
     "tree",
     "code",
     "compare",
+    "walk",
     "flow",
     "chart",
     "terminal",

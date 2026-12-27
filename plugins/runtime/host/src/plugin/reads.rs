@@ -13,6 +13,7 @@ pub(super) fn reads(s: &mut Setup, slot: &Slot) {
     crate::env_view::register(s, slot);
     crate::full_output::register(s, slot);
     cmd!(s, slot, c::Cold, |r, call, a| r.cold(a.id.as_str()).await);
+    cmd!(s, slot, c::ReadyBlocks, |r, call, a| r.ready_blocks(a.id.as_str(), a.blocks).await);
     cmd!(s, slot, c::SetExt, |r, call, a| {
         own_slot(&call, &a.plugin)?;
         r.set_ext(a.id.as_str(), &a.plugin, a.value, a.expect.as_ref().map(|e| &e.value)).await.map(|()| c::Ack {})

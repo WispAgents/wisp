@@ -39,4 +39,5 @@ pub mod tool_stats;
 pub mod turn_window;
 pub mod upcast;
 pub mod usage;
+pub mod walk;
 pub mod watch;

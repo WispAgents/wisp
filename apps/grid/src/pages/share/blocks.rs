@@ -274,9 +274,23 @@ fn compare(b: &Value) -> String {
         let x = b.get(k).unwrap_or(&Value::Null);
         let name = if s(x, "label").is_empty() { name } else { s(x, "label") };
         let rows: String = list(x, "items").filter_map(Value::as_str).map(|t| format!("<li>{}</li>", esc(t))).collect();
+        if !s(x, "path").is_empty() {
+            return format!("<div>{}{}</div>", p("small", name), picture(x, "picture"));
+        }
         format!("<div>{}<ul>{rows}</ul></div>", p("small", name))
     };
     format!(r#"<div class="sides">{}{}</div>"#, side("before", "Before"), side("after", "After"))
+}
+
+/// Stops in the code, one under the other: what's said of each, and its lines.
+fn walk(b: &Value) -> String {
+    list(b, "stops")
+        .map(|x| {
+            let of = |k| if s(x, k).is_empty() { s(b, k) } else { s(x, k) };
+            let code = if of("code").is_empty() { String::new() } else { md::pre(of("code").trim_end(), "code") };
+            format!("{}{}{}{code}", p("title", s(x, "title")), p("", s(x, "say")), p("path muted", of("file")))
+        })
+        .collect()
 }
 
 fn places(b: &Value) -> String {
@@ -335,6 +349,7 @@ fn one(b: &Value, depth: u8) -> String {
         "commits" => format!("{}{}", title(), commits(list(b, "items"))),
         "graph" => format!("{}{}", title(), graph(b)),
         "compare" => format!("{}{}", title(), compare(b)),
+        "walk" => format!("{}{}", title(), walk(b)),
         "flow" => format!("{}{}", title(), flow(b)),
         "map" => format!("{}{}", title(), places(b)),
         "doc" if !s(b, "text").is_empty() => format!("{}{}", title(), md::html(s(b, "text"))),

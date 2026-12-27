@@ -8,7 +8,7 @@ fn say(turn: u64, text: &str) -> E {
     E::Say { turn, text: text.to_owned() }
 }
 fn send(turn: u64, words: &str, cut: Option<&str>) -> Act {
-    Act::Send { turn, words: words.to_owned(), cut: cut.map(str::to_owned) }
+    Act::Send { turn, words: words.to_owned(), cut: cut.map(str::to_owned), pressed: false }
 }
 /// The user says it at 0 and is judged done.
 fn asked(f: &mut Floor, w: &str) -> Vec<Act> {
@@ -269,4 +269,24 @@ fn an_answer_kept_back_for_their_words_is_known_to_be_unheard() {
     assert_eq!(f.on(20, say(turn, "The tests pass.")), [], "kept back");
     let acts = asked(&mut f, "What about the cart");
     assert!(acts.contains(&send(f.turn(), "What about the cart", Some(""))), "{acts:?}");
+}
+
+/// A choice pressed on the screen is an answer, whatever goes on: it hushes the agent, and it's heard when muted.
+#[test]
+fn a_press_takes_the_floor_muted_or_not() {
+    let sent = |acts: &[Act]| matches!(acts.last(), Some(Act::Send { words, pressed: true, .. }) if words == "2. B");
+    let mut f = Floor::default();
+    asked(&mut f, "Which ways are there?");
+    f.on(1_000, say(1, "There are two."));
+    f.on(1_100, say(1, "Which one?"));
+    let acts = f.on(1_200, E::Pressed("2. B".to_owned()));
+    assert!(acts.contains(&Act::Hush) && sent(&acts), "{acts:?}");
+    f.on(1_300, E::Mute(true));
+    assert!(sent(&f.on(1_400, E::Pressed("2. B".to_owned()))));
+    // words half said as it was pressed don't come after it as a turn of their own
+    let mut f = Floor::default();
+    f.on(0, E::Voice(true));
+    f.on(10, words("I think the"));
+    f.on(20, E::Pressed("2. B".to_owned()));
+    assert_eq!(f.tick(20 + JUDGE_MS + LONGEST_MS), []);
 }

@@ -285,6 +285,7 @@ pub struct App {
     /// pictures in the open task's answers, and the one shown whole
     pub pics: crate::pics::Pics,
     pub covers: crate::cover::Covers,
+    pub slid: crate::shown::Shown,
     pub films: crate::films::Films,
     /// the headings in the sidebar you closed
     pub folded: BTreeSet<String>,
@@ -807,6 +808,7 @@ impl App {
             looked_at: std::cell::Cell::new(true),
             pics: crate::pics::Pics::default(),
             covers: crate::cover::Covers::default(),
+            slid: crate::shown::Shown::default(),
             films: crate::films::Films::default(),
             folded: BTreeSet::new(),
             under: BTreeMap::new(),

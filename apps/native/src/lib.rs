@@ -90,6 +90,7 @@ pub mod settings;
 pub mod setup;
 pub mod share;
 pub mod ship;
+pub mod shown;
 pub mod spare;
 pub mod speaker;
 pub mod spirit;

@@ -17,6 +17,7 @@
     "runtime:followUp",
     "runtime:get",
     "runtime:turns",
+    "runtime:readyBlocks",
     "runtime:rename",
     "runtime:setExt",
     "runtime:setState",
@@ -27,6 +28,7 @@
     "commands": [
       { "id": "call.start", "title": "Call an agent from the app", "uiOnly": "a call needs the user's own microphone and speaker, which only an app has" },
       { "id": "call.mute", "title": "Mute or unmute yourself on a call", "uiOnly": "only the person on the call mutes themselves" },
+      { "id": "call.pick", "title": "Pick one of the choices on a call's screen", "uiOnly": "only the person on the call answers what its agent asks them" },
       { "id": "call.end", "title": "Hang up; the helpers go on", "uiOnly": "only the person on the call hangs up" }
     ],
     "settings": [

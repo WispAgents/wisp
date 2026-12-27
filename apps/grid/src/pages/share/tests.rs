@@ -99,7 +99,7 @@ fn nothing_a_sharer_or_an_agent_wrote_is_markup() {
     let evil = "<script>alert(1)</script><img src=x onerror=alert(1)>\"'><svg/onload=alert(1)>[x](javascript:alert(1))";
     let every: Vec<Value> = [
         "hero", "markdown", "callout", "checklist", "steps", "tests", "files", "tree", "image", "video", "question", "stats", "chart", "code",
-        "terminal", "diff", "commits", "graph", "compare", "flow", "map", "doc", "blocked", "preview", "app", evil,
+        "terminal", "diff", "commits", "graph", "compare", "walk", "flow", "map", "doc", "blocked", "preview", "app", evil,
     ]
     .iter()
     .map(|kind| {
@@ -107,7 +107,7 @@ fn nothing_a_sharer_or_an_agent_wrote_is_markup() {
             "change": evil, "name": evil, "message": evil, "file": evil, "hash": evil, "branch": evil, "address": evil, "why": evil, "tone": evil, "status": evil });
         json!({ "type": kind, "title": evil, "summary": evil, "text": evil, "command": evil, "caption": evil, "src": format!("data:image/png;base64,{evil}"),
             "question": evil, "code": evil, "language": evil, "output": evil, "file": evil, "before": { "label": evil, "items": [evil] }, "after": evil,
-            "unit": evil, "tone": evil, "into": evil, "merge": "ready", "items": [item], "options": [item], "failures": [item], "commits": [item],
+            "unit": evil, "tone": evil, "into": evil, "merge": "ready", "items": [item], "options": [item], "stops": [{ "title": evil, "say": evil, "file": evil, "code": evil }], "failures": [item], "commits": [item],
             "conflicts": [item], "places": [item], "nodes": [{ "id": evil, "label": evil }], "edges": [[evil, evil, evil]],
             "fallback": [{ "type": "markdown", "text": evil }] })
     })

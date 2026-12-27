@@ -2,7 +2,7 @@
 
 use rune::{El, SurfaceFit, col, el, row, text};
 
-use super::{Look, icon_button, icons};
+use super::{Look, ic, icon_button, icons};
 use crate::keeps::Part;
 use crate::pics::Pic;
 use crate::state::App;
@@ -14,8 +14,8 @@ const GUESS: f32 = 0.62;
 const TALL: f32 = 460.0;
 
 /// How big a picture is drawn: never bigger than it is, never taller than the conversation likes.
-fn fitted([w, h]: [f32; 2], wide: f32) -> [f32; 2] {
-    let k = (wide / w).min(TALL / h).min(1.0);
+fn fitted([w, h]: [f32; 2], wide: f32, tall: f32) -> [f32; 2] {
+    let k = (wide / w).min(tall / h).min(1.0);
     [w * k, h * k]
 }
 
@@ -24,13 +24,38 @@ fn sides([w, h]: [u32; 2]) -> [f32; 2] {
     [w as f32, h as f32]
 }
 
-/// `size`: what its wisp says of its shape. The place it gets while it loads is the one it has after.
-pub fn view(app: &App, key: &str, name: &str, wide: f32, size: Option<[u32; 2]>, l: &Look) -> El {
+/// The tallest a picture may be here.
+pub fn most(l: &Look) -> f32 {
+    l.most.unwrap_or(TALL)
+}
+
+/// Its shape, as far as anything says it. `size`: what its wisp said.
+pub fn shape(app: &App, key: &str, size: Option<[u32; 2]>) -> Option<[f32; 2]> {
     let here = match app.pics.get(key) {
         Some(Pic::Here(i)) => i.intrinsic_size(),
         _ => None,
     };
-    let known = app.pics.shape(key).or(size).map(sides).or(here);
+    app.pics.shape(key).or(size).map(sides).or(here)
+}
+
+/// The room one of this shape has here; none yet, the room it's likely to have.
+pub fn place(shape: Option<[f32; 2]>, wide: f32, l: &Look) -> [f32; 2] {
+    shape.map_or([wide, (wide * GUESS).min(most(l))], |x| fitted(x, wide, most(l)))
+}
+
+/// A picture that is part of something else: in this room, and nothing happens when it's pressed.
+pub fn still(app: &App, key: &str, [w, h]: [f32; 2], l: &Look) -> El {
+    let want = key.to_owned();
+    match app.pics.get(key) {
+        Some(Pic::Here(i)) if i.error().is_none() => el().key("still").size(w, h).pixels_fit(i.pixels(), SurfaceFit::Fit),
+        Some(_) => el().key("still").size(w, h).center().child(ic(&icons::PICTURE, 16.0, l.t.mut_)),
+        None => el().key("still").size(w, h).on_layout(move |s: &mut App, _: [f32; 4]| s.want_pic(&want)),
+    }
+}
+
+/// `size`: what its wisp says of its shape. The place it gets while it loads is the one it has after.
+pub fn view(app: &App, key: &str, name: &str, wide: f32, size: Option<[u32; 2]>, l: &Look) -> El {
+    let known = shape(app, key, size);
     let want = key.to_owned();
     let base = || el().key("pic").role("img").label(name.to_owned()).radius(theme::round(8.0));
     match app.pics.get(key) {
@@ -38,7 +63,7 @@ pub fn view(app: &App, key: &str, name: &str, wide: f32, size: Option<[u32; 2]>,
         Some(Pic::Here(i)) if i.error().is_some() => super::words("pic", "This picture can't be shown here.", theme::small(), l.t.mut_),
         // drawn once its shape is known: in the guessed place it would be there at another size first
         Some(Pic::Here(i)) if let Some(shape) = known => {
-            let [w, h] = fitted(shape, wide);
+            let [w, h] = fitted(shape, wide, most(l));
             let zoom = key.to_owned();
             base()
                 .role("button")
@@ -52,7 +77,7 @@ pub fn view(app: &App, key: &str, name: &str, wide: f32, size: Option<[u32; 2]>,
                 .on_press(move |s: &mut App| s.zoom = Some(zoom.clone()))
         }
         _ => {
-            let [w, h] = known.map_or([wide, wide * GUESS], |x| fitted(x, wide));
+            let [w, h] = place(known, wide, l);
             base().w(w).max_w(wide).h(h).fill(l.t.up).on_layout(move |s: &mut App, _: [f32; 4]| s.want_pic(&want))
         }
     }

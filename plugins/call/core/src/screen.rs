@@ -2,11 +2,14 @@
 
 use serde_json::{Map, Value, json};
 
-/// What may stand there: things to look at or open. A block that answers for the user (a question, a next step) may not:
-/// the agent asks aloud, and a permission is pressed on its own card.
-pub const KINDS: [&str; 22] = [
+/// What may stand there: things to look at, open or pick from. A `question` is the call agent's own, asked aloud too
+/// (ADR-0268); a permission, or what a helper asks, is pressed on its own card.
+pub const KINDS: [&str; 25] = [
     "link",
     "task",
+    "preview",
+    "walk",
+    "question",
     "markdown",
     "image",
     "video",
@@ -63,7 +66,35 @@ pub fn read(blocks: &Value) -> Result<Vec<Value>, String> {
     if list.len() > MOST {
         return Err(format!("At most {MOST} at once: pick the ones that matter now."));
     }
-    list.into_iter().map(one).collect()
+    let all: Vec<Value> = list.into_iter().map(one).collect::<Result<_, _>>()?;
+    if all.iter().filter(|b| b["type"] == "question").count() > 1 {
+        return Err("One question at a time.".to_owned());
+    }
+    Ok(all)
+}
+
+/// How many ways there may be to pick from.
+const WAYS: std::ops::RangeInclusive<usize> = 2..=4;
+
+fn options(b: &Value) -> impl Iterator<Item = &str> {
+    let all = b.get("options").and_then(Value::as_array).into_iter().flatten();
+    all.map(|o| o.get("label").and_then(Value::as_str).unwrap_or_default().trim())
+}
+
+/// The choice labelled `option` as it's told to the agent: `2. Three plans`. None when it's no longer on the screen.
+#[must_use]
+pub fn picked(blocks: &[Value], option: &str) -> Option<String> {
+    let qs = blocks.iter().filter(|b| b["type"] == "question");
+    let i = qs.filter_map(|q| options(q).position(|l| l == option.trim())).next_back()?;
+    Some(format!("{}. {}", i + 1, option.trim()))
+}
+
+/// What the walks among `blocks` say, stop after stop.
+#[must_use]
+pub fn tour(blocks: &[Value]) -> Vec<String> {
+    let walks = blocks.iter().filter(|b| b["type"] == "walk");
+    let stops = walks.flat_map(|b| b["stops"].as_array().into_iter().flatten());
+    stops.filter_map(|s| s["say"].as_str()).map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned).collect()
 }
 
 fn one(b: Value) -> Result<Value, String> {
@@ -80,20 +111,61 @@ fn one(b: Value) -> Result<Value, String> {
             o.insert("url".to_owned(), json!(url));
             o.insert("title".to_owned(), json!(title));
         }
+        "preview" if site(word(&o, "url")).is_none() => {
+            return Err("A page needs its whole `url`: http://localhost:5173/pricing, or one starting with https://.".to_owned());
+        }
+        "question" => {
+            let b = Value::Object(o);
+            let mut seen: Vec<&str> = options(&b).collect();
+            let all = seen.len();
+            seen.sort_unstable();
+            seen.dedup();
+            if !WAYS.contains(&all) || seen.len() < all || seen.contains(&"") {
+                return Err("A question needs 2 to 4 `options`, each with a `label` of its own.".to_owned());
+            }
+            return Ok(b);
+        }
         "task" if word(&o, "id").is_empty() => return Err("A task needs its `id`: wisp_sessions finds it.".to_owned()),
         _ => {}
     }
     Ok(Value::Object(o))
 }
 
-/// What's kept of it in the call's own task, for every place that shows one: a link there is words that open.
+/// What's kept of it in the call's own task, for every place that shows one: a link there is words that open, and a choice
+/// is over, so it's what there was to pick from.
 #[must_use]
-pub fn kept(b: &Value) -> Value {
-    let word = |k: &str| b.get(k).and_then(Value::as_str).unwrap_or_default();
-    if word("type") != "link" {
-        return b.clone();
+pub fn kept(b: &Value) -> Vec<Value> {
+    fn word<'a>(b: &'a Value, k: &str) -> &'a str {
+        b.get(k).and_then(Value::as_str).unwrap_or_default()
     }
-    let title: String = word("title").chars().flat_map(|c| matches!(c, '[' | ']' | '\\').then_some('\\').into_iter().chain([c])).collect();
-    let note = if word("note").is_empty() { String::new() } else { format!("\n{}", word("note")) };
-    json!({ "type": "markdown", "text": format!("[{title}](<{}>){note}", word("url").replace(['<', '>'], "")) })
+    let plain = |t: &str| {
+        t.chars()
+            .flat_map(|c| matches!(c, '[' | ']' | '\\' | '*' | '_' | '`' | '<').then_some('\\').into_iter().chain([c]))
+            .collect::<String>()
+    };
+    match word(b, "type") {
+        "link" => {
+            let note = if word(b, "note").is_empty() { String::new() } else { format!("\n{}", word(b, "note")) };
+            let title = plain(word(b, "title"));
+            vec![json!({ "type": "markdown", "text": format!("[{title}](<{}>){note}", word(b, "url").replace(['<', '>'], "")) })]
+        }
+        "question" => {
+            let ways: Vec<&Value> = b["options"].as_array().into_iter().flatten().collect();
+            let mut text = format!("**{}**\n", plain(word(b, "question")));
+            for (i, o) in ways.iter().enumerate() {
+                let note = if word(o, "note").is_empty() { String::new() } else { format!(": {}", plain(word(o, "note"))) };
+                text += &format!("\n{}. {}{note}", i + 1, plain(word(o, "label")));
+            }
+            let pic = |(i, o): (usize, &&Value)| {
+                let mut p = o.as_object()?.clone();
+                p.get("path")?;
+                let caption = format!("{}. {}", i + 1, word(o, "label"));
+                p.retain(|k, _| matches!(k.as_str(), "path" | "source" | "size"));
+                p.extend([("type".to_owned(), json!("image")), ("caption".to_owned(), json!(caption))]);
+                Some(Value::Object(p))
+            };
+            [json!({ "type": "markdown", "text": text })].into_iter().chain(ways.iter().enumerate().filter_map(pic)).collect()
+        }
+        _ => vec![b.clone()],
+    }
 }

@@ -38,6 +38,8 @@ pub enum Event {
     /// a helper's message, as the agent should get it
     News(String),
     Mute(bool),
+    /// the user pressed an answer on the screen: it takes the floor as words do, muted or not
+    Pressed(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -59,6 +61,8 @@ pub enum Act {
         turn: u64,
         words: String,
         cut: Option<String>,
+        /// they pressed it, and said nothing
+        pressed: bool,
     },
     /// send the helpers' messages
     Tell {
@@ -193,6 +197,16 @@ impl Floor {
                 }
             }
             Event::News(n) => self.news.push_back(n),
+            Event::Pressed(words) => {
+                // what was half said as they pressed is part of nothing
+                (self.talking, self.quiet, self.judged, self.leans) = (false, None, false, false);
+                self.words.clear();
+                self.take(&mut out);
+                self.turn += 1;
+                self.busy = true;
+                self.heard.clear();
+                out.push(Act::Send { turn: self.turn, words, cut: self.cut.take(), pressed: true });
+            }
             Event::Mute(on) => {
                 self.muted = on;
                 if on {
@@ -273,7 +287,7 @@ impl Floor {
         self.turn += 1;
         self.busy = true;
         self.heard.clear();
-        out.push(Act::Send { turn: self.turn, words, cut: self.cut.take() });
+        out.push(Act::Send { turn: self.turn, words, cut: self.cut.take(), pressed: false });
     }
 
     fn go_on(&mut self, out: &mut Vec<Act>) {

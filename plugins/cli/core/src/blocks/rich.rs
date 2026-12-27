@@ -231,9 +231,32 @@ pub fn tree(b: &Value, st: &Style) -> Vec<String> {
 fn side<'a>(b: &'a Value, k: &str) -> (&'a str, Vec<&'a str>) {
     let v = b.get(k);
     let label = v.and_then(|x| x.get("label")).and_then(Value::as_str).unwrap_or(if k == "before" { "Before" } else { "After" });
+    let word = |k: &str| v.and_then(|x| x.get(k)).and_then(Value::as_str).filter(|t| !t.is_empty());
+    // two pictures: where each is
+    if let Some(p) = word("source").or_else(|| word("path")) {
+        return (label, vec![p]);
+    }
     let list =
         v.and_then(|x| x.get("items")).and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
     (label, list)
+}
+
+/// Stops in the code: where each is and what's said of it. The lines are in the file, a click away in most terminals.
+pub fn walk(b: &Value, st: &Style) -> Vec<String> {
+    let mut out: Vec<String> = Some(s(b, "title")).filter(|t| !t.is_empty()).map(|t| paint(st, BOLD, t)).into_iter().collect();
+    for (n, x) in b.get("stops").and_then(Value::as_array).into_iter().flatten().enumerate() {
+        let title = if s(x, "title").is_empty() { "Stop" } else { s(x, "title") };
+        out.extend(term::hang(&format!("{}. ", n + 1), &paint(st, BOLD, title), st.width));
+        let file = if s(x, "file").is_empty() { s(b, "file") } else { s(x, "file") };
+        let from = x.get("lines").map(|l| l.get(0).unwrap_or(l)).map_or(String::new(), |l| format!(":{}", l.to_string().trim_matches('"')));
+        if !file.is_empty() {
+            out.push(paint(st, DIM, &term::truncate(&format!("   {file}{from}"), st.width)));
+        }
+        if !s(x, "say").is_empty() {
+            out.extend(term::hang("   ", s(x, "say"), st.width));
+        }
+    }
+    out
 }
 
 pub fn compare(b: &Value, st: &Style) -> Vec<String> {

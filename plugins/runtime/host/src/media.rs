@@ -8,7 +8,8 @@ use serde_json::{Value, json};
 use wisp_kernel::http::{Request, Response, Route};
 use wisp_kernel::{Result as WireResult, WireError};
 use wisp_runtime_core::doc::{MAX_KEPT_DOC, doc_plan, expand_tilde, is_doc_ext, kept_doc, utf8_prefix};
-use wisp_runtime_core::media::{MediaFile, SNIFF_LEN, content_fits, doc_file, keep_plan, kept, media_file, mime, resolve, sized};
+use wisp_runtime_core::media::{MediaFile, SNIFF_LEN, content_fits, doc_file, keep_plan, kept, media_file, mime, named, resolve, sized};
+use wisp_runtime_core::walk;
 
 use crate::error::{Result, RuntimeError};
 use crate::plugin::{Slot, rt};
@@ -62,6 +63,24 @@ async fn read_doc(path: &Path, max: u64) -> Option<(String, bool)> {
         buf.truncate(cap);
     }
     Some((utf8_prefix(&buf)?, truncated))
+}
+
+/// The code `file` holds, from inside one of `dirs`.
+async fn code_of(dirs: &[PathBuf], file: &str) -> Option<String> {
+    for d in dirs {
+        let at = resolve(d, file);
+        let (Ok(real), Ok(root)) = (wisp_proc::canonical(&at).await, wisp_proc::canonical(d).await) else { continue };
+        if !real.starts_with(&root)
+            || wisp_envmask::is_env_file(&at.to_string_lossy())
+            || wisp_envmask::is_env_file(&real.to_string_lossy())
+        {
+            continue;
+        }
+        if let Some((text, _)) = read_doc(&real, MAX_KEPT_DOC).await {
+            return Some(text);
+        }
+    }
+    None
 }
 
 /// The file manager on `path` (v1 `revealInFolder`): Finder selects it, Explorer too, elsewhere its folder opens.
@@ -158,7 +177,9 @@ impl Runtime {
             }
             if let Some(b) = blocks.get_mut(k.index) {
                 kept(b, &k);
-                sized(b, shape_of(&k.to).await);
+                if let Some(p) = b.pointer_mut(&k.at) {
+                    sized(p, shape_of(&k.to).await);
+                }
             }
         }
     }
@@ -206,6 +227,35 @@ impl Runtime {
         }
     }
 
+    /// Every `walk` block's lines are read into it (ADR-0268), from files inside the task's folders alone: links followed,
+    /// `.env` files never.
+    pub(crate) async fn keep_walks(&self, s: &wisp_runtime_api::model::Session, blocks: &mut [Value]) {
+        for b in blocks {
+            for file in walk::wanted(b) {
+                if let Some(text) = code_of(&task_dirs(s), &file).await {
+                    walk::fill(b, &file, &text);
+                }
+            }
+        }
+    }
+
+    /// Blocks shown before their turn is over (a call's screen, ADR-0268), as they'll be kept with it: the pictures copied,
+    /// a walk's lines and a document read. The error says what can't be shown, for the agent.
+    ///
+    /// # Errors
+    /// No such task, or a walk with nothing to show.
+    pub async fn ready_blocks(&self, id: &str, mut blocks: Vec<Value>) -> Result<Vec<Value>> {
+        let s = self.repo.session(id).await?;
+        // several may be shown in one turn: each its own copies
+        self.keep_media(&s, &format!("shown-{}", wisp_kernel::ids::uuid7()), &mut blocks).await;
+        self.keep_docs(&s, &mut blocks).await;
+        self.keep_walks(&s, &mut blocks).await;
+        match blocks.iter().filter(|b| b["type"] == "walk").find_map(walk::wrong) {
+            Some(why) => Err(RuntimeError::Invalid(why)),
+            None => Ok(blocks),
+        }
+    }
+
     /// The file `asked` names for task `id`, if a page may load it.
     ///
     /// # Errors
@@ -214,13 +264,18 @@ impl Runtime {
         let s = self.repo.session(id).await?;
         let turns = self.repo.turns(id, None, None).await?;
         let blocks: Vec<Value> = turns.into_iter().filter_map(|t| t.presentation).flat_map(|p| p.blocks).collect();
+        let mut blocks = named(&blocks);
         let dir = PathBuf::from(&s.cwd);
         // what's on disk is read first: the core decides without touching it. Only the paths `media_file` can ask
         // about are looked at: the one asked, and the fields of a picture or video block naming it (a long task's
         // every block, statted on each request, kept a picture waiting)
         let wanted = resolve(&dir, asked);
+        // wisp's own copy, on a call's screen before its turn is over: no block of a turn names it yet
+        if self.host.shots().is_some_and(|r| wanted.starts_with(r.join(s.id.as_str()))) {
+            blocks.push(json!({ "type": "image", "path": asked }));
+        }
         let mut named = vec![wanted.clone()];
-        for b in blocks.iter().filter(|b| matches!(b.get("type").and_then(Value::as_str), Some("image" | "video"))) {
+        for b in &blocks {
             let fields: Vec<PathBuf> =
                 ["path", "src", "source"].iter().filter_map(|k| b.get(*k).and_then(Value::as_str)).map(|v| resolve(&dir, v)).collect();
             if fields.contains(&wanted) {

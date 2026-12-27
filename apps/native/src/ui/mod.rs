@@ -66,6 +66,7 @@ mod setup;
 mod share;
 pub mod sheet;
 pub mod shell;
+mod shown;
 pub mod side;
 mod sides;
 pub mod slide;
@@ -121,6 +122,9 @@ pub struct Look {
     /// a tablet's own clock and battery, over the page's bar
     pub clock: f32,
     pub bottom: f32,
+    /// the tallest a page, a picture or a video may be where it isn't the conversation that says: on a call it has the room
+    /// that's left
+    pub most: Option<f32>,
 }
 
 impl Look {
@@ -297,6 +301,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         top: if phone { top } else { top.max(28.0) },
         clock: if phone { 0.0 } else { top },
         bottom: bottom.max(keyboard),
+        most: None,
     };
     // a phone's sidebar is away, so the page says it
     let away = if phone { pocket::away(app, &look) } else { None };

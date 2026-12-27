@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use rune::{Color, LiveShape};
 use serde_json::{Value, json};
-use wisp_call_api::{Down, Helper, HelperState, Layout, State};
+use wisp_call_api::{Down, Helper, HelperState, State};
 use wisp_sync::sse::SseParser;
 use wisp_view::model::s;
 
@@ -33,6 +33,9 @@ const DEAF: u64 = 4_000;
 /// A device that went (headphones pulled out) says nothing at all: it's opened again after this.
 #[cfg(not(target_arch = "wasm32"))]
 const GONE: u64 = 2_000;
+
+/// What the place of a page on a call starts with, among those of answers.
+pub const ON_CALL: &str = "call:";
 
 const GOES: u8 = 0;
 const OVER: u8 = 1;
@@ -139,8 +142,13 @@ pub struct Call {
     pub helpers: Vec<Helper>,
     /// what the agent put on the screen, and whether you had it before you
     pub screen: Vec<Value>,
-    pub layout: Layout,
     pub seen: bool,
+    /// which screen this is, of all the call had: a page or a choice on it is that one's
+    pub nth: u64,
+    /// its page opens by itself once: put away, it stays so
+    opens: bool,
+    /// the choice you pressed
+    pub picked: Option<String>,
     pub wave: Arc<Wave>,
     speaker: Speaker,
     stop: Arc<AtomicU8>,
@@ -299,8 +307,10 @@ impl App {
             heard: 0,
             helpers: Vec::new(),
             screen: Vec::new(),
-            layout: Layout::default(),
             seen: true,
+            nth: 0,
+            opens: false,
+            picked: None,
             wave: wave.clone(),
             speaker: speaker.clone(),
             stop: stop.clone(),
@@ -374,7 +384,9 @@ impl App {
 
     /// Back where the call is, as you left it.
     pub fn back_to_call(&mut self) {
-        let Some(c) = &self.call else { return };
+        let Some(c) = self.call.as_mut() else { return };
+        // its page went as you left
+        c.opens = true;
         let to = if c.key.is_empty() { c.at.clone() } else { Page::Task(c.key.clone()) };
         self.ask = None;
         self.focus = None;
@@ -383,6 +395,7 @@ impl App {
 
     /// You stay in its conversation; one that was never picked up has none.
     fn after_call(&mut self, c: &Call) {
+        self.call_page_ends();
         // there's no other call to choose about any more
         if matches!(self.ask, Some(menus::Ask::Call)) {
             self.ask = None;
@@ -426,13 +439,43 @@ impl App {
     pub fn fold_call(&mut self) {
         if let Some(c) = self.call.as_mut() {
             c.full = false;
+            // back on it, its page is there again
+            c.opens = true;
         }
+        self.call_page_ends();
     }
 
     pub fn unfold_call(&mut self) {
         let Some(c) = self.call.as_mut() else { return };
         c.full = true;
         self.back_to_call();
+    }
+
+    /// Picks a way to go that its agent put on the screen, as if you had said it.
+    pub fn pick_on_call(&mut self, option: &str) {
+        let Some(c) = self.call.as_mut().filter(|c| c.picked.is_none() && !c.id.is_empty()) else { return };
+        c.picked = Some(option.to_owned());
+        let (n, nth) = (c.n, c.nth);
+        let then = Then::new(move |a: &mut Self, r: Result<Value, String>| {
+            let Err(e) = r else { return };
+            if let Some(c) = a.call.as_mut().filter(|c| c.n == n && c.nth == nth) {
+                c.picked = None;
+            }
+            a.say(e);
+        });
+        c.link.cmd("call.pick", json!({ "line": c.id, "option": option }), For::Then(then));
+    }
+
+    /// True once for each screen: its page may open by itself now.
+    pub(crate) fn call_opens(&mut self) -> bool {
+        self.call.as_mut().is_some_and(|c| std::mem::take(&mut c.opens))
+    }
+
+    /// The page that's live on the call goes: nobody is there to see it.
+    fn call_page_ends(&mut self) {
+        if self.covers.live.as_ref().is_some_and(|x| x.at.starts_with(ON_CALL)) {
+            self.covers.end();
+        }
     }
 
     /// Answers what a helper asks, on the page of the call.
@@ -457,7 +500,12 @@ impl App {
         let Some(c) = self.call.as_mut().filter(|c| c.n == n) else { return };
         match said {
             Said::Down(d) => self.call_says(d),
-            Said::Began(i) => c.heard = c.heard.max(i),
+            Said::Began(i) => {
+                c.heard = c.heard.max(i);
+                if let Some(x) = c.said.iter().find(|x| x.0 == i) {
+                    self.slid.heard(&c.task, &c.screen, &x.1);
+                }
+            }
             Said::Lost(on) => c.lost = on,
             Said::Second => {}
             Said::Deaf => {
@@ -502,11 +550,12 @@ impl App {
                 c.said.push((n, text));
             }
             Down::Helpers { helpers } => c.helpers = helpers,
-            Down::Screen { blocks, layout } => {
-                c.layout = layout;
+            Down::Screen { blocks } => {
                 // said again on a new line: you've seen it, or not, as before
                 if c.screen != blocks {
-                    (c.screen, c.seen) = (blocks, false);
+                    (c.screen, c.seen, c.opens, c.picked) = (blocks, false, true, None);
+                    c.nth += 1;
+                    self.call_page_ends();
                 }
             }
             Down::Ended { why } => {
@@ -923,7 +972,9 @@ mod tests {
             heard: 0,
             helpers: Vec::new(),
             screen: Vec::new(),
-            layout: Layout::default(),
+            nth: 0,
+            opens: false,
+            picked: None,
             seen: true,
             wave: Arc::new(Wave::default()),
             speaker: Speaker::new(tell),
@@ -997,12 +1048,12 @@ mod tests {
         assert!(a.talks.contains_key("c"), "what's said is read there as it goes");
         let seen = |a: &App| a.call.as_ref().is_some_and(|c| c.seen);
         let link = || vec![json!({ "type": "link", "url": "https://a.io", "title": "A" })];
-        a.hear(vec![said(Down::Screen { blocks: link(), layout: Layout::Side })]);
+        a.hear(vec![said(Down::Screen { blocks: link() })]);
         assert!(seen(&a));
         a.go(Page::New);
-        a.hear(vec![said(Down::Screen { blocks: link(), layout: Layout::Side })]);
+        a.hear(vec![said(Down::Screen { blocks: link() })]);
         assert!(seen(&a), "the same again, on a new line, is no news");
-        a.hear(vec![said(Down::Screen { blocks: vec![json!({ "type": "task", "id": "t" })], layout: Layout::Full })]);
+        a.hear(vec![said(Down::Screen { blocks: vec![json!({ "type": "task", "id": "t" })] })]);
         assert!(!seen(&a));
         a.unfold_call();
         a.hear(vec![said(Down::Loading { progress: 1.0 })]);
@@ -1046,14 +1097,35 @@ mod tests {
         assert_eq!(at(far.within(984.0, 52.0, [1_000.0, 700.0])), (-8.0, 0.0, 984.0, Some(640.0)));
     }
 
-    /// The agent says how the screen stands to its words; a wisp from before it could say stands it beside them.
+    /// A wisp from before still says how the screen stands to the words: it's read, and stands as they all do.
     #[test]
-    fn an_older_wisp_puts_things_beside_the_words() {
-        let one = |v: Value| match serde_json::from_value(v) {
-            Ok(Down::Screen { layout, .. }) => layout,
-            other => unreachable!("{other:?}"),
+    fn an_older_wisps_screen_is_read() {
+        let v = json!({ "type": "screen", "blocks": [{ "type": "markdown", "text": "hi" }], "layout": "full" });
+        assert!(matches!(serde_json::from_value(v), Ok(Down::Screen { blocks }) if blocks.len() == 1));
+    }
+
+    /// The lines light up as their words are heard; a choice is pressed once, and a new screen begins again.
+    #[test]
+    fn a_walk_goes_with_the_voice_and_a_choice_is_pressed_once() {
+        let mut a = App::with(Link::offline());
+        calling(&mut a, "c");
+        let walk = json!({ "type": "walk", "title": "W", "stops": [
+            { "say": "First.", "file": "a.rs", "lines": [1, 1] }, { "say": "Then.", "file": "a.rs", "lines": [2, 2] } ] });
+        let key = crate::shown::key("c", &walk);
+        a.hear(vec![said(Down::Screen { blocks: vec![walk] }), said(Down::Say { n: 1, text: "First.".into() })]);
+        a.hear(vec![said(Down::Say { n: 2, text: "Then.".into() }), News::Call(1, Box::new(Said::Began(1)))]);
+        assert_eq!(a.slid.stop(&key), 0, "it's written before it's heard");
+        a.hear(vec![News::Call(1, Box::new(Said::Began(2)))]);
+        assert_eq!(a.slid.stop(&key), 1);
+        let ways = |q: &str| Down::Screen {
+            blocks: vec![json!({ "type": "question", "question": q, "options": [{ "label": "A" }, { "label": "B" }] })],
         };
-        assert_eq!(one(json!({ "type": "screen", "blocks": [] })), Layout::Side);
-        assert_eq!(one(json!({ "type": "screen", "blocks": [], "layout": "full" })), Layout::Full);
+        a.hear(vec![said(ways("one"))]);
+        a.pick_on_call("B");
+        a.pick_on_call("A");
+        assert_eq!(a.call.as_ref().and_then(|c| c.picked.as_deref()), Some("B"));
+        a.hear(vec![said(ways("two"))]);
+        assert!(a.call.as_ref().is_some_and(|c| c.picked.is_none()));
+        assert!(a.call_opens() && !a.call_opens(), "a page opens by itself once");
     }
 }

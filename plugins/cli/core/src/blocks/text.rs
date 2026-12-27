@@ -192,8 +192,8 @@ pub fn question(b: &Value, st: &Style) -> Vec<String> {
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
-        .map(|o| s(o, "label").to_owned())
-        .filter(|l| !l.is_empty())
+        .filter(|o| !s(o, "label").is_empty())
+        .map(|o| if s(o, "note").is_empty() { s(o, "label").to_owned() } else { format!("{}: {}", s(o, "label"), s(o, "note")) })
         .collect();
     out.extend(numbered(st, &labels));
     out
