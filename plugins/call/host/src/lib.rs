@@ -11,8 +11,8 @@ use std::sync::Arc;
 use base64::Engine;
 use serde_json::json;
 use wisp_call_api::{
-    Ack, ENABLED, End, Give, GiveArgs, Hear, MODEL, Mute, PLUGIN_ID, Sample, SampleArgs, Speak, Start, StartArgs, Started, TALK, VOICE,
-    VOICES,
+    Ack, ENABLED, End, Give, GiveArgs, Hear, Hold, MODEL, Mute, PLUGIN_ID, Sample, SampleArgs, Speak, Start, StartArgs, Started, TALK,
+    VOICE, VOICES,
 };
 use wisp_crew_api::commands as crew;
 use wisp_kernel::http::{Response, Route};
@@ -223,9 +223,10 @@ fn routes(s: &mut Setup, calls: &Arc<Calls>) {
         handler: Arc::new(move |ctx, _call, req| {
             let c = c.clone();
             Box::pin(async move {
-                let Some(id) = c.of(req.param("line").unwrap_or_default()) else { return Err(over()) };
+                let line = req.param("line").unwrap_or_default();
+                let Some(id) = c.of(line) else { return Err(over()) };
                 let voice = ctx.use_service::<VoiceServiceV1>()?;
-                Response::ok(json!({ "ok": voice.audio(&id, &req.body) }))
+                Response::ok(json!({ "ok": c.hears(line) && voice.audio(&id, &req.body) }))
             })
         }),
     });
@@ -269,6 +270,11 @@ impl Plugin for CallPlugin {
         let c = calls.clone();
         s.command::<Mute, _, _>(move |_ctx, _call, a| {
             let there = c.on_line(&a.line, || In::Mute(a.on));
+            async move { if there { Ok(Ack {}) } else { Err(over()) } }
+        });
+        let c = calls.clone();
+        s.command::<Hold, _, _>(move |_ctx, _call, a| {
+            let there = c.hold(&a.line, a.on);
             async move { if there { Ok(Ack {}) } else { Err(over()) } }
         });
         let c = calls.clone();
@@ -353,6 +359,19 @@ mod tests {
         assert_eq!(c.of("secret").as_deref(), Some("task"));
         c.over("task");
         assert!(!c.on_line("secret", || In::Mute(true)) && c.of("secret").is_none());
+    }
+
+    /// Sound that comes late to a call on hold was said to another: its agent doesn't hear it, until it's taken up.
+    #[test]
+    fn a_call_on_hold_hears_nothing() {
+        let c = Calls::default();
+        let _rx = (c.open("a", "one"), c.open("b", "two"));
+        assert!(c.hold("one", true) && !c.hears("one") && c.hears("two"));
+        assert!(c.hold("one", false) && c.hears("one"));
+        assert!(!c.hold("none", true) && c.hears("none"));
+        assert!(c.hold("one", true));
+        c.over("a");
+        assert!(c.hears("one"), "nothing is kept of a call that's over");
     }
 
     /// What was put on the screen waits for the answer it's kept with, once; a call that's over keeps none for the next.

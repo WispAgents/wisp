@@ -130,10 +130,6 @@ pub fn obey(s: &mut App, tx: &mut Tx) -> bool {
             s.key_down(tx);
         }
         #[cfg(debug_assertions)]
-        Some("call key") => {
-            s.call_key(tx);
-        }
-        #[cfg(debug_assertions)]
         Some("tray") => {
             s.tray_pressed(tx);
         }

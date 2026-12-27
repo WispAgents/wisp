@@ -41,6 +41,9 @@ pub struct Afloat {
     window: Option<rune::WindowHandle>,
     /// where you left it, for the next time
     at: Option<WindowPlacement>,
+    /// ⌥C, while there's a window for it: none inside when another app has it
+    #[cfg(target_os = "macos")]
+    key: Option<Option<wisp_mac::hotkey::Held>>,
     /// when you hid it, while that's still said
     hid: Option<Instant>,
     hint: Option<rune::WindowHandle>,
@@ -97,7 +100,7 @@ impl App {
     fn call_away(&self) -> bool {
         let f = &self.afloat;
         let gone = f.left.is_some_and(|t| t.elapsed().as_millis() >= u128::from(LEFT));
-        self.call.is_some() && !f.refused && *self.conf(ON) != Value::Bool(false) && (gone || self.on_call().is_none())
+        self.call.is_some() && !f.refused && *self.conf(ON) != Value::Bool(false) && (gone || !self.at_call())
     }
 
     /// The app's own window is the one you're in, or not any more.
@@ -129,20 +132,18 @@ impl App {
         true
     }
 
-    /// ⌥C is this app's only while there's a window to hide or bring back: elsewhere it types a letter. It goes with the call.
+    /// ⌥C is this app's only while there's a window to hide or bring back: elsewhere it types a letter.
     #[cfg(target_os = "macos")]
-    fn hold_call_key(&mut self) {
-        let away = can() && self.call_away();
-        let Some(c) = &mut self.call else { return };
-        if !away {
-            c.hides = None;
-        } else if c.hides.is_none() {
-            c.hides = Some(hold(wisp_mac::hotkey::Key::Call));
+    pub fn hold_call_key(&mut self) {
+        if !(can() && self.call_away()) {
+            self.afloat.key = None;
+        } else if self.afloat.key.is_none() {
+            self.afloat.key = Some(hold(wisp_mac::hotkey::Key::Call));
         }
     }
 
     #[cfg(not(target_os = "macos"))]
-    fn hold_call_key(&mut self) {}
+    pub fn hold_call_key(&mut self) {}
 
     /// The key: hides the call's window, or brings it back.
     pub fn call_key(&mut self, tx: &mut Tx) -> bool {
@@ -158,7 +159,7 @@ impl App {
     #[must_use]
     pub fn has_call_key(&self) -> bool {
         #[cfg(target_os = "macos")]
-        return self.call.as_ref().is_some_and(|c| matches!(c.hides, Some(Some(_))));
+        return matches!(self.afloat.key, Some(Some(_)));
         #[cfg(not(target_os = "macos"))]
         false
     }
@@ -184,6 +185,7 @@ impl App {
             .transparent(true)
             .always_on_top(true)
             .click_through(true)
+            .min_size((HINTS.0 * k, HINTS.1 * k))
             .macos(|m| m.nonactivating_panel(true).shadow(true).corner_radius(12.0 * k).collection_behavior(EVERYWHERE))
             .windows(|w| w.no_activate(true).tool_window(true).undecorated_shadow(true))
             .linux(|l| l.skip_taskbar(true));
@@ -268,6 +270,13 @@ impl App {
         self.sink_call();
         if let Some(w) = w {
             w.close();
+        }
+    }
+
+    /// Put away for call `n`, it stays away for the one that took its place.
+    pub(crate) fn keep_put_away(&mut self, n: u64) {
+        if self.afloat.put_away == Some(n) {
+            self.afloat.put_away = self.call.as_ref().map(|c| c.n);
         }
     }
 
@@ -384,8 +393,9 @@ mod tests {
     /// All of the hint is in its window, in both of its wordings.
     #[test]
     fn the_hint_fits() {
-        for held in [false, true] {
-            let view = move |a: &App, cx: &mut rune::Cx<App>| crate::ui::call::hinted(a, held, cx);
+        let with: fn(&App, &mut rune::Cx<App>) -> rune::El = |a, cx| crate::ui::call::hinted(a, true, cx);
+        let without: fn(&App, &mut rune::Cx<App>) -> rune::El = |a, cx| crate::ui::call::hinted(a, false, cx);
+        for view in [with, without] {
             let mut rt = Runtime::new(on_a_call(), view, HINTS, Env::new(true, 2.0));
             rt.frame(1.0 / 60.0);
             let [x, _, w, _] = find(&rt, "hint-words");

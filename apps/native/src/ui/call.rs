@@ -11,7 +11,7 @@ use crate::icons;
 use crate::state::{App, Turn};
 use crate::theme;
 
-/// The button beside Dictate, once calls are on. With a call going on elsewhere it asks which one you want.
+/// The button beside Dictate, once calls are on. A call going on elsewhere goes on hold.
 pub fn press(app: &App, l: &Look) -> Option<El> {
     let on = app.calls() && app.on_call().is_none();
     on.then(|| icon_button("call", &icons::CALL, "Call", l).on_press(App::ring))
@@ -23,10 +23,116 @@ fn tight(l: &Look) -> bool {
 }
 
 /// Hang up, red: the one thing here that can't be taken back.
-fn end_it(key: &str, h: f32, l: &Look) -> El {
+fn end_it(c: &Call, key: &str, h: f32, l: &Look) -> El {
+    let n = c.n;
     let r = row().key(key.to_owned()).role("button").label("Hang up").focusable(true).h(h).center_y().justify_center();
     let r = r.px(h * if tight(l) { 0.25 } else { 0.45 });
-    r.radius(h / 2.0).shrink_by(0.0).fill(l.t.bad).child(text("Hang up").font(theme::row_b()).color(l.t.bg).nowrap()).on_press(App::hang_up)
+    r.radius(h / 2.0)
+        .shrink_by(0.0)
+        .fill(l.t.bad)
+        .child(text("Hang up").font(theme::row_b()).color(l.t.bg).nowrap())
+        .on_press(move |s: &mut App| s.hang_up_on(n))
+}
+
+/// What marks a call on hold; in the asking colour when it waits for your answer.
+pub fn waits(c: &Call, l: &Look) -> El {
+    ic(&icons::PAUSE, 14.0, if c.needs().is_some() { l.t.ask } else { l.t.mut_ })
+}
+
+/// Mute, or on hold what takes the call up again.
+fn mute_or_resume(c: &Call, size: f32, l: &Look) -> El {
+    if !c.held {
+        return mute(c, size, l);
+    }
+    let n = c.n;
+    let r = row().key("resume").role("button").label("Resume the call").focusable(true).h(size).radius(size / 2.0).shrink_by(0.0);
+    let r = r.center().fill(l.t.ink).on_press(move |s: &mut App| s.pick_call(n));
+    // large text on a phone leaves room for the mark alone
+    if l.width - l.side < 250.0 {
+        return r.w(size).child(ic(&icons::CALL, 16.0, l.t.bg));
+    }
+    r.px(12.0).child(text("Resume").font(theme::row_b()).color(l.t.bg).nowrap())
+}
+
+/// In a small window: how many are on hold, and a press goes to the next.
+fn hop(app: &App, size: f32, l: &Look) -> Option<El> {
+    let to = app.next_call()?;
+    let (n, asks) = (to.n, to.needs().is_some());
+    let says = format!("Switch to {}{}", name(app, to), if asks { ", which needs your answer" } else { "" });
+    let r = row().key("next-call").role("button").label(says.clone()).help(says).focusable(true).h(size).px(8.0).gap(4.0).center_y();
+    let r = r.shrink_by(0.0).radius(theme::round(8.0)).hover_fill(l.t.hov).child(waits(to, l));
+    let ink = if asks { l.t.ask } else { l.t.mut_ };
+    Some(r.child(text(app.on_hold.len().to_string()).font(theme::row()).color(ink).nowrap()).on_press(move |s: &mut App| s.pick_call(n)))
+}
+
+/// One of the calls, by its name: the one you're on, or one a press takes up.
+fn tab(app: &App, c: &Call, l: &Look) -> El {
+    let (n, title, asks) = (c.n, name(app, c), c.needs().is_some());
+    let (says, ink) = match () {
+        () if !c.held => (c.time(), l.t.mut_),
+        () if asks => ("Needs you".to_owned(), l.t.ask),
+        () => ("On hold".to_owned(), l.t.mut_),
+    };
+    let aloud = if c.held { format!("Switch to {title}. {says}") } else { format!("You're on {title}") };
+    let r = row().key(format!("tab-{n}")).role("tab").label(aloud).checked(!c.held).focusable(true).h(l.tall(32.0)).px(8.0).gap(8.0);
+    let r = r.center_y().shrink().min_w(0.0).max_w(280.0).radius(theme::round(8.0));
+    let (r, mark, font) = if c.held {
+        (r.hover_fill(l.t.hov).on_press(move |s: &mut App| s.switch_call(n)), waits(c, l), theme::row())
+    } else {
+        (r.fill(l.t.up), ic(&icons::CALL, 14.0, l.t.run), theme::row_b())
+    };
+    r.child(mark)
+        .child(text(title).font(font).color(l.t.ink).truncate().shrink().min_w(0.0))
+        // on a phone the name needs the room, and the time is by Hang up
+        .children((c.held || !l.phone).then(|| text(says).font(theme::row()).color(ink).nowrap().shrink_by(0.0)))
+}
+
+/// The calls there are, in the order they began; those there's no room for are behind the last.
+fn tabs(app: &App, l: &Look) -> El {
+    let all = app.calls_in_turn();
+    let room = l.width - l.side - if l.phone { 204.0 } else { 380.0 };
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // a handful at most
+    let fit = ((room / 170.0) as usize).max(1);
+    let (mut held, over) = (0, all.len() > fit);
+    let (shown, rest): (Vec<&Call>, Vec<&Call>) = all.into_iter().partition(|c| {
+        held += usize::from(c.held);
+        !c.held || !over || held < fit
+    });
+    let more = (!rest.is_empty()).then(|| {
+        let asks = rest.iter().any(|c| c.needs().is_some());
+        let one = if let [one] = &rest[..] { Some(one.n) } else { None };
+        let says = if l.phone { rest.len().to_string() } else { format!("{} held", rest.len()) };
+        let label = match &rest[..] {
+            [one] => format!("Switch to {}", name(app, one)),
+            all => format!("{} more calls on hold{}", all.len(), if asks { ", one needs your answer" } else { "" }),
+        };
+        let (n, ink) = (rest.iter().map(|c| c.n).collect::<Vec<_>>(), if asks { l.t.ask } else { l.t.mut_ });
+        let r = row().key("held-calls").role("button").label(label).focusable(true).h(l.tall(32.0)).px(8.0).gap(4.0).center_y();
+        r.shrink_by(0.0)
+            .radius(theme::round(8.0))
+            .hover_fill(l.t.hov)
+            .child(ic(&icons::PAUSE, 14.0, ink))
+            .child(text(says).font(theme::row()).color(ink).nowrap())
+            .on_press(move |s: &mut App, tx: &mut rune::Tx| match one {
+                Some(n) => s.switch_call(n),
+                None => held_menu(s, &n, tx),
+            })
+    });
+    let r = row().key("call-tabs").role("tablist").label("Your calls").gap(4.0).center_y().shrink().min_w(0.0);
+    r.children(shown.into_iter().map(|c| tab(app, c, l))).children(more)
+}
+
+fn held_menu(app: &App, which: &[u64], tx: &mut rune::Tx) {
+    let item = |c: &Call| {
+        let stands = if c.needs().is_some() { "  (needs you)" } else { "" };
+        rune::PopupItem::new(c.n.to_string(), format!("{}{stands}", crate::pins::cut(&name(app, c), 52)))
+    };
+    let all = app.on_hold.iter().filter(|c| which.contains(&c.n));
+    tx.popup_menu(all.fold(rune::PopupMenu::new(), |m, c| m.item(item(c))), "held-calls", |s: &mut App, picked, _| {
+        if let Some(n) = picked.and_then(|x| x.parse().ok()) {
+            s.switch_call(n);
+        }
+    });
 }
 
 fn mute(c: &Call, size: f32, l: &Look) -> El {
@@ -128,7 +234,7 @@ fn time(c: &Call, l: &Look) -> El {
 }
 
 /// Who it's with, or the task it's in.
-fn name(app: &App, c: &Call) -> String {
+pub fn name(app: &App, c: &Call) -> String {
     let who = app.member(&c.member).map(|m| wisp_view::model::s(m, "name"));
     let title = who.or_else(|| app.task(&c.key).map(|t| wisp_view::model::s(t, "title"))).unwrap_or("Call");
     // the list says so of a call's own task; here everything does
@@ -480,7 +586,14 @@ pub fn view(app: &App, c: &Call, l: &Look) -> El {
         // on a phone the call's name needs the room
         .children((!l.phone).then(|| text("Minimize").font(theme::row()).color(l.t.mut_).nowrap()))
         .on_press(App::fold_call);
-    let head = super::header(Some(&title), None, lists(c, l).into_iter().chain([voice(c, l), fold]).collect(), l);
+    // on the narrowest line the names of your calls need the voice's room
+    let speaks = (app.on_hold.is_empty() || l.width - l.side >= 330.0).then(|| voice(c, l));
+    let acts = lists(c, l).into_iter().chain(speaks).chain([fold]).collect();
+    let head = if app.on_hold.is_empty() {
+        super::header(Some(&title), None, acts, l)
+    } else {
+        super::header_by(None, Some(tabs(app, l)), Vec::new(), acts, l)
+    };
     let (yours, mine) = (c.yours.0.trim(), c.yours.1);
     let says = c.says();
     // your words are the big ones while you say them, then its answer is
@@ -651,7 +764,7 @@ fn foot(c: &Call, short: bool, l: &Look) -> El {
     let press = [
         if on { add(48.0, l).fill(l.t.bg) } else { add(48.0, l) },
         if on && !c.muted { mute(c, 48.0, l).fill(l.t.bg) } else { mute(c, 48.0, l) },
-        end_it("end-call", 48.0, l),
+        end_it(c, "end-call", 48.0, l),
     ];
     // large text on a phone leaves no room for both in one line
     let bar = if l.width - l.side < 300.0 {
@@ -672,7 +785,18 @@ pub fn line(app: &App, l: &Look) -> Vec<El> {
     if let Some(a) = c.needs().and_then(|h| asks(h, l)) {
         v.push(a.px(8.0).pb(8.0));
     }
+    if c.held {
+        let state = stands(c, l).truncate().shrink().min_w(0.0);
+        let r = row().key("call-line").role("group").label("Call on hold").w_full().h(l.tall(40.0)).px(8.0).gap(8.0).center_y();
+        // large text on a phone: the words say it alone
+        let mark = (room >= 300.0).then(|| row().w(16.0).shrink_by(0.0).child(waits(c, l)));
+        let r = r.children(mark).child(state).child(el().grow(1.0));
+        v.push(r.child(mute_or_resume(c, 32.0, l)).child(end_it(c, "end-line", 32.0, l)));
+        return v;
+    }
     let near = tight(l);
+    // the others are a press away, in place of the time as in its window
+    let on = (room >= 300.0).then(|| hop(app, l.tall(32.0), l)).flatten();
     let state = if near { stands(c, l).truncate().shrink().min_w(0.0) } else { stands(c, l) };
     let words = row().center_y().shrink_by(if near { 1.0 } else { 0.0 }).min_w(0.0).child(state).children(
         (!help.is_empty() && !c.muted && !c.lost && c.coming.is_none() && c.needs().is_none())
@@ -691,16 +815,16 @@ pub fn line(app: &App, l: &Look) -> Vec<El> {
             .child(icon_button("unfold-call", &icons::GROW, "Expand the call", l).on_press(App::unfold_call))
             .child(words)
             .child(if near { el().grow(1.0) } else { wave(c, 28.0, l).grow(1.0).min_w(24.0) })
-            .children((room >= 300.0).then(|| time(c, l)))
+            .children(on.or_else(|| (room >= 300.0).then(|| time(c, l))))
             .child(mute(c, l.tall(32.0), l).fill(if c.muted { l.t.ink } else { rune::Color::TRANSPARENT }))
-            .child(end_it("end-line", 32.0, l)),
+            .child(end_it(c, "end-line", 32.0, l)),
     ));
     v
 }
 
 /// The call, when you're on a page that isn't its own and its window isn't on the desktop.
 fn elsewhere(app: &App) -> Option<&Call> {
-    app.call.as_ref().filter(|_| app.on_call().is_none() && !app.call_afloat())
+    app.call.as_ref().filter(|_| !app.at_call() && !app.call_afloat())
 }
 
 /// What it says of itself there: something new to look at, else where it stands.
@@ -709,7 +833,7 @@ fn news(c: &Call, l: &Look) -> El {
         return text(x.clone()).key("stands").font(theme::row()).color(l.t.ink).truncate();
     }
     match unseen(c) {
-        Some(x) if c.needs().is_none() && !c.lost => {
+        Some(x) if c.needs().is_none() && !c.lost && !c.held => {
             text(format!("On your screen: {x}")).key("stands").font(theme::row()).color(l.t.ink).truncate()
         }
         _ => stands(c, l).truncate(),
@@ -742,9 +866,10 @@ fn head(app: &App, c: &Call, l: &Look) -> El {
         .w_full()
         .gap(8.0)
         .center_y()
-        .child(ic(&icons::CALL, 14.0, l.t.run))
+        .child(if c.held { waits(c, l) } else { ic(&icons::CALL, 14.0, l.t.run) })
         .child(text(name(app, c)).font(theme::row_b()).color(l.t.ink).truncate().grow(1.0).min_w(0.0))
-        .child(time(c, l))
+        // the names need the room once there are several
+        .children(hop(app, 32.0, l).or_else(|| Some(time(c, l))))
 }
 
 /// Where it stands, with Mute and Hang up.
@@ -754,9 +879,9 @@ fn strip(c: &Call, l: &Look) -> El {
         .gap(8.0)
         .center_y()
         .child(news(c, l).shrink().min_w(0.0))
-        .child(wave(c, 28.0, l).grow(1.0).min_w(24.0))
-        .child(mute(c, 32.0, l))
-        .child(end_it("end-window", 32.0, l))
+        .child(if c.held { el().grow(1.0) } else { wave(c, 28.0, l).grow(1.0).min_w(24.0) })
+        .child(mute_or_resume(c, 32.0, l))
+        .child(end_it(c, "end-window", 32.0, l))
 }
 
 /// The same window on the desktop, over whatever app you're in: this fills one of the system's own (`afloat.rs`).
@@ -921,48 +1046,31 @@ pub fn bar(app: &App, l: &Look) -> Option<El> {
         .grow(1.0)
         .min_w(0.0)
         .child(text(name(app, c)).font(theme::row_b()).color(l.t.ink).truncate())
-        .child(row().gap(8.0).center_y().child(news(c, l).shrink().min_w(0.0)).child(time(c, l)))
+        .child(row().gap(8.0).center_y().child(news(c, l).shrink().min_w(0.0)).children((!c.held).then(|| time(c, l))))
         .on_press(App::back_to_call);
     let near = tight(l);
     let line = row().w_full().gap(if near { 8.0 } else { 12.0 }).center_y();
-    let line = line.children((!near).then(|| ic(&icons::CALL, 18.0, l.t.run))).child(words);
-    let line = line.child(mute(c, 40.0, l).fill(if c.muted { l.t.ink } else { l.t.bg })).child(end_it("end-window", 40.0, l));
+    let line = line.children((!near).then(|| if c.held { waits(c, l) } else { ic(&icons::CALL, 18.0, l.t.run) })).child(words);
+    let line = line.children((l.width - l.side >= 300.0).then(|| hop(app, 40.0, l)).flatten());
+    let press = mute_or_resume(c, 40.0, l);
+    let press = if c.muted || c.held { press } else { press.fill(l.t.bg) };
+    let line = line.child(press).child(end_it(c, "end-window", 40.0, l));
     let b = col().key("call-window").role("group").label("Call").w_full().px(16.0).py(8.0).gap(8.0).fill(l.t.up);
     Some(b.child(line).children(c.needs().and_then(|h| asks(h, l))))
 }
 
-/// A call while one goes on: the first ends only if you say so.
-pub fn which(app: &App, card: El, l: &Look) -> El {
-    let Some(c) = &app.call else { return card };
-    let why = format!("“{}”, {}. Calling here ends it.", name(app, c), c.time());
-    let all = [
-        button("ask-no", "Cancel", false, l).on_press(|s: &mut App| s.ask = None),
-        button("ask-back", "Back to that call", false, l).on_press(App::back_to_call),
-        super::pressable("ask-yes", "Hang up and call", true, l)
-            .fill(l.t.bad)
-            .child(text("Hang up and call").font(theme::row_b()).color(l.t.bg).nowrap())
-            .on_press(App::asked_yes),
-    ];
-    // under a thumb they stand one over the other, what you came for first
-    let acts = if l.phone {
-        col().w_full().gap(8.0).children(all.into_iter().rev().map(El::w_full))
-    } else {
-        row().w_full().justify_end().gap(8.0).children(all)
-    };
-    card.child(super::words("why", why, theme::row(), l.t.mut_)).child(acts)
-}
-
-/// On its task's row in the list: how long it's been, and Hang up.
+/// On its task's row in the list: how long it's been or that it's on hold, and Hang up.
 pub fn on_row(app: &App, id: &str, l: &Look) -> Option<El> {
-    let c = app.call.as_ref().filter(|c| c.key == id)?;
-    Some(
-        row()
-            .gap(4.0)
-            .center_y()
-            .shrink_by(0.0)
-            .child(time(c, l).color(l.t.run))
-            .child(icon_button("end-row", &icons::X, "Hang up", l).size(l.tall(24.0), l.tall(24.0)).on_press(App::hang_up)),
-    )
+    let c = app.calls_on().find(|c| c.key == id)?;
+    let n = c.n;
+    let says = match () {
+        () if !c.held => time(c, l).color(l.t.run),
+        () if c.needs().is_some() => text("Needs you").font(theme::small()).color(l.t.ask).nowrap().shrink_by(0.0),
+        () => text("On hold").font(theme::small()).color(l.t.mut_).nowrap().shrink_by(0.0),
+    };
+    Some(row().gap(4.0).center_y().shrink_by(0.0).child(says).child(
+        icon_button("end-row", &icons::X, "Hang up", l).size(l.tall(24.0), l.tall(24.0)).on_press(move |s: &mut App| s.hang_up_on(n)),
+    ))
 }
 
 #[cfg(test)]
