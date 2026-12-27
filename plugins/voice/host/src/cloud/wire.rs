@@ -34,6 +34,8 @@ pub enum Why {
     Key,
     /// the account can't pay for more
     Money,
+    /// more connections in a minute than the account may open
+    Often,
     /// no answer, or it went away
     Lost,
 }
@@ -111,7 +113,7 @@ impl Service {
 fn refused(why: &str) -> Why {
     let w = why.to_lowercase();
     if w.contains("concurrent") {
-        Why::Lost
+        Why::Often
     } else if ["funds", "billing", "metronome", "quota"].iter().any(|x| w.contains(x)) {
         Why::Money
     } else {
@@ -166,8 +168,8 @@ fn eleven(r: &mut Reader, v: &Value) -> Option<Got> {
         "commit_throttled" | "insufficient_audio_activity" => Got::Said(Said::Done),
         "auth_error" | "unaccepted_terms" => Got::Stopped(Why::Key),
         "quota_exceeded" => Got::Stopped(Why::Money),
+        "rate_limited" => Got::Stopped(Why::Often),
         "error"
-        | "rate_limited"
         | "queue_overflow"
         | "resource_exhausted"
         | "session_time_limit_exceeded"

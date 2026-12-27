@@ -13,6 +13,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **A service in the cloud can be what hears you, with your own key.** Settings → Calls → *What hears you* → Cloud, then AssemblyAI
   or ElevenLabs and your key, for when the models on your computer don't get your accent. Your voice goes to the service you
   pick, and it bills you. When it doesn't answer, this computer hears you and wisp says why. Off until you pick it (ADR-0296).
+  Some accounts may open only a few connections a minute, and each dictation is one.
 - **A team's hub works on GitLab repos**, on gitlab.com and your own server. Give it an access token
   (`wisp team secret <team> GITLAB_TOKEN`) and it clones, fetches and pushes with it, as its agents and sandboxes do; a clone
   that fails says which token is missing. Webhook triggers take GitLab's `X-Gitlab-Token` (`header: X-Gitlab-Token`). The
