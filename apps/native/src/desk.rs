@@ -326,7 +326,7 @@ impl App {
         // the sandboxes that start are in the list on every page, and any page's box says when its agent is signed out,
         // and the sidebar's foot says whose wisp this is
         let (stay, go) = std::mem::take(&mut self.follows).into_iter().partition(|f: &(String, String)| {
-            matches!(f.1.as_str(), "launches" | "computers" | "ratings" | "update" | "pairs" | "agents" | "grid")
+            matches!(f.1.as_str(), "launches" | "computers" | "ratings" | "update" | "pairs" | "agents" | "grid" | "pad")
         });
         self.follows = stay;
         let mut topics: Vec<String> = go.into_iter().map(|f| f.0).filter(|t| !self.follows.iter().any(|f| f.0 == *t)).collect();
@@ -373,6 +373,10 @@ impl App {
         // one signed in or out somewhere else, came or went: the box and the picker follow
         if topics.iter().any(|t| t == HARNESSES) {
             self.link.cmd("runtime.agents", json!({}), For::Agents);
+        }
+        if topics.iter().any(|t| t == wisp_pad_api::TOPIC) {
+            self.pad.heard = true;
+            self.pad_heard();
         }
         let mut keys: Vec<String> = self.follows.iter().filter(|f| topics.contains(&f.0)).map(|f| f.1.clone()).collect();
         keys.sort();

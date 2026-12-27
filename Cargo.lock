@@ -4130,6 +4130,9 @@ dependencies = [
  "wisp-mcp",
  "wisp-ntfy",
  "wisp-opencode",
+ "wisp-pad",
+ "wisp-pad-api",
+ "wisp-pad-core",
  "wisp-plugins",
  "wisp-posthog",
  "wisp-proc",
@@ -5733,6 +5736,40 @@ dependencies = [
  "serde",
  "serde_json",
  "wisp-harness-kit",
+]
+
+[[package]]
+name = "wisp-pad"
+version = "1.0.0-alpha.51"
+dependencies = [
+ "serde_json",
+ "tokio",
+ "tracing",
+ "wisp-kernel",
+ "wisp-mcp-api",
+ "wisp-pad-api",
+ "wisp-pad-core",
+ "wisp-runtime-api",
+ "wisp-ship-api",
+ "wisp-store",
+ "wisp-testkit",
+]
+
+[[package]]
+name = "wisp-pad-api"
+version = "1.0.0-alpha.51"
+dependencies = [
+ "serde",
+ "ts-rs",
+ "wisp-kernel",
+]
+
+[[package]]
+name = "wisp-pad-core"
+version = "1.0.0-alpha.51"
+dependencies = [
+ "serde_json",
+ "wisp-pad-api",
 ]
 
 [[package]]

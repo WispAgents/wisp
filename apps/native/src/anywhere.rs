@@ -40,6 +40,8 @@ pub struct Anywhere {
     talks: bool,
     /// it goes once its files are up and its last word is in
     goes: bool,
+    /// it's written down on the Pad, and no task starts
+    keeps: bool,
     window: Option<rune::WindowHandle>,
     #[cfg(target_os = "macos")]
     item: Option<wisp_mac::status::Item>,
@@ -69,6 +71,11 @@ impl Anywhere {
     #[must_use]
     pub fn talks(&self) -> bool {
         self.talks
+    }
+
+    #[must_use]
+    pub fn keeps(&self) -> bool {
+        self.keeps
     }
 
     #[must_use]
@@ -362,7 +369,7 @@ impl App {
     /// The box went, whoever closed it. Its words stay for the next time; its pictures were of then.
     fn anywhere_closed(&mut self) {
         let a = &mut self.anywhere;
-        (a.window, a.down, a.talks, a.goes) = (None, None, false, false);
+        (a.window, a.down, a.talks, a.goes, a.keeps) = (None, None, false, false, false);
         a.turn += 1;
         self.files.remove(KEY);
         if self.voice.as_ref().is_some_and(|v| v.key == KEY) {
@@ -385,11 +392,22 @@ impl App {
 
     /// Enter: it goes now, or as soon as its files are up.
     pub fn anywhere_send(&mut self) {
+        self.anywhere.keeps = false;
+        self.anywhere_sends();
+    }
+
+    fn anywhere_sends(&mut self) {
         if self.anywhere_words().is_empty() {
             return;
         }
         self.anywhere.goes = true;
         self.anywhere_go();
+    }
+
+    /// ⌥↵: a line of the project's Pad, its picture with it, and nothing starts.
+    pub fn anywhere_keep(&mut self) {
+        self.anywhere.keeps = self.pad_on() && !self.anywhere_words().is_empty();
+        self.anywhere_sends();
     }
 
     fn anywhere_go(&mut self) -> bool {
@@ -399,6 +417,10 @@ impl App {
         }
         let words = self.anywhere_words();
         let files: Vec<Value> = files.into_iter().filter_map(|f| f.sent).collect();
+        if self.anywhere.keeps {
+            self.anywhere_to_pad(words, &files);
+            return true;
+        }
         let mut a = self.new_args(&words);
         if !files.is_empty() {
             a["attachments"] = json!(files);
@@ -408,7 +430,7 @@ impl App {
             Ok(_) => s.say("Your task has started".to_owned()),
             Err(e) => {
                 // nothing you wrote is lost: it's in the box the next time
-                s.drafts.insert(KEY.to_owned(), TextEdit::new(back));
+                s.anywhere_again(back);
                 s.say(format!("Your task didn't start. {e}"));
             }
         });
@@ -416,6 +438,31 @@ impl App {
         self.drafts.insert(KEY.to_owned(), TextEdit::new(""));
         self.anywhere_shut();
         true
+    }
+
+    /// Words that didn't go are in the box again, before what was written there since.
+    fn anywhere_again(&mut self, mut words: String) {
+        let since = self.anywhere_words();
+        if !since.is_empty() {
+            words = format!("{words}\n{since}");
+        }
+        self.drafts.insert(KEY.to_owned(), TextEdit::new(words));
+    }
+
+    fn anywhere_to_pad(&mut self, words: String, files: &[Value]) {
+        let project = self.tasks.projects.list.iter().find(|p| p.id == self.pick.project).map_or_else(String::new, |p| p.path.clone());
+        let name = if project.is_empty() { "your".to_owned() } else { format!("{}'s", self.pick.project) };
+        let line = json!({ "project": project, "text": words, "files": files });
+        let then = Then::new(move |s: &mut Self, r: Result<Value, String>| match r {
+            Ok(_) => s.say(format!("On {name} Pad")),
+            Err(e) => {
+                s.anywhere_again(words);
+                s.say(format!("Not kept. {e}"));
+            }
+        });
+        self.link.cmd("pad.put", json!({ "lines": [line] }), For::Then(then));
+        self.drafts.insert(KEY.to_owned(), TextEdit::new(""));
+        self.anywhere_shut();
     }
 
     /// What else can go with it.
@@ -497,6 +544,25 @@ mod tests {
     }
 
     #[test]
+    fn kept_on_the_pad_no_task_starts_and_the_picture_goes_along() {
+        let mut a = app();
+        a.drafts.insert(KEY.to_owned(), TextEdit::new("fix it later"));
+        a.anywhere_keep();
+        assert!(!a.anywhere.keeps(), "only while there's a Pad");
+        a.drafts.insert(KEY.to_owned(), TextEdit::new("fix it later"));
+        a.conf.insert(crate::pad::SHOW.to_owned(), json!(true));
+        assert!(a.shot_came(a.anywhere.turn, "This window.png", vec![1]));
+        a.anywhere_keep();
+        assert!(a.anywhere.keeps() && a.anywhere.goes(), "its picture is on its way");
+        let n = a.files[KEY][0].n;
+        a.attached(KEY, n, Ok(json!({ "id": "f", "name": "This window.png", "mime": "image/png", "size": 1 })));
+        assert!(a.anywhere_go());
+        assert!(a.anywhere_words().is_empty() && !a.anywhere.keeps());
+        a.anywhere_keep();
+        assert!(!a.anywhere.keeps(), "nothing to keep: the next Enter starts a task");
+    }
+
+    #[test]
     fn a_picture_of_a_box_you_closed_is_let_go() {
         let mut a = app();
         a.anywhere_closed();
@@ -512,5 +578,14 @@ mod tests {
         a.anywhere_closed();
         assert_eq!(a.anywhere_words(), "fix it");
         assert!(!a.files.contains_key(KEY));
+    }
+
+    #[test]
+    fn words_that_didnt_go_never_take_the_place_of_newer_ones() {
+        let mut a = app();
+        a.anywhere_again("first".to_owned());
+        assert_eq!(a.anywhere_words(), "first");
+        a.anywhere_again("before".to_owned());
+        assert_eq!(a.anywhere_words(), "before\nfirst");
     }
 }

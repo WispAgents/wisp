@@ -826,6 +826,7 @@ fn every_documented_command_has_its_usage_for_help_audit_i_is10() {
         "notes",
         "open",
         "output",
+        "pad",
         "plan",
         "rerun",
         "resume",

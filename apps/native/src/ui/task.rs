@@ -51,9 +51,9 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
         // beside the panel there's room for the title only
         if !tight && (app.panel.tab.is_none() || !lead.is_empty()) { under } else { Vec::new() },
         acts,
-        &Look { trail: if app.panel.tab.is_some() { 0.0 } else { l.trail }, ..if lead.is_empty() { *l } else { l.led() } },
+        &Look { trail: if app.panel.tab.is_some() { 0.0 } else { l.trail }, ..if lead.is_empty() && !app.pad.back { *l } else { l.led() } },
     );
-    head = super::with_menu(head, id);
+    head = super::pad::led(app, super::with_menu(head, id), &lead, l);
     if !lead.is_empty() && l.phone {
         let to = lead.clone();
         let whose = app.task(&lead).map_or("another task", |p| s(p, "title")).to_owned();

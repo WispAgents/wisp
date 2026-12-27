@@ -77,6 +77,7 @@ pub enum Do {
     Fold,
     First,
     Unmoved,
+    Pad,
 }
 
 pub struct Known {
@@ -92,13 +93,14 @@ const fn k(what: Do, id: &'static str, name: &'static str, key: &'static str, ta
     Known { what, id, name, key, task }
 }
 
-pub const KNOWN: [Known; 23] = [
+pub const KNOWN: [Known; 24] = [
     k(Do::New, "new", "New task", "n", false),
     k(Do::Down, "down", "Next task", "j", false),
     k(Do::Up, "up", "Previous task", "k", false),
     k(Do::Side, "side", "Show or hide the sidebar", "[", false),
     k(Do::Write, "write", "Write", "/", false),
     k(Do::Keys, "keys", "All the keys", "?", false),
+    k(Do::Pad, "pad", "Pad", "P", false),
     k(Do::Settle, "settle", "Settle", "e", true),
     k(Do::Later, "later", "Save for later", "l", true),
     k(Do::Rename, "rename", "Rename", "r", true),
@@ -393,6 +395,10 @@ impl App {
     }
 
     fn begin(&mut self, words: &str, tx: &mut Tx) {
+        if self.page == Page::Pad {
+            self.held = Some(Held { key: String::new(), at: Instant::now(), then: Then::Writes });
+            return self.pad_begin(words, tx);
+        }
         // you write on: the list over the box is done with
         if self.pop.is_some() {
             self.close_pop();
@@ -415,6 +421,7 @@ impl App {
                 self.go(Page::New);
                 tx.focus("prompt", false);
             }
+            (Do::Pad, _) if self.pad_on() => self.go(Page::Pad),
             (Do::Down, _) => self.step(1),
             (Do::Up, _) => self.step(-1),
             (Do::Side, _) => self.toggle_side(),

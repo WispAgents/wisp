@@ -128,6 +128,10 @@ fn field(app: &App, l: &Look) -> Option<El> {
             .on_edit_opt(|s: &mut App| s.drafts.get_mut(KEY))
             .on_input_paste(|s: &mut App, c: &rune::ClipboardContent, _: &mut rune::Tx| s.pasted_in(KEY, c))
             .on_input_key(|s: &mut App, e: &rune::KeyEvent, _: &mut rune::Tx| match &e.key {
+                Key::Enter if e.mods.alt && s.pad_on() => {
+                    s.anywhere_keep();
+                    true
+                }
                 Key::Enter if !e.mods.shift => {
                     s.anywhere_send();
                     true
@@ -143,6 +147,7 @@ fn under(app: &App, l: &Look) -> El {
     let (agent, _) = app.named(&app.pick.agent, &app.pick.model);
     let project = if app.pick.project.is_empty() { "No project".to_owned() } else { app.pick.project.clone() };
     let now = match () {
+        () if app.anywhere.goes() && app.anywhere.keeps() => "Keeping it",
         () if app.anywhere.goes() => "Starting",
         () if app.anywhere.talks() => "Listening. Let go to start",
         () => "",
@@ -173,6 +178,23 @@ fn under(app: &App, l: &Look) -> El {
         .fill(if empty { t.line } else { t.main })
         .child(ic(&icons::UP, 16.0, if empty { t.mut_ } else { t.on_main }))
         .on_press(App::anywhere_send);
+    let keep = app.pad_on().then(|| {
+        row()
+            .key("anywhere-keep")
+            .role("button")
+            .label("Keep on Pad")
+            .focusable(true)
+            .h(32.0)
+            .px(8.0)
+            .gap(8.0)
+            .center_y()
+            .shrink_by(0.0)
+            .radius(theme::round(8.0))
+            .hover_fill(t.hov)
+            .child(text("Keep on Pad").font(theme::small_b()).color(if empty { t.mut_ } else { t.ink }).nowrap())
+            .child(super::key_hint("\u{2325}\u{21a9}", l))
+            .on_press(App::anywhere_keep)
+    });
     let mark = crate::logos::of(&app.pick.agent, t).map(|(i, c)| ic(i, 14.0, c));
     row()
         .w_full()
@@ -184,5 +206,6 @@ fn under(app: &App, l: &Look) -> El {
         .child(row().gap(8.0).center_y().children(mark).child(say(agent)))
         .child(el().grow(1.0))
         .child(say(now.to_owned()))
+        .children(keep)
         .child(send)
 }

@@ -42,6 +42,9 @@ mod memory;
 mod messages;
 pub mod notes;
 pub mod olds;
+mod pad;
+mod pad_board;
+mod pad_tools;
 pub mod panel;
 pub mod parts;
 pub mod picker;
@@ -249,6 +252,7 @@ fn page(app: &App, l: &Look) -> El {
         Page::Versus(g) => versus::view(app, g, l),
         Page::Trace(t, r) => trace::view(app, t, r, l),
         Page::Later => lists::later(app, l),
+        Page::Pad => pad::view(app, l),
         Page::Settled => lists::settled(app, l),
         Page::Repo(p) => saved::repo(app, p, l),
         Page::Saved(p, id) => saved::report(app, p, id, l),
@@ -378,6 +382,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     base = base.children(crew::beside(app, &look));
     base = base.children(app.pocket.open.then(|| pocket::list(app, &look)));
     base = base.children(remarks::bar(app, &look));
+    base = base.children(pad_tools::view(app, &look));
     if app.noting.is_some() {
         base = base.child(over("note-over").child(scrim(App::drop_note)).children(remarks::writer(app, &look)));
     } else {

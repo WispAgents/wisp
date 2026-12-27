@@ -7,6 +7,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **The Pad: a place to write things down, whose lines run as tasks.** One list per project, written like notes: Enter for the
+  next line, ⇧↵ to stay in the same one, Tab for a subtask, markdown as you type. Press *Run* (⌘↵) and the line is a task; it
+  says how the task stands, opens it, and is done when its pull request merges. *Board* shows the same lines as To do, Working,
+  Needs you and Done: drag a card to Working to start it. Select words to ask an agent about them, run them, break them into
+  tasks or have them said clearer. Paste a list and it shows where each line would go (a new task, a follow-up to one you have, already
+  merged) before anything starts. Agents can suggest lines, for you to keep or drop. ⌥W's box has *Keep on Pad* (⌥↵), and
+  `wisp pad` works in a terminal. Off by default: Settings → Tasks → *Pad* (ADR-0278).
 - **Pick who does quick jobs on a call.** Settings, Calls, *Quick jobs on a call*: a subagent, as until now, so the agent you talk with
   stays free, or the same agent, which does it and then answers. It works in the task's folder and mode, asks you on the call's screen
   where the task would ask, and still gives long jobs to a subagent. The model you talk with is now a list to pick from, under *Model

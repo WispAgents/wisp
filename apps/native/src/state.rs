@@ -82,6 +82,8 @@ pub enum Page {
     /// a workflow's run from the inside: its task, and the run
     Trace(String, String),
     Later,
+    /// what you wrote down, and where it stands
+    Pad,
     Settled,
     /// what agents did in a project, as its repo keeps it, and one of those tasks
     Repo(String),
@@ -484,6 +486,7 @@ pub struct App {
     /// the task whose way back is being picked (For later)
     pub back: Option<String>,
     pub pick: Pick,
+    pub pad: crate::pad::Pad,
     /// an answer's small app or video, running over the task
     pub mini: Option<crate::mini::Mini>,
     /// what a step printed, whole or unmasked, once you asked for it: by its turn and its number
@@ -733,6 +736,8 @@ impl App {
         self.pics.shapes = kept.get("shapes").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
         self.page_asks = kept.get("pageAsks").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
         self.nav.shut = kept.get("shut") == Some(&Value::Bool(true));
+        self.pad.board = kept.pointer("/pad/0") == Some(&Value::Bool(true));
+        self.pad.project = kept.pointer("/pad/1").and_then(Value::as_str).map(str::to_owned);
         self.nav.w = kept.get("side").and_then(Value::as_i64);
         self.folded = kept.get("folded").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
     }
@@ -918,6 +923,7 @@ impl App {
             linked: BTreeMap::new(),
             back: None,
             pick: Pick::default(),
+            pad: crate::pad::Pad::default(),
             mini: None,
             printed: BTreeMap::new(),
             bared: BTreeMap::new(),
@@ -1087,6 +1093,8 @@ impl App {
             self.drawer = false;
             return;
         }
+        self.pad_left();
+        self.pad.back = false;
         self.left_page();
         // what a face said while you pointed at it goes with the page you left
         (self.nav.card, self.nav.want) = (None, None);
@@ -1145,6 +1153,7 @@ impl App {
                 self.link.cmd("crew.graph", json!({}), For::Hands);
             }
             Page::Scheduled => self.ask_autos(),
+            Page::Pad => self.open_pad(),
             Page::Repo(p) => {
                 self.repo_q = TextEdit::new("");
                 self.read_repo(&p.clone());
@@ -1242,6 +1251,7 @@ impl App {
         let uses = self.uses_due();
         let carded = self.card_due();
         self.lens_due();
+        self.pad_due();
         // "12 min ago" is true for a minute
         let minute = now_ms() / 60_000;
         let old = std::mem::replace(&mut self.minute, minute) != minute;

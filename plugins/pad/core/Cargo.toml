@@ -1,0 +1,15 @@
+[package]
+name = "wisp-pad-core"
+description = "wisp.pad's pure logic (ADR-0278): the outline (order, indent, moving a line with its parts), inline markdown, taking a pasted list apart, where a line's task stands, and the words an agent is asked. Sans-IO; the app, the TUI and the CLI use it too."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde_json.workspace = true
+wisp-pad-api.workspace = true
+
+[lints]
+workspace = true

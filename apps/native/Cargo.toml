@@ -27,6 +27,8 @@ wisp-call-api = { path = "../../plugins/call/api" }
 wisp-devices-core = { path = "../../plugins/devices/core" }
 wisp-git-api = { path = "../../plugins/git/api" }
 wisp-git-core = { path = "../../plugins/git/core" }
+wisp-pad-api = { path = "../../plugins/pad/api" }
+wisp-pad-core = { path = "../../plugins/pad/core" }
 wisp-protocol = { path = "../../crates/wisp-protocol" }
 wisp-runtime-api = { path = "../../plugins/runtime/api" }
 wisp-stuff-api = { path = "../../plugins/stuff/api" }
