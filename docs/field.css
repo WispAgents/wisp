@@ -32,7 +32,7 @@ body { background: var(--bg); }
 .home main { --field: max(100vh, 620px); } @supports (height: 100svh) { .home main { --field: max(100svh, 620px); } }
 .home .top { position: relative; display: flex; flex-direction: column; justify-content: flex-end; min-height: calc(var(--field) + 160px); padding: clamp(104px, 15vh, 144px) var(--pad) 0; text-align: center; }
 .home .top::after { content: ''; position: absolute; inset: var(--field) 0 0; background: var(--peat); }
-.home h1 { font-size: clamp(40px, 5.4vw, 76px); }
+.home h1 { width: 100%; max-width: var(--col); margin-inline: auto; font-size: clamp(40px, 5.4vw, 76px); }
 .home .top > p { margin: 16px auto 0; max-width: 34em; color: var(--soft); font-size: clamp(18px, 1.5vw, 20px); line-height: 1.5; text-wrap: balance; transition: color .5s; }
 .home .cta { gap: 8px 16px; margin-top: 24px; justify-content: center; }
 .home .stage { width: 100%; max-width: var(--col); margin: 40px auto 0; padding-bottom: 40px; position: relative; z-index: 6; }
