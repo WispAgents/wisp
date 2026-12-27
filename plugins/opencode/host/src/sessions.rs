@@ -22,7 +22,7 @@ impl OpencodeSessions {
     }
 }
 
-fn open(db: &PathBuf) -> Option<Connection> {
+pub(crate) fn open(db: &PathBuf) -> Option<Connection> {
     if !db.is_file() {
         return None;
     }

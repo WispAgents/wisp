@@ -6,7 +6,8 @@ name: tauri windows
 #   migrate  the last release installed first, then this installer over it: the app is this build's
 # Its artifact isn't named desktop-*, which is what release.yml publishes.
 on:
-  pull_request:
+  push: # to test a PR: `gh workflow run tauri-windows.yml --ref <branch>` (ADR-0281)
+    branches: [main]
     paths:
       - 'desktop/**'
       # what makes the app one of the computer's (the rest of it is native.yml's)

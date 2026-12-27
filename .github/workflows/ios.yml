@@ -2,8 +2,8 @@ name: ios
 
 # Builds the iPhone app (mobile/ios, ADR-0173) and sends it to TestFlight. The app is wisp's native one (apps/native,
 # ADR-0229): `mobile/ios/rune.sh` builds it and Xcode packs it with the Swift around it (the Keychain, SSH,
-# notifications). A PR from this repo archives it signed (never uploaded); a fork's PR has no
-# secrets and builds it for the simulator. On main (a push that touches the app or what it's built from) it archives it
+# notifications). Not on a PR (ADR-0281): a branch's own build is `gh workflow run ios --ref
+# <branch>`. Without the secrets (a fork) it builds for the simulator. On main (a push that touches the app or what it's built from) it archives it
 # signed with the Apple Distribution certificate and the "wisp iOS App Store" profile; only a release uploads it to App
 # Store Connect: the push that bumps mobile/package.json's version (the release PR), or a run by hand (`gh workflow run
 # ios`). Other pushes keep the .ipa as the run's artifact. Nothing goes to App Review from here.
@@ -23,14 +23,6 @@ name: ios
 on:
   push:
     branches: [main]
-    paths:
-      - mobile/**
-      - '!mobile/android/**'
-      - apps/native/**
-      - crates/wisp-view/**
-      - plugins/machines/core/bootstrap.sh
-      - .github/workflows/ios.yml
-  pull_request:
     paths:
       - mobile/**
       - '!mobile/android/**'
@@ -96,8 +88,6 @@ jobs:
           echo "BUILD=$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
           echo "wisp iOS $version ($GITHUB_RUN_NUMBER)" >> "$GITHUB_STEP_SUMMARY"
       - name: Signing
-        # a fork's PR has no secrets; this repo's own PRs archive too (never upload) so signing is proven before main
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         env:
           CERT: ${{ secrets.IOS_DIST_CERTIFICATE }}
           CERT_PASSWORD: ${{ secrets.IOS_DIST_CERTIFICATE_PASSWORD }}
@@ -133,7 +123,7 @@ jobs:
             echo "UPLOAD=1" >> "$GITHUB_ENV"
           fi
       - name: Build for the simulator
-        if: env.SIGNED != '1' # a fork's PR: no secrets, so it only builds
+        if: env.SIGNED != '1' # a fork: no secrets, so it only builds
         run: |
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" \

@@ -448,7 +448,7 @@ const NAV = [
  * `fallback` there: a tenth of a second to arrive, then Arial, sized to take the same room. */
 const FONT = '<link rel="preload" href="/assets/field/archivo.woff2" as="font" type="font/woff2" crossorigin />\n';
 
-function page({ path: p, title, description, crumbs = [], body, schema = [], noindex = false, image = '/assets/og.png', imageAlt = 'Wisp Agents: your coding agents, as code', head = '', type = 'website', main = 'pg', css = '', bodyClass = '' }) {
+function page({ path: p, title, description, crumbs = [], body, schema = [], noindex = false, image = '/assets/og.png', imageAlt = 'Wisp Agents: the control room for your coding agents', head = '', type = 'website', main = 'pg', css = '', bodyClass = '' }) {
   const url = `${SITE}${p.replace(/index\.html$/, '')}`;
   const trail = [['Wisp Agents', '/'], ...crumbs];
   const breadcrumb = {
@@ -514,7 +514,7 @@ ${up ? body.replace('<header class="pg-head">', `<header class="pg-head"><nav cl
   <div class="wrap foot-in">
     <div>
       <a class="brand" href="/">${MARK}Wisp Agents</a>
-      <p class="muted small" style="margin-top:10px">Your coding agents, as code.<br />Open source, MIT. Runs on your machines.</p>
+      <p class="muted small" style="margin-top:10px">The control room for your coding agents.<br />Open source, MIT. Runs on your machines.</p>
     </div>
     <div><h2>Product</h2><ul>
       <li><a href="/app.html">Desktop and phone apps</a></li>
@@ -613,14 +613,14 @@ function landing(field) {
   const homeDesc = 'Wisp Agents is an open-source app, TUI and CLI to run Claude Code, Codex and Cursor in parallel, declare agents as code, and track every line they write.';
   return page({
     path: '/',
-    title: 'Wisp Agents — Your coding agents, as code',
+    title: 'Wisp Agents — The control room for your coding agents',
     description: homeDesc,
     body,
     main: '',
     css: HOME_CSS,
     bodyClass: 'home',
     image: '/assets/og-home.jpg',
-    imageAlt: 'Your coding agents, as code: the Wisp Agents spirits over a marsh at dusk, where every flower is a commit',
+    imageAlt: 'The control room for your coding agents: the Wisp Agents spirits over a marsh at dusk, where every flower is a commit',
     head: homeHead(fieldVersion(DOCS, field)),
     schema: [
       { '@type': 'WebSite', '@id': `${SITE}/#website`, url: `${SITE}/`, name: 'Wisp Agents', alternateName: ['wisp', 'wisp-agents'], description: homeDesc, publisher: { '@id': `${SITE}/#org` }, inLanguage: 'en' },
@@ -1312,7 +1312,7 @@ function redirectPage(from, to, title) {
 function llmsTxt() {
   return `# Wisp Agents
 
-> Wisp Agents: your coding agents, as code. An open-source app, terminal UI and CLI that runs Claude Code, Codex, Cursor CLI, opencode, GitHub Copilot CLI, Grok Build, Antigravity and any Agent Client Protocol (ACP) agent in parallel (each task in its own git worktree, on your own plans), lets you declare agents, crew, machines, skills and MCP servers as code in a repo's .wisp/ folder, and keeps every task next to the code it wrote (wisp blame, wisp resume). Desktop app for macOS, Windows and Linux; phone apps for iPhone and Android; Wisp Agents Cloud and self-hosted Grids for always-on agents.
+> Wisp Agents: the control room for your coding agents. An open-source app, terminal UI and CLI that runs Claude Code, Codex, Cursor CLI, opencode, GitHub Copilot CLI, Grok Build, Antigravity and any Agent Client Protocol (ACP) agent in parallel (each task in its own git worktree, on your own plans), lets you declare agents, crew, machines, skills and MCP servers as code in a repo's .wisp/ folder, and keeps every task next to the code it wrote (wisp blame, wisp resume). Desktop app for macOS, Windows and Linux; phone apps for iPhone and Android; Wisp Agents Cloud and self-hosted Grids for always-on agents.
 
 Install: \`npm install -g wisp-agents\` (Node.js 18+), \`brew install --cask wispagents/tap/wisp\` (desktop app), or \`npx wisp-agents\` to try it. Every feature works from the desktop app, the phone app, \`wisp tui\` and the CLI, and from your own agent through \`wisp mcp\`.
 
