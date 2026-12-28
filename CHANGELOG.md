@@ -30,6 +30,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **What you press answers at once.** A suggested follow-up, an option or a next step is your message in the conversation the moment
+  you press it; it used to wait a second or two for the wisp, with nothing on screen. So is what you send from the box to a task at
+  rest. If it's refused, the suggestion is back and the reason is said.
+- **No press is silent, or runs twice.** Stop says *Stopping*, a goal's buttons and the ones on a proposed change dim, the queue is
+  as you left it before the wisp says so, an answer given on Home is marked as sent, switches move as you press them, and anything
+  else that takes longer than a blink says *One moment*. In the app on computers and phones, and in the browser. The terminal app
+  says it when you answer a question, send a queued message now, fork, or run a `/` command.
+- A refused *Import as a task* or reply to a crew member keeps what you had, and a refused *Don't* on a secret says so.
 - **Flowcharts and Mermaid diagrams are drawn again.** A `mermaid` block in an answer or a document showed its code, and an
   agent's flow was a list of lines. Both are diagrams now, in your theme's colours, and pressing one opens it over the window, where
   you can zoom. In the app on computers and phones, and in the browser.

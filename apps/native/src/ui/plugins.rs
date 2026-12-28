@@ -39,7 +39,7 @@ impl App {
 
     pub fn cast_plugin(&mut self, ask: &str) {
         let a = self.as_change(ask);
-        self.act("runtime.create", a, "Its agent is on it. You try it before it's kept", &[]);
+        self.begin_task_here(a);
     }
 }
 
@@ -201,11 +201,7 @@ pub fn sends(app: &App, l: &Look) -> El {
     } else {
         "Agent, model, timings and cleaned-up errors. Never your words, paths or code"
     };
-    let sw = if blocked {
-        note("Off", l)
-    } else {
-        switch("stats", "Anonymous usage", on, l).on_press(move |s: &mut App| s.act("telemetry.set", json!({ "on": !on }), "", &[]))
-    };
+    let sw = if blocked { note("Off", l) } else { super::parts::flips(app, "stats", "Anonymous usage", on, "telemetry.set", &[], l) };
     let mut rows = vec![super::settings::setting("stats", "Anonymous usage", says, sw, l)];
     if v.get("feedback") != Some(&Value::Bool(false)) {
         rows.push(super::settings::setting(

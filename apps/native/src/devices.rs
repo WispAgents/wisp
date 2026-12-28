@@ -457,23 +457,19 @@ impl App {
         let Some(x) = &self.devices.live else { return };
         let (id, android) = (x.id.clone(), x.android);
         if (what == "permission" || (what == "push" && !android)) && self.devices.apps.is_empty() {
-            let what = what.to_owned();
-            self.link.cmd(
-                "devices.apps",
-                json!({ "id": id }),
-                For::Then(Then::new(move |me, r| match r {
-                    Ok(v) => {
-                        me.devices.apps =
-                            v.as_array().into_iter().flatten().map(|a| (s(a, "id").to_owned(), s(a, "name").to_owned())).collect();
-                        if me.devices.apps.is_empty() {
-                            me.say("No app is installed on it yet".to_owned());
-                        } else {
-                            me.sheet = me.device_sheet(&what, android);
-                        }
+            let of = what.to_owned();
+            self.then_told_for(what, "", "devices.apps", json!({ "id": id }), move |me, r| match r {
+                Ok(v) => {
+                    me.devices.apps =
+                        v.as_array().into_iter().flatten().map(|a| (s(a, "id").to_owned(), s(a, "name").to_owned())).collect();
+                    if me.devices.apps.is_empty() {
+                        me.say("No app is installed on it yet".to_owned());
+                    } else {
+                        me.sheet = me.device_sheet(&of, android);
                     }
-                    Err(e) => me.say(e),
-                })),
-            );
+                }
+                Err(e) => me.say(e),
+            });
             return;
         }
         if let Some(sh) = self.device_sheet(what, android) {

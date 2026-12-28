@@ -458,7 +458,7 @@ fn put(app: &App, c: &Call, (i, b): (usize, &Value), small: bool, l: &Look) -> E
         "question" => {
             let labels: Vec<String> =
                 b["options"].as_array().into_iter().flatten().map(|o| wisp_view::model::s(o, "label").to_owned()).collect();
-            let pick = move |s: &mut App, i: usize| {
+            let pick = move |s: &mut App, i: usize, _: &mut rune::Tx| {
                 if let Some(x) = labels.get(i) {
                     s.pick_on_call(x);
                 }

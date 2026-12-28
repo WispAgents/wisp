@@ -68,6 +68,7 @@ impl App {
             self.visit = Some(url.to_owned());
             return;
         };
+        self.say("Opening it".to_owned());
         self.way_to(task, port, &path, |s, r| match r {
             Ok(w) => {
                 s.visit = Some(w.url);

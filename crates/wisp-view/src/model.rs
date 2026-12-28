@@ -503,7 +503,10 @@ impl Transcript {
         let session = self.session();
         let mut out: Vec<Value> = session.pointer("/ext/wisp.runtime/btw").and_then(Value::as_array).cloned().unwrap_or_default();
         for e in &self.asked {
-            if !out.iter().any(|x| s(x, "id") == s(e, "id")) {
+            // one without an id was only just asked: the wisp may have it by now
+            let new = s(e, "id").is_empty();
+            let is = |x: &Value| if new { x["pending"] == true && s(x, "question") == s(e, "question") } else { s(x, "id") == s(e, "id") };
+            if !out.iter().any(is) {
                 out.push(e.clone());
             }
         }

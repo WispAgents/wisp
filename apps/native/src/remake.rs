@@ -61,6 +61,7 @@ impl App {
             Ok(v) => me.show_app_in(s(&v, "id"), &id, &name),
             Err(e) => me.say(e),
         });
+        self.say("Starting a task on it".to_owned());
         self.link.cmd("runtime.create", a, For::Then(made));
     }
 

@@ -74,6 +74,8 @@ pub struct Past {
     pub sent: Vec<Sent>,
     /// the words the wisp hasn't answered yet, the newest last
     pub on_way: Vec<OnWay>,
+    /// what was said on a task and has no turn there yet
+    pub soon: Vec<crate::soon::Soon>,
     /// what steers a working agent that hasn't taken it in yet: its task, and its first line
     pub steered: Vec<(String, String)>,
     /// the number of the send being made (0: none is), and how many there were
@@ -419,23 +421,21 @@ impl App {
 
     /// The queue in another order: this one a place up or down.
     pub fn move_queued(&mut self, id: &str, item: &str, by: isize) {
-        let Some(o) = self.open_of(id) else { return };
-        let mut order: Vec<String> = o.queue().into_iter().map(|q| q.0).collect();
+        let mut order: Vec<String> = self.queue_of(id).into_iter().map(|q| q.0).collect();
         let Some(at) = order.iter().position(|x| x == item) else { return };
         let Some(to) = at.checked_add_signed(by).filter(|t| *t < order.len()) else { return };
         order.swap(at, to);
-        self.on(id).cmd("runtime.queue.order", json!({ "id": id, "order": order }), For::Other);
+        self.press(id, "runtime.queue.order", json!({ "id": id, "order": order }), "");
     }
 
     /// Dropped on another: before it, or after.
     pub fn land_queued(&mut self, id: &str, item: &str, on: &str, after: bool) {
-        let Some(o) = self.open_of(id) else { return };
-        let was: Vec<String> = o.queue().into_iter().map(|q| q.0).collect();
+        let was: Vec<String> = self.queue_of(id).into_iter().map(|q| q.0).collect();
         let mut order: Vec<String> = was.iter().filter(|x| *x != item).cloned().collect();
         let Some(at) = order.iter().position(|x| x == on) else { return };
         order.insert(at + usize::from(after), item.to_owned());
         if order != was {
-            self.on(id).cmd("runtime.queue.order", json!({ "id": id, "order": order }), For::Other);
+            self.press(id, "runtime.queue.order", json!({ "id": id, "order": order }), "");
         }
     }
 
@@ -443,7 +443,7 @@ impl App {
         use crate::desk::{Kind, Sheet, field};
         let (id, item) = (id.to_owned(), item.to_owned());
         let sheet = Sheet::new("Change what it gets next", "Save", move |a, v| {
-            a.on(&id).cmd("runtime.queue.text", json!({ "id": id, "itemId": item, "text": s(&v, "text") }), For::Other);
+            a.press(&id, "runtime.queue.text", json!({ "id": id, "itemId": item, "text": s(&v, "text") }), "");
             a.sheet = None;
         });
         self.open_sheet(sheet.with(field("text", "", Kind::Area).is(&crate::suggest::decoded(words)).must()), tx);
@@ -452,7 +452,7 @@ impl App {
     /// What you can do with a message that waits.
     pub fn queue_menu(&mut self, id: &str, item: &str, words: &str, at: rune::PointerPress, tx: &mut Tx) {
         use rune::{PopupItem, PopupMenu};
-        let order: Vec<String> = self.open_of(id).map_or_default(|o| o.queue().into_iter().map(|q| q.0).collect());
+        let order: Vec<String> = self.queue_of(id).into_iter().map(|q| q.0).collect();
         let place = order.iter().position(|x| x == item).unwrap_or(0);
         let above = place.checked_sub(1).and_then(|i| order.get(i)).cloned();
         let menu = PopupMenu::new()
@@ -468,16 +468,16 @@ impl App {
         tx.popup_menu(menu, at, move |a: &mut Self, got: Option<&str>, tx: &mut Tx| {
             let one = json!({ "id": id, "itemId": item });
             match got {
-                Some("now") => a.on(&id).cmd("runtime.queue.sendNow", one, For::Said("It stops what it's doing and reads this".to_owned())),
+                Some("now") => a.press(&id, "runtime.queue.sendNow", one, "It stops what it's doing and reads this"),
                 Some("edit") => a.edit_queued(&id, &item, &words, tx),
                 Some("up") => a.move_queued(&id, &item, -1),
                 Some("down") => a.move_queued(&id, &item, 1),
                 Some("join") => {
                     if let Some(up) = &above {
-                        a.on(&id).cmd("runtime.queue.merge", json!({ "id": id, "ids": [up, item] }), For::Other);
+                        a.press(&id, "runtime.queue.merge", json!({ "id": id, "ids": [up, item] }), "");
                     }
                 }
-                Some("drop") => a.on(&id).cmd("runtime.queue.cancel", one, For::Other),
+                Some("drop") => a.press(&id, "runtime.queue.cancel", one, ""),
                 _ => {}
             }
         });

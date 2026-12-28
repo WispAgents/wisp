@@ -403,7 +403,10 @@ impl App {
                 self.clear_box();
             }
             ("btw", false) if !words.is_empty() => {
-                self.on(&id).cmd("runtime.btw", json!({ "id": id, "question": words }), For::Aside(id.clone()));
+                if let Some(o) = self.open.as_mut().filter(|o| o.task == id) {
+                    o.asked.push(json!({ "question": words }));
+                }
+                self.on(&id).cmd("runtime.btw", json!({ "id": id, "question": words }), For::Aside(id.clone(), words.clone()));
                 self.clear_box();
             }
             ("side", false) => {

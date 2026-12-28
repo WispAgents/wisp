@@ -286,7 +286,8 @@ impl App {
     fn connector_event(&mut self, id: &str, old: Option<(String, Value)>) {
         let from = id.to_owned();
         self.reads.remove("events");
-        self.then("", "connectors.events", json!({ "id": id }), move |a, r| match r {
+        let what = old.as_ref().map_or_else(String::new, |o| o.0.clone());
+        self.then_told_for(&what, "", "connectors.events", json!({ "id": id }), move |a, r| match r {
             Ok(v) if v.get("events").and_then(Value::as_array).is_some_and(|l| !l.is_empty()) => {
                 a.reads.entry("events".to_owned()).or_default().v = Some(v);
                 a.next_form = Some((from, old));
@@ -299,7 +300,7 @@ impl App {
     /// What this task was asked and ran on, as a prompt to use again: the form opens filled.
     pub fn keep_prompt(&mut self, id: &str) {
         let title = self.task(id).map_or("", |t| s(t, "title")).to_owned();
-        self.then(id, "runtime.spec", json!({ "id": id }), move |a, r| match r {
+        self.then_told(id, "runtime.spec", json!({ "id": id }), move |a, r| match r {
             Ok(mut v) => {
                 (v["title"], v["project"]) = (json!(title), v["cwd"].clone());
                 a.next_recipe = Some(v);
@@ -427,7 +428,7 @@ impl App {
 
     fn fire(&mut self, name: &str) {
         let n = name.to_owned();
-        self.then("", "automations.trigger.fire", json!({ "name": name }), move |a, r| {
+        self.then_told("", "automations.trigger.fire", json!({ "name": name }), move |a, r| {
             match r {
                 Ok(v) if !s(&v, "session").is_empty() => a.say(format!("{n} started a task")),
                 Ok(v) if !s(&v, "why").is_empty() => a.say(s(&v, "why").to_owned()),
@@ -440,7 +441,7 @@ impl App {
 
     /// Asks, then shows the answer in a box to read.
     fn look(&mut self, title: &'static str, cmd: &str, args: Value, says: fn(&Value) -> String) {
-        self.then("", cmd, args, move |a, r| match r {
+        self.then_told("", cmd, args, move |a, r| match r {
             Ok(v) => a.sheet = Some(Sheet::new(title, "", |_, _| {}).note(says(&v))),
             Err(e) => a.say(e),
         });
