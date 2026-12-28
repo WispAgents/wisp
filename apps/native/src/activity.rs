@@ -148,7 +148,7 @@ impl App {
         self.keep();
     }
 
-    /// Opens something an answer gave you; a doc is read where it was given.
+    /// Opens something an answer gave you.
     pub fn open_made(&mut self, m: &Made, tx: &mut Tx) {
         let id = self.draft_key().to_owned();
         match m.kind {
@@ -164,6 +164,14 @@ impl App {
             Kind::Page if self.show_page(&m.at) => {}
             Kind::Page if m.at.starts_with("http") => self.go_out(&id, &m.at),
             Kind::Thing if self.thing(&m.at).is_some() => self.open_thing(&m.at),
+            Kind::Doc => {
+                let is = |b: &&Value| s(b, "type") == "doc" && s(b, "path") == m.at;
+                let b = self.turns_of(&id).iter().find(|t| t.id == m.turn).and_then(|t| t.blocks.iter().find(is)).cloned();
+                match b {
+                    Some(b) => self.read_doc(&id, &b, tx),
+                    None => self.to_answer(&m.turn, tx),
+                }
+            }
             _ => self.to_answer(&m.turn, tx),
         }
     }

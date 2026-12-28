@@ -65,6 +65,7 @@ pub fn view(app: &App, id: &str, b: &Value, i: usize, last: bool, l: &Look) -> E
                     .child(words("text", s(b, "text"), theme::row(), l.t.ink).grow(1.0).min_w(0.0)),
             )
         }
+        "doc" => super::doc::card(id, b, c, l),
         "checklist" | "steps" => list_of(b, c, l),
         "tests" => super::rich::tests(b, c, l),
         "files" | "tree" => titled(c).children(items(b).enumerate().map(|(n, x)| {
@@ -267,10 +268,6 @@ fn more(app: &App, id: &str, b: &Value, c: El, l: &Look) -> El {
         "flow" => flow(b, c, l),
         "map" => super::rich::places(b, c, l),
         "graph" => super::rich::graph(b, c, l),
-        "doc" => {
-            let c = c.child(words("path", s(b, "path"), theme::CODE, l.t.mut_));
-            if s(b, "text").is_empty() { c } else { c.child(md("doc", s(b, "text"), l)) }
-        }
         "task" => {
             let to = s(b, "id").to_owned();
             let t = app.task(&to);

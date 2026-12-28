@@ -27,6 +27,7 @@ pub mod crossing;
 pub mod cutoff;
 pub mod desk;
 pub mod devices;
+pub mod doc;
 pub mod door;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod duplex;
@@ -290,6 +291,7 @@ pub(crate) fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
     if s.sheet.is_some() || s.login.is_some() || s.keys_of.is_some() || s.card.is_some() {
         match &e.key {
             Key::Escape if s.pop.is_some() => s.close_pop(),
+            Key::Escape if s.noting.is_some() => s.drop_note(),
             Key::Escape if s.sheet.is_some() => s.shut_sheet(),
             Key::Escape if s.login.is_some() => s.end_login(),
             Key::Escape if s.card == Some(ui::Card::Grid) => s.end_grid(),

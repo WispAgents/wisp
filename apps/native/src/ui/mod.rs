@@ -26,6 +26,7 @@ mod cutoff;
 pub mod desk;
 mod device;
 mod dictate;
+pub(crate) mod doc;
 pub mod ends;
 pub mod file;
 pub mod films;
@@ -227,6 +228,8 @@ pub enum Card {
     Check,
     /// a doc of My Stuff, whole
     Reader,
+    /// one of an answer, whole
+    Doc,
     /// an app to be made
     Make,
     /// a task's links
@@ -409,12 +412,14 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     base = base.children(call::window(app, &look));
     base = base.children(crew::beside(app, &look));
     base = base.children(app.pocket.open.then(|| pocket::list(app, &look)));
-    base = base.children(remarks::bar(app, &look));
+    // a document covers the page: what's said about its words goes over it
+    let said_over = app.reading_doc().is_some();
+    if !said_over {
+        base = base.children(remarks::bar(app, &look));
+    }
     base = base.children(pad_tools::view(app, &look));
-    if app.noting.is_some() {
+    if app.noting.is_some() && !said_over {
         base = base.child(over("note-over").child(scrim(App::drop_note)).children(remarks::writer(app, &look)));
-    } else {
-        base = base.children(remarks::writer(app, &look));
     }
     // code of plugins that runs with nothing to see
     base = base.children(
@@ -453,6 +458,9 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         root = root.child(ask::view(app, a, &look));
     }
     root = root.children(card(app, &look));
+    if app.noting.is_some() && said_over {
+        root = root.child(over("note-over").child(scrim(App::drop_note)).children(remarks::writer(app, &look)));
+    }
     if let Some(k) = &app.keys_of {
         root = root.child(agents::keys(app, k, &look));
     }
@@ -526,6 +534,7 @@ fn card(app: &App, look: &Look) -> Option<El> {
         Card::Rounds => rounds::view(app, look),
         Card::Started => context::view(app, look),
         Card::Reader => stuff::reader(app, look),
+        Card::Doc => doc::reader(app, look),
         Card::Face => member::make_over(app, look),
         Card::Share => share::view(app, look),
         Card::Make => stuff::make(app, look),
