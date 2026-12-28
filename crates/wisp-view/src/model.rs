@@ -106,11 +106,18 @@ pub fn is_call(t: &Value) -> bool {
 }
 
 impl Tasks {
+    /// Whether it's read from the task it's part of. A side discussion of a task on another computer that isn't in
+    /// sight stands by itself: nothing here would lead to it.
+    fn under_another(&self, t: &Value) -> bool {
+        let away = is_side(t) && t.pointer("/sideOf/on").is_some_and(|on| on != "") && !self.rows.contains_key(s(t, "parentId"));
+        !away && (truthy(t, "parentId") || truthy(t, "parent_id"))
+    }
+
     /// All that decides where a task is in [`Self::ordered`]: the same before and after a change, nothing moved.
     pub fn place(&self, id: &str) -> Option<Place> {
         let t = self.rows.get(id)?;
         let sec = Section::of(t);
-        let sub = truthy(t, "parentId") || truthy(t, "parent_id");
+        let sub = self.under_another(t);
         Some((sec, sub, project_of_row(t, &self.projects.list).map(|p| p.id.clone()), sort_key(sec, id, t, &self.order)))
     }
 
@@ -120,7 +127,7 @@ impl Tasks {
         let mut v: Vec<(Section, &String, &Value)> = self
             .rows
             .iter()
-            .filter(|(_, t)| !truthy(t, "parentId") && !truthy(t, "parent_id"))
+            .filter(|(_, t)| !self.under_another(t))
             .filter(|(_, t)| project.is_none_or(|p| project_of_row(t, &self.projects.list).is_some_and(|x| x.id == p)))
             .map(|(id, t)| (Section::of(t), id, t))
             .collect();
@@ -612,6 +619,19 @@ impl Transcript {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_side_of_a_task_that_isnt_in_sight_stands_by_itself() {
+        let row = |v: Value| Row { e: "session".to_owned(), id: s(&v, "id").to_owned(), v };
+        let side = |id: &str, on: &str| {
+            row(serde_json::json!({ "id": id, "parentId": "t", "sideOf": { "id": "t", "on": on }, "state": "review" }))
+        };
+        let mut t = Tasks::default();
+        t.fold(Some(vec![side("far", "studio"), side("near", "")]), Vec::new());
+        assert_eq!(t.ordered(None).iter().map(|x| x.1.as_str()).collect::<Vec<_>>(), ["far"]);
+        t.fold(Some(vec![side("far", "studio"), row(serde_json::json!({ "id": "t", "state": "review" }))]), Vec::new());
+        assert_eq!(t.ordered(None).iter().map(|x| x.1.as_str()).collect::<Vec<_>>(), ["t"]);
+    }
 
     /// y a n answered every ask: a question's options aren't allow / always / deny, so only an approval takes them.
     #[test]

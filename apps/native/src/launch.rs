@@ -339,6 +339,9 @@ impl App {
         let Some(x) = self.past.took(n) else {
             return self.refused(if why == HOLD { "Your plan is near its limit".to_owned() } else { why });
         };
+        if crate::beside::about(&x.key) == Some(self.draft_key()) {
+            self.panel.asked = None;
+        }
         if let Some(p) = x.to.clone() {
             self.moves.insert(x.key.clone(), p);
         }
@@ -365,6 +368,10 @@ impl App {
             if !x.pins.is_empty() {
                 self.notes_back(&x.key, x.pins);
             }
+        }
+        // the line that offers to send it anyway is over the main box only
+        if why == HOLD && crate::beside::about(&x.key).is_some() {
+            return self.refused("Your plan is near its limit. Pick another agent for it, or ask again later".to_owned());
         }
         if why != HOLD {
             return self.refused(why);

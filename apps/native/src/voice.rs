@@ -297,14 +297,19 @@ impl App {
     /// The microphone: listens in the box on screen.
     pub fn dictate(&mut self) {
         let key = self.draft_key().to_owned();
+        self.dictate_for(&key);
+    }
+
+    /// The same, in the box that `key` names.
+    pub fn dictate_for(&mut self, key: &str) {
         self.voice = None;
-        self.dictate_in(&key);
-        self.focus = Some("prompt");
+        self.dictate_in(key);
+        self.focus = Some(self.field_of(key));
     }
 
     /// Done: the last words are on their way, or it's kept as it was said when they're here.
     pub fn dictated_all(&mut self) {
-        self.focus = Some("prompt");
+        self.focus = Some(self.voice.as_ref().map_or("prompt", |v| self.field_of(&v.key)));
         match self.voice.as_mut() {
             Some(v) if matches!(v.phase, Phase::Coming(_) | Phase::Listening) => {
                 v.phase = Phase::Ending;
@@ -321,7 +326,7 @@ impl App {
         // also one that was stopping: nobody waits for its last words
         v.stop.store(DROPPED, Relaxed);
         if v.key != crate::anywhere::KEY {
-            self.focus = Some("prompt");
+            self.focus = Some(self.field_of(&v.key));
         }
         let Some(d) = self.drafts.get_mut(&v.key) else { return };
         let Some((now, caret)) = v.typed.without(&d.text) else { return };
@@ -397,14 +402,18 @@ impl App {
     /// The one that types in the box on screen.
     #[must_use]
     pub fn listening(&self) -> Option<&Voice> {
-        self.voice.as_ref().filter(|v| v.key == self.draft_key())
+        self.voice.as_ref().filter(|v| v.key == self.draft_key() || self.side_box().as_ref() == Some(&v.key))
     }
 
     pub fn dictated(&mut self, n: u64, h: Heard) {
-        let here = self.draft_key().to_owned();
+        let (here, beside) = (self.draft_key().to_owned(), self.side_box());
         let Some(v) = self.voice.as_mut().filter(|v| v.n == n) else { return };
         // you went somewhere else: nobody is dictating there
-        if v.key != here && v.key != crate::anywhere::KEY && matches!(v.phase, Phase::Coming(_) | Phase::Listening) {
+        if v.key != here
+            && beside.as_ref() != Some(&v.key)
+            && v.key != crate::anywhere::KEY
+            && matches!(v.phase, Phase::Coming(_) | Phase::Listening)
+        {
             v.phase = Phase::Ending;
             v.stop.store(STOPS, Relaxed);
         }

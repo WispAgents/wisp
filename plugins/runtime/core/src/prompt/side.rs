@@ -19,11 +19,16 @@ pub fn side_ask(text: &str) -> Option<String> {
 pub struct SideOf<'a> {
     pub id: &'a str,
     pub title: &'a str,
+    /// the computer the main task is on, when it isn't this one ('' when it is)
+    pub on: &'a str,
 }
 
 /// The system prompt's part for a side discussion. `session_tool`: how the harness names `wisp_session` ('' without
 /// wisp's tools).
 pub fn side_note(of: SideOf<'_>, session_tool: &str) -> String {
+    if !of.on.is_empty() {
+        return away_note(of);
+    }
     let tool = if session_tool.is_empty() { String::new() } else { format!("`{session_tool}` with id {} reads its whole record.", of.id) };
     let read = format!("`git status`, `git diff`, `git log` show what it changed. {tool}");
     let open = format!(
@@ -39,6 +44,19 @@ pub fn side_note(of: SideOf<'_>, session_tool: &str) -> String {
 - Reset, stash, rebase and force-push take the main task's uncommitted work with them: do one only when the user asked for it.
 {latest}
 - Answer as for any wisp task, wisp presentation block included."
+    )
+}
+
+/// The same, for a main task on another computer: its folder isn't here, and nothing here can read it.
+fn away_note(of: SideOf<'_>) -> String {
+    format!(
+        "\n\n# wisp side discussion\n\nThis task is a side discussion about another wisp task, the main task “{}”, which runs on another computer ({}). Another agent run does the main task's work there; here you talk it over with the user: explain what it did and why, review it, weigh options, plan what to ask it next.
+
+- You work in a checkout of the same project on this computer. Only what the main task pushed can be here: if a change it made is missing, say so, never guess at it.
+- You can do anything a task of the user's own can: run commands, tests, builds and the app, edit files, commit, push and open pull requests. What you change stays on this computer until it's pushed.
+- You can't read the main task or message it from here. Every message from the user starts with how it stood when this discussion began; it may have moved on since.
+- Answer as for any wisp task, wisp presentation block included.",
+        of.title, of.on
     )
 }
 
@@ -61,5 +79,15 @@ pub fn side_prompt(main: Option<MainTask<'_>>, text: &str, now_ms: i64, render: 
             "## The main task now\n\n_The main task was deleted: only what was said here, and its folder as it is, are left._".to_owned()
         }
     };
+    under(&head, text)
+}
+
+/// The same for a main task on another computer: `stands` is how it stood when the discussion began.
+pub fn away_prompt(of: SideOf<'_>, stands: &str, text: &str) -> String {
+    let stands = if stands.trim().is_empty() { "_Nothing had run on it yet._" } else { stands.trim() };
+    under(&format!("## The main task when this discussion began: “{}”, on {}\n\n{stands}", of.title, of.on), text)
+}
+
+fn under(head: &str, text: &str) -> String {
     format!("{head}\n\n---\n\n## The user, in this side discussion\n\n{text}")
 }

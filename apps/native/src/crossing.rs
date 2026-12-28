@@ -55,7 +55,7 @@ impl App {
     /// Sends these words to the picked computer. False: they stay in the box, and why is said.
     pub fn cross(&mut self, id: &str, text: &str, goal: Option<&str>, files: &[Value]) -> bool {
         let (to, Some(t)) = (self.goes_on(id), self.task(id).cloned()) else { return false };
-        let (name, place) = (self.project(&t), self.name_of(&to));
+        let name = self.project(&t);
         let path = s(&t, "cwd").to_owned();
         if path.is_empty() {
             self.say("This task has no project, so there's nothing to go on with there. Start a new one on it".to_owned());
@@ -80,10 +80,72 @@ impl App {
             extra: Extra::default(),
             anyway: self.past.anyway,
             n: self.past.n,
+            side: false,
         };
         self.off(id, text);
+        self.fetch_from(id, name, path, going);
+        true
+    }
+
+    /// A side discussion of `lead`, on the computer picked for it. The task itself goes on where it is.
+    pub(crate) fn cross_side(&mut self, lead: &str, mut args: Value, files: Vec<Value>, n: u64) {
+        let key = crate::beside::draft_of(lead);
+        let Some(t) = self.task(lead).cloned() else { return };
+        let (to, name, run) = (self.goes_on(&key), self.project(&t), self.run_of(&key));
+        let from = self.where_is(lead);
+        let on = if from == "This computer" { "another computer" } else { &from };
+        let (asked, last) = self.said_there(lead);
+        args["ext"] = json!({ "wisp.runtime": {
+            "sideOf": { "id": lead, "title": s(&t, "title"), "on": on },
+            "sideStands": stands(&asked, &last, s(&t, "branch")).trim(),
+        } });
+        // nothing there knows the task: what it runs as is said whole
+        for (k, v) in [("agent", &run.agent), ("model", &run.model), ("effort", &run.effort), ("mode", &run.mode)] {
+            if !v.is_empty() {
+                args[k] = json!(v);
+            }
+        }
+        args["mode"] = json!(self.mode_of(&key));
+        let path = s(&t, "cwd").to_owned();
+        let own = !path.is_empty() && self.own_tree(&name);
+        args["worktree"] = json!(own);
+        let going = Going { text: String::new(), args, files, place: to.clone(), extra: Extra::default(), anyway: false, n, side: true };
+        if path.is_empty() {
+            let (Some(from), Some(to)) = (self.link_to(&self.place_of(lead)), self.link_to(&to)) else {
+                return self.sent_back(n, "That computer isn't here any more".to_owned());
+            };
+            return self.files_along(from, to, lead.to_owned(), String::new(), 0, going);
+        }
+        self.fetch_from(lead, name, path, going);
+    }
+
+    /// It begins there, beside the task it's about.
+    fn side_there(lead: &str, to: &Link, cwd: &str, mut g: Going) {
+        if !cwd.is_empty() {
+            g.args["cwd"] = json!(cwd);
+        }
+        if !g.files.is_empty() {
+            g.args["attachments"] = json!(g.files);
+        }
+        let now = crate::state::now_ms();
+        let title = crate::ui::home::first_line(&crate::suggest::decoded(s(&g.args, "prompt")));
+        let mut row = json!({
+            "title": title, "state": "running", "status": "info", "turnCount": 0, "parentId": lead,
+            "sideOf": g.args.pointer("/ext/wisp.runtime/sideOf"), "agent": g.args["agent"], "model": g.args["model"],
+            "mode": g.args["mode"], "cwd": cwd, "createdAt": now, "updatedAt": now,
+        });
+        if let Place::Far(m) = &g.place {
+            row[crate::far::FROM] = json!(m);
+        }
+        let made = Self::side_made(lead, g.n, Some(row));
+        to.cmd("runtime.create", g.args, made);
+    }
+
+    /// Asks where the project comes from, then gets it there.
+    fn fetch_from(&mut self, id: &str, name: String, path: String, going: Going) {
+        let (to, place) = (going.place.clone(), self.name_of(&going.place));
         self.say(format!("Getting {name} ready on {place}"));
-        let (me, n) = (id.to_owned(), self.past.n);
+        let (me, n, cwd) = (id.to_owned(), going.n, path.clone());
         let came = Then::new(move |a: &mut Self, r: Result<Value, String>| {
             let v = match r {
                 Ok(v) => v,
@@ -94,8 +156,7 @@ impl App {
             }
             a.fetch_there(&me, &to, &name, &v, path, going);
         });
-        self.on(id).cmd("git.origin", json!({ "path": s(&t, "cwd") }), For::Then(came));
-        true
+        self.on(id).cmd("git.origin", json!({ "path": cwd }), For::Then(came));
     }
 
     fn fetch_there(&mut self, id: &str, to: &Place, name: &str, from: &Value, path: String, going: Going) {
@@ -126,6 +187,9 @@ impl App {
     /// The files you added are kept by the computer the task was on: each is sent over, then the task begins.
     fn files_along(&mut self, from: Link, to: Link, id: String, cwd: String, at: usize, mut going: Going) {
         let Some(f) = going.files.get(at).cloned() else {
+            if going.side {
+                return Self::side_there(&id, &to, &cwd, going);
+            }
             // two agents on one job would undo each other
             if self.task(&id).is_some_and(|t| matches!(s(t, "state"), "running" | "starting" | "queued")) {
                 self.stop(&id);
@@ -152,10 +216,16 @@ impl App {
 
     /// What the agent there has to know: it has seen none of this.
     fn what_stands(&self, id: &str, t: &Value, text: &str) -> String {
+        let (asked, last) = self.said_there(id);
+        handed(&self.where_is(id), s(t, "title"), &asked, &last, s(t, "branch"), text)
+    }
+
+    /// What the task was first asked, and its last answer.
+    fn said_there(&self, id: &str) -> (String, String) {
         let turns = self.turns_of(id);
         let asked = turns.first().map_or_else(String::new, |x| crate::suggest::decoded(&x.prompt));
         let last = turns.iter().rev().map(|x| x.answer.trim()).find(|x| !x.is_empty()).unwrap_or_default();
-        handed(&self.where_is(id), s(t, "title"), &asked, last, s(t, "branch"), text)
+        (asked, last.to_owned())
     }
 }
 
@@ -171,6 +241,13 @@ const MARK: &str = "\n\n---\nThis goes on from the task \"";
 fn handed(from: &str, title: &str, asked: &str, last: &str, branch: &str, text: &str) -> String {
     let from = if from == "This computer" { "another computer" } else { from };
     let mut out = format!("{text}{MARK}{title}\", which ran on {from}. You haven't seen it, so here is where it stands.");
+    out.push_str(&stands(asked, last, branch));
+    out.push_str("\n\nOnly what was pushed is here. Say so if something it changed is missing.");
+    out
+}
+
+fn stands(asked: &str, last: &str, branch: &str) -> String {
+    let mut out = String::new();
     if !asked.trim().is_empty() {
         let _ = write!(out, "\n\nIt began with:\n{}", asked.trim());
     }
@@ -182,7 +259,6 @@ fn handed(from: &str, title: &str, asked: &str, last: &str, branch: &str, text: 
     if !branch.is_empty() {
         let _ = write!(out, "\n\nIts work was on the branch `{branch}`. If origin has that branch, check it out first.");
     }
-    out.push_str("\n\nOnly what was pushed is here. Say so if something it changed is missing.");
     out
 }
 

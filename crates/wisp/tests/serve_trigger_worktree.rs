@@ -59,5 +59,7 @@ async fn a_project_trigger_hears_its_tasks_in_a_worktree() {
         assert!(at.elapsed() < std::time::Duration::from_secs(60), "its task.done is tried: {tried}");
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     };
-    assert_eq!(mine["result"], "would start", "the project's trigger hears its worktree task: {tried}");
+    // the trigger itself may have it before we ask: it takes only an event that's for it
+    let took = mine["why"].as_str().is_some_and(|w| w.starts_with("it already took this event"));
+    assert!(took || mine["result"] == "would start", "the project's trigger hears its worktree task: {tried}");
 }

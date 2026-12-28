@@ -1,6 +1,6 @@
 //! The Side tab (ADR-0241): one of a task's side discussions, and a line over it that says which and picks another.
 
-use rune::{El, PopupItem, PopupMenu, col, el, row, text, text_input};
+use rune::{El, PopupItem, PopupMenu, col, el, row, text};
 use serde_json::Value;
 use wisp_view::model::s;
 
@@ -101,24 +101,10 @@ fn blank(app: &App, id: &str, l: &Look) -> El {
         .center()
         .px(32.0)
         .child(text(says).font(theme::row()).color(l.t.mut_).wrap().max_w(300.0).align(rune::Align::Center));
-    let key = draft_of(id);
-    let Some(d) = app.drafts.get(&key) else { return c.child(says) };
-    let hint = "Ask on the side";
-    let words = text_input(d, app.shape.prompt.typed())
-        .key("side-new")
-        .spellcheck(app.spells)
-        .label(hint)
-        .placeholder(hint, l.t.mut_)
-        .color(l.t.ink)
-        .grow(1.0)
-        .min_w(0.0)
-        .wrap()
-        .min_h(app.shape.prompt.least().min(160.0))
-        .on_edit_opt(move |s: &mut App| s.drafts.get_mut(&key))
-        .on_submit(|s: &mut App, _: &mut rune::Tx| s.send_side());
-    let empty = d.text.trim().is_empty();
-    c.child(says)
-        .child(col().w_full().px(16.0).pb(16.0 + if l.phone { l.bottom } else { 0.0 }).child(super::prompt::plain(app, words, empty, l)))
+    // inside the panel the room is the panel's
+    let look = Look { width: super::panel::width(app, l.width - l.side) + l.side, trail: 0.0, ..*l };
+    let below = 16.0 + if l.phone { l.bottom } else { 0.0 };
+    c.child(says).child(col().w_full().px(16.0).pb(below).child(super::prompt::small(app, &draft_of(id), &look)))
 }
 
 #[cfg(test)]

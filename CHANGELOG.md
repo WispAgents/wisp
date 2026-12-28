@@ -15,6 +15,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **A question from an agent is on a card.** One that waits for you says *Needs your answer* over the question and its answers.
   Once you answer, the card keeps the question and the answer you picked. It's the same for a question the agent stops to ask and
   one its answer ends with, in the app on computers and phones, in the browser and in the terminal app.
+- **A new side discussion has the box any task has.** Pick its agent, model, thinking and mode, the computer it runs on, attach
+  files (or paste and drop them) and dictate; it was only a line to type in. Until you pick, it runs as its task does. On another
+  computer it starts from what's pushed and is told how the task stands, the task itself goes on, and the discussion stays in the
+  task's Side tab. A mode you pick for a side discussion is now the one it runs in: it always ran in its task's. The box of one
+  that's already there takes files and dictation too. In the app on computers and phones, and in the browser.
 - **Full auto shows you what Claude Code still asks about.** Claude Code has safety checks of its own that ask for your yes even in
   Full auto. wisp refused those without a word; now they're the same card as in Edits: *Allow*, *Always allow in this task* or
   *Deny*. Unanswered for 30 minutes, the call is denied and the task carries on. Agents no longer send you to an Allow & retry button
@@ -37,6 +42,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Claude Code checks the command the agent wrote.** wisp put each Bash command in a script of its own to keep long output in a file,
+  and Claude Code judged the script: an `rm -rf ./*` it asks about ran without a question, and your own allow and deny rules didn't
+  see the command. wisp now steps in only after Claude Code lets the command run. On Windows, Claude Code cuts long output itself.
 - **What you press answers at once.** A suggested follow-up, an option or a next step is your message in the conversation the moment
   you press it; it used to wait a second or two for the wisp, with nothing on screen. So is what you send from the box to a task at
   rest. If it's refused, the suggestion is back and the reason is said.

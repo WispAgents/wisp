@@ -469,7 +469,7 @@ async fn fake_cli(mut io: SimIo) -> Exit {
             (
                 format!("{name}.tool"),
                 vec![
-                    json!({"type":"tool","kind":"run","label":"Run tests","detail":"npm test","id":"c1"}),
+                    json!({"type":"tool","kind":"run","label":"Run tests","id":"c1"}),
                     json!({"type":"tool_output","id":"c1","text":"ok"}),
                 ],
             ),
