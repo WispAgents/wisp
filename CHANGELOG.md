@@ -12,6 +12,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **A question from an agent is on a card.** One that waits for you says *Needs your answer* over the question and its answers.
+  Once you answer, the card keeps the question and the answer you picked. It's the same for a question the agent stops to ask and
+  one its answer ends with, in the app on computers and phones, in the browser and in the terminal app.
 - **Tasks message each other freely.** A task no longer stops after 3 turns on other tasks' messages or 10 messages an hour until
   you write to it. Subagents can send and get messages too, and a message to an archived task brings it back. It's on by default;
   Settings → *Tasks may message each other* turns it off.

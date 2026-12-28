@@ -611,13 +611,16 @@ pub fn transcript(app: &App, t: &Transcript, w: u16) -> (Vec<Line<'static>>, Vec
                         // an answered question marks its pick: the prompt of the turn that replied (a check-in in between doesn't)
                         let next = turns[k + 1..].iter().find(|n| super::model::replies(s(n, "by")));
                         let next = next.map(|n| s(n, "prompt")).filter(|p| !p.is_empty());
-                        match next.filter(|_| s(b, "type") == "question") {
-                            Some(p) => {
-                                let mut q = b.clone();
+                        if s(b, "type") == "question" {
+                            let mut q = b.clone();
+                            if let Some(p) = next {
                                 q["picked"] = Value::from(p);
-                                answer.extend(app.reg.render_block(&q, w, th));
                             }
-                            None => answer.extend(app.reg.render_block(b, w, th)),
+                            // on a card, as the one it stops for
+                            let lines = wrap_all(app.reg.render_block(&q, w.saturating_sub(4), th), wu.saturating_sub(4));
+                            answer.extend(card(app, lines.into_iter().map(|l| l.spans).collect(), wu, th.bg2));
+                        } else {
+                            answer.extend(app.reg.render_block(b, w, th));
                         }
                     }
                 }

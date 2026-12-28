@@ -81,3 +81,63 @@ fn a_question_keeps_its_answers_until_you_reply() {
         }
     }
 }
+
+#[test]
+fn a_question_you_answered_keeps_its_answer_in_its_card() {
+    let row = |e: &str, id: &str, v| Row { e: e.to_owned(), id: id.to_owned(), v };
+    let task = json!({ "id": "t", "agent": "claude", "state": "idle", "title": "Fix the login", "created_at": 1, "updated_at": 2,
+        "body": { "cwd": "/code/web" }, "summary": { "project": "web", "status": "done" } });
+    let ask = json!([{ "type": "question", "question": "What next?", "options": [{ "label": "The loop", "reply": "Build the loop" }] }]);
+    let turn = |i: usize, prompt: &str, blocks: serde_json::Value| {
+        json!({ "id": format!("u{i}"), "idx": i, "session_id": "t", "status": "done", "by": "user", "prompt": prompt, "started_at": i + 1,
+            "answer": "Done.", "presentation": { "blocks": blocks } })
+    };
+    let step = |n: usize, tool: &str, label: &str| {
+        let body = json!({ "kind": "tool", "tool": tool, "label": label, "detail": "" });
+        row("event", &n.to_string(), json!({ "id": n, "seq": n, "t": n, "kind": "tool", "turn_id": "u0", "session_id": "t", "body": body }))
+    };
+    for size in SIZES {
+        for (reply, picked) in [("Build the loop", true), ("Neither, stop here", false)] {
+            let mut rt = Runtime::new(App::with(Link::offline()), ui::view, size, Env::new(true, 2.0));
+            let task = task.clone();
+            let rows = vec![
+                row("session", "t", task.clone()),
+                row("turn", "u0", turn(0, "Fix it", ask.clone())),
+                row("turn", "u1", turn(1, reply, json!([]))),
+                step(1, "ask", "Asked you: Which **branch**?"),
+                step(2, "answer", "You answered: main"),
+            ];
+            rt.update(move |s, _| {
+                s.hear(vec![News::Snapshot("list".to_owned(), vec![row("session", "t", task)])]);
+                s.go(Page::Task("t".to_owned()));
+                s.hear(vec![News::Snapshot("session:t".to_owned(), rows)]);
+            });
+            for _ in 0..30 {
+                rt.frame(0.02);
+            }
+            let keys: Vec<String> =
+                rt.elements().iter().filter(|e| !e.exiting).filter_map(|e| e.key.as_deref().map(str::to_owned)).collect();
+            let count = |k: &str| keys.iter().filter(|x| *x == k).count();
+            assert!(keys.iter().any(|k| k.starts_with("asked-")), "{size:?}: the one it stopped for: {keys:?}");
+            assert!(!keys.iter().any(|k| k.starts_with("r-")), "{size:?}: its answer is told once");
+            assert_eq!(count("picked"), 1 + usize::from(picked), "{size:?} {reply}: {keys:?}");
+        }
+    }
+}
+
+#[test]
+fn the_card_has_your_answer_as_you_press_it() {
+    for size in SIZES {
+        let mut live = asking(size, "Which branch?");
+        let mut done = asked_then(size, false, &[]);
+        for (rt, key) in [(&mut live, "answer-0"), (&mut done, "o0")] {
+            let r = at(rt, key).unwrap();
+            rt.pointer_down(r[0] + r[2] / 2.0, r[1] + r[3] / 2.0);
+            rt.pointer_up(r[0] + r[2] / 2.0, r[1] + r[3] / 2.0);
+            for _ in 0..3 {
+                rt.frame(0.02);
+            }
+            assert!(at(rt, "picked").is_some() && at(rt, key).is_none(), "{size:?} {key}");
+        }
+    }
+}

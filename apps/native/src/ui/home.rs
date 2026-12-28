@@ -644,7 +644,7 @@ pub fn card(app: &App, id: &str, t: &Value, l: &Look) -> El {
         if app.is_trying(id) {
             card = card.child(row().key("said").child(super::shine("Telling it", theme::row(), l)));
         } else if !options.is_empty() {
-            card = card.child(super::task::answers(app, id, Some(s(a, "id")), &options, l));
+            card = card.child(super::task::answers(id, Some(s(a, "id")), &options, l.t.line, l));
         }
     } else if ready.is_some() {
         let (a, b) = (id.to_owned(), id.to_owned());

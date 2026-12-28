@@ -2367,6 +2367,8 @@ fn an_answered_question_block_marks_its_pick() {
     let text = lines.iter().map(|l| l.spans.iter().map(|s| s.content.as_ref()).collect::<String>()).collect::<Vec<_>>().join("\n");
     assert_eq!(text.matches("  ✓ Add tests").count(), 1, "the first one is answered, by its reply:\n{text}");
     assert!(text.contains("  1 Add div") && text.contains("  2 Add tests"), "the last one is still open:\n{text}");
+    let on_card = lines.iter().filter(|l| l.spans.iter().any(|s| s.content.contains("Which next?") && s.style.bg == Some(a.th.bg2)));
+    assert_eq!(on_card.count(), 2, "each on its card");
     // a number answers it, sending the option's reply as the follow-up (QA r3 nit 7)
     a.focus = Zone::Task;
     let fx = a.key(ch('2'));

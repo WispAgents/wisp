@@ -28,10 +28,26 @@ impl App {
         (self.last_idx(id) == x.after && (x.ask.is_none() || x.ask == asks())).then_some(&x.turn)
     }
 
-    /// This turn's question still waits for you.
+    /// What was just said answers the question it stopped to ask.
     #[must_use]
-    pub fn still_asks(&self, id: &str, turn: &Turn, q: &Value) -> bool {
-        self.just_said(id).is_none() && turn.waits(q, self.turns_of(id))
+    pub fn just_answered(&self, id: &str) -> bool {
+        self.just_said(id).is_some() && self.past.soon.iter().any(|x| x.task == id && x.ask.is_some())
+    }
+
+    /// Which answer to this turn's question you took, by its name: empty when you said something else, nothing while it
+    /// still waits for you.
+    #[must_use]
+    pub fn picked<'a>(&self, id: &str, turn: &Turn, q: &'a Value) -> Option<&'a str> {
+        let all = self.turns_of(id);
+        let said = if turn.waits(q, all) {
+            self.just_said(id)?
+        } else {
+            let Some(said) = all.iter().filter(|t| t.idx > turn.idx && t.replies).min_by_key(|t| t.idx) else { return Some("") };
+            said
+        };
+        let words = crate::ui::task::asked_words(said);
+        let mut options = q.get("options").and_then(Value::as_array).into_iter().flatten();
+        Some(options.find(|o| crate::ui::blocks::reply_of(o).trim() == words.trim()).map_or("", |o| s(o, "label")))
     }
 
     fn last_idx(&self, id: &str) -> i64 {
