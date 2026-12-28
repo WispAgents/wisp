@@ -504,6 +504,8 @@ pub struct App {
     pub pad: crate::pad::Pad,
     /// an answer's small app or video, running over the task
     pub mini: Option<crate::mini::Mini>,
+    /// a document of an answer, read over the page
+    pub doc: Option<crate::doc::Doc>,
     /// what a step printed, whole or unmasked, once you asked for it: by its turn and its number
     pub printed: BTreeMap<(String, u64), String>,
     /// the blocks about a .env file you asked to read as they are: by their turn and place
@@ -964,6 +966,7 @@ impl App {
             pick: Pick::default(),
             pad: crate::pad::Pad::default(),
             mini: None,
+            doc: None,
             printed: BTreeMap::new(),
             bared: BTreeMap::new(),
             judges: Value::Null,

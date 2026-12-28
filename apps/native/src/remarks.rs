@@ -146,7 +146,8 @@ impl App {
     pub fn note_picked(&mut self, tx: &mut Tx) {
         let Some(p) = self.lit.take() else { return };
         let (on, at) = (self.question_of(&p.turn), Some(p.at));
-        self.noting = Some(Noting { on, label: "Answer".to_owned(), quote: p.words, text: TextEdit::new(""), at, was: None });
+        let label = self.reading_doc().map_or("Answer", |d| &d.name).to_owned();
+        self.noting = Some(Noting { on, label, quote: p.words, text: TextEdit::new(""), at, was: None });
         tx.focus_when_shown("remark", false);
     }
 

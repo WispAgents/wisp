@@ -12,6 +12,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **A document in an answer is a preview, not all of it.** A plan or a report an agent gives you shows its first lines in the
+  conversation, with its name and file. Press it to read the whole over the page, where you can copy it, open the file, or select
+  words and comment on them. *Made* in Activity opens it there too. In the app on computers and phones, and in the browser; the
+  terminal app and the CLI already show it as one line.
 - **A goal is a line in the box, not a form.** Press *Goal*, in a new task or a follow-up, and write what has to hold after
   *Until*: it goes with your message when you send. It stays until you send it or press its ×; the form it replaces closed when you
   pressed or typed elsewhere, and in a follow-up it started work without your message. Who checks it is at the end of the
