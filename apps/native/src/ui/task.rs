@@ -547,7 +547,7 @@ pub(super) fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) 
                 s.at.set([p.window_x, p.window_y]);
                 tx.live_only();
             })
-            .on_selection_change(move |s: &mut App, x: &rune::SelectionChange, tx: &mut rune::Tx| s.picking(&me, x, tx));
+            .on_selection_change(move |s: &mut App, x: &rune::SelectionChange, tx: &mut rune::Tx| s.picking(&me, "Answer", x, tx));
     }
     let Some(o) = app.open_of(id) else { return el() };
     c = c.children(ends::went_on(app, turn, l));

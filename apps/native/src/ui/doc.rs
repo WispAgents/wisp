@@ -1,4 +1,4 @@
-//! A document an answer gives you: its opening in the conversation, and the whole of it over the page once you press it.
+//! A document an answer gives you: its opening in the conversation, and the whole over the page when it has no file to open.
 
 use rune::{El, ScrollFade, ScrollSpec, col, row, text};
 use rune_kit::markdown::Markdown;
@@ -73,7 +73,7 @@ pub fn card(id: &str, b: &Value, c: El, l: &Look) -> El {
 /// The whole of it. Words picked in it can be spoken about, as in the answer it's from.
 pub fn reader(app: &App, l: &Look) -> El {
     let Some(d) = &app.doc else { return rune::el() };
-    let (of, words, path) = (d.turn.clone(), d.text.clone(), d.path.clone());
+    let (of, name, words) = (d.turn.clone(), d.name.clone(), d.text.clone());
     let body = col()
         .w_full()
         .selection_group(true)
@@ -81,22 +81,13 @@ pub fn reader(app: &App, l: &Look) -> El {
             s.at.set([p.window_x, p.window_y]);
             tx.live_only();
         })
-        .on_selection_change(move |s: &mut App, x: &rune::SelectionChange, tx: &mut rune::Tx| s.picking(&of, x, tx))
+        .on_selection_change(move |s: &mut App, x: &rune::SelectionChange, tx: &mut rune::Tx| s.picking(&of, &name, x, tx))
         .child(blocks::md("doc-whole", &d.text, l));
-    let foot = row()
-        .w_full()
-        .gap(4.0)
-        .mt(16.0)
-        .ml(-8.0)
-        .child(desk::act("doc-copy", "Copy its text", l).on_press(move |s: &mut App, tx: &mut rune::Tx| {
+    let foot = row().w_full().gap(4.0).mt(16.0).ml(-8.0).child(desk::act("doc-copy", "Copy its text", l).on_press(
+        move |s: &mut App, tx: &mut rune::Tx| {
             s.copied(words.clone(), "the document", tx);
-        }))
-        .children((!path.is_empty()).then(|| {
-            desk::act("doc-file", "Open the file", l).on_press(move |s: &mut App, tx: &mut rune::Tx| {
-                s.shut_doc();
-                s.follow_url(&path, tx);
-            })
-        }));
+        },
+    ));
     let body = super::tall("doc-tall", (l.height - 260.0).max(160.0), body);
     desk::card(&d.name, 780.0, col().w_full().child(body).child(foot), App::shut_doc, l)
         // in its own layer: a press outside it is one to put it away

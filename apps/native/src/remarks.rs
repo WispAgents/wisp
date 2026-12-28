@@ -13,6 +13,8 @@ use crate::state::App;
 #[derive(Debug, Clone, PartialEq)]
 pub struct Picked {
     pub turn: String,
+    /// what they're from: the answer, or a document it gave
+    pub name: String,
     pub words: String,
     pub at: [f32; 2],
 }
@@ -125,11 +127,11 @@ fn said(b: &Value) -> String {
 
 impl App {
     /// The selection in a turn moved, ended or went.
-    pub fn picking(&mut self, turn: &str, c: &SelectionChange, tx: &mut Tx) {
+    pub fn picking(&mut self, turn: &str, name: &str, c: &SelectionChange, tx: &mut Tx) {
         let words = c.selection().map(|x| quoted(x.text())).filter(|w| !w.is_empty() && !c.dragging());
-        let now = words.map(|words| Picked { turn: turn.to_owned(), words, at: self.at.get() });
+        let now = words.map(|words| Picked { turn: turn.to_owned(), name: name.to_owned(), words, at: self.at.get() });
         // another turn's selection may have begun before this one hears its own is gone
-        if now.is_none() && self.lit.as_ref().is_none_or(|p| p.turn != turn) {
+        if now.is_none() && self.lit.as_ref().is_none_or(|p| p.turn != turn || p.name != name) {
             return tx.live_only();
         }
         self.lit = now;
@@ -146,8 +148,7 @@ impl App {
     pub fn note_picked(&mut self, tx: &mut Tx) {
         let Some(p) = self.lit.take() else { return };
         let (on, at) = (self.question_of(&p.turn), Some(p.at));
-        let label = self.reading_doc().map_or("Answer", |d| &d.name).to_owned();
-        self.noting = Some(Noting { on, label, quote: p.words, text: TextEdit::new(""), at, was: None });
+        self.noting = Some(Noting { on, label: p.name, quote: p.words, text: TextEdit::new(""), at, was: None });
         tx.focus_when_shown("remark", false);
     }
 

@@ -5,42 +5,25 @@ use rune_kit::CodeEditor;
 
 use super::desk::{act, card};
 use super::{Look, button, ic};
-use crate::files::{Hit, Opened, editor_in};
+use crate::files::{Hit, Opened, Shows, editor_in};
 use crate::icons;
 use crate::state::App;
 use crate::theme;
 
-pub fn view(app: &App, f: &Opened, second: bool, l: &Look) -> El {
-    let say = match (f.busy, f.changed()) {
-        (true, true) => "Saving",
-        (true, false) => "Opening",
-        (_, true) => "Not saved",
-        _ => "",
-    };
-    let head = row()
-        .key("file-head")
-        .w_full()
-        .h(44.0)
-        .pl(20.0)
-        .pr(12.0)
-        .gap(6.0)
-        .center_y()
-        .child(text(f.path.clone()).font(theme::small()).color(l.t.mut_).truncate_head().shrink().min_w(0.0))
-        .child(el().grow(1.0))
-        .child(text(say).font(theme::small()).color(l.t.mut_).nowrap())
-        // one that isn't here has nothing to save or ask about
-        .children(f.bad.is_empty().then(|| {
-            act("file-ask", "Ask about it", l).on_press(move |s: &mut App, tx: &mut rune::Tx| {
-                s.face(second);
-                s.ask_about_file(tx);
-            })
-        }))
-        .children(f.bad.is_empty().then(|| {
-            button("file-save", "Save", f.changed() && !f.busy, l).on_press(move |s: &mut App| {
-                s.face(second);
-                s.save_file();
-            })
-        }));
+pub fn view(app: &App, id: &str, f: &Opened, second: bool, w: f32, l: &Look) -> El {
+    let shows = app.shown_as(f);
+    let head = head(app, f, shows, second, l);
+    match shows {
+        Shows::Diff if app.panel.files.is_none() => {
+            let say = text("Reading its changes").font(theme::row()).color(l.t.mut_);
+            return col().grow(1.0).min_h(0.0).w_full().child(head).child(col().px(20.0).py(12.0).child(say));
+        }
+        Shows::Diff => return col().grow(1.0).min_h(0.0).w_full().child(head).child(super::review::file(app, id, &f.path, w, l)),
+        Shows::Read if f.bad.is_empty() || f.said.is_some() => {
+            return col().grow(1.0).min_h(0.0).w_full().child(head).child(read(f, second, l));
+        }
+        _ => {}
+    }
     if !f.bad.is_empty() {
         return col().grow(1.0).min_h(0.0).w_full().child(head).child(col().px(20.0).py(12.0).child(super::warned(
             "bad",
@@ -103,6 +86,89 @@ pub fn view(app: &App, f: &Opened, second: bool, l: &Look) -> El {
         )
         .children(super::lens::wrong(app, f, l))
         .children(writer(f, l))
+}
+
+/// Where it is, what can be done with it, and how it's shown.
+fn head(app: &App, f: &Opened, shows: Shows, second: bool, l: &Look) -> El {
+    let say = match (f.busy, f.changed()) {
+        (true, true) => "Saving",
+        (true, false) => "Opening",
+        (_, true) => "Not saved",
+        _ => "",
+    };
+    row()
+        .key("file-head")
+        .w_full()
+        .h(44.0)
+        .pl(20.0)
+        .pr(12.0)
+        .gap(6.0)
+        .center_y()
+        .child(text(f.path.clone()).font(theme::small()).color(l.t.mut_).truncate_head().shrink().min_w(0.0))
+        .child(el().grow(1.0))
+        .child(text(say).font(theme::small()).color(l.t.mut_).nowrap())
+        // one that isn't here has nothing to save or ask about; a changed line is asked about where it is
+        .children((f.bad.is_empty() && shows != Shows::Diff).then(|| {
+            act("file-ask", "Ask about it", l).on_press(move |s: &mut App, tx: &mut rune::Tx| {
+                s.face(second);
+                s.ask_about_file(tx);
+            })
+        }))
+        .children((f.bad.is_empty() && shows == Shows::Words || f.changed()).then(|| {
+            button("file-save", "Save", f.changed() && !f.busy, l).on_press(move |s: &mut App| {
+                s.face(second);
+                s.save_file();
+            })
+        }))
+        .children(ways(app, f, shows, l))
+}
+
+/// The ways it can be shown, when there's more than one.
+fn ways(app: &App, f: &Opened, shows: Shows, l: &Look) -> Option<El> {
+    let id_of = |x: Shows| match x {
+        Shows::Read => "read",
+        Shows::Words => "file",
+        Shows::Diff => "diff",
+    };
+    let all = app.ways_of(f);
+    let list: Vec<(String, String)> = all.iter().map(|x| (id_of(*x).to_owned(), crate::settings::capital(id_of(*x)))).collect();
+    let path = f.path.clone();
+    (all.len() > 1).then(|| {
+        super::settings::segments("file-as", &list, id_of(shows), l, move |s: &mut App, v: &str| {
+            let to = match v {
+                "read" => Shows::Read,
+                "diff" => Shows::Diff,
+                _ => Shows::Words,
+            };
+            s.show_as(&path, to);
+        })
+    })
+}
+
+/// A document as it reads. Until the file's here, and once it's gone, the words are the answer's.
+fn read(f: &Opened, second: bool, l: &Look) -> El {
+    let said = f.said.as_ref().filter(|_| f.busy && f.text.text.is_empty() || !f.bad.is_empty());
+    let words = said.map_or(&f.text.text, |d| &d.text);
+    let md = super::blocks::md(if second { "file-md-2" } else { "file-md" }, words, l);
+    let mut body = col().w_full().selection_group(true);
+    if let Some((turn, name)) = f.said.as_ref().map(|d| (d.turn.clone(), d.name.clone())) {
+        body = body
+            .on_pointer_move_local(|s: &mut App, p: rune::PointerEvent, tx: &mut rune::Tx| {
+                s.at.set([p.window_x, p.window_y]);
+                tx.live_only();
+            })
+            .on_selection_change(move |s: &mut App, x: &rune::SelectionChange, tx: &mut rune::Tx| s.picking(&turn, &name, x, tx));
+    }
+    let gone = (!f.bad.is_empty())
+        .then(|| text("The file isn't there any more. This is how the answer had it.").font(theme::small()).color(l.t.mut_).mb(12.0));
+    let page = col().w_full().px(20.0).pt(4.0).pb(24.0).children(gone).child(body.child(md));
+    col()
+        .key(if second { "file-read-2" } else { "file-read" })
+        .grow(1.0)
+        .min_h(0.0)
+        .w_full()
+        .scroll(rune::ScrollSpec::default())
+        .child(page)
 }
 
 /// Which task wrote the line you're on.

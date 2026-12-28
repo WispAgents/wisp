@@ -8,6 +8,7 @@ use wisp_view::model::s;
 
 use super::{Look, ic, reads as words};
 use crate::edits::lines_of;
+use crate::files::Shows;
 use crate::icons;
 use crate::state::{App, Turn};
 use crate::theme;
@@ -68,7 +69,7 @@ pub fn view(app: &App, id: &str, b: &Value, i: usize, last: bool, l: &Look) -> E
         "doc" => super::doc::card(id, b, c, l),
         "checklist" | "steps" => list_of(b, c, l),
         "tests" => super::rich::tests(b, c, l),
-        "files" | "tree" => titled(c).children(items(b).enumerate().map(|(n, x)| {
+        "files" | "tree" => titled(c).child(files(items(b).enumerate().map(|(n, x)| {
             let dir = app.task(id).map_or("", |t| s(t, "cwd"));
             file(
                 n,
@@ -77,7 +78,7 @@ pub fn view(app: &App, id: &str, b: &Value, i: usize, last: bool, l: &Look) -> E
                 text(s(x, "note").to_owned()).font(theme::small()).color(l.t.mut_).truncate(),
                 l,
             )
-        })),
+        }))),
         "question" if super::shown::rich(b) => {
             let (of, says) = (id.to_owned(), b.clone());
             let pick = move |s: &mut App, i: usize| {
@@ -170,35 +171,45 @@ fn idea(id: &str, n: usize, x: &Value, l: &Look) -> Option<El> {
     )
 }
 
-/// A file an answer names: what happened to it, and a press to read its changes.
+/// Files an answer names, one under the other: each opens beside the conversation.
+fn files(rows: impl Iterator<Item = El>) -> El {
+    col().key("files").w_full().radius(theme::round(12.0)).clip_rounded(12.0).children(rows)
+}
+
 fn file(n: usize, path: &str, change: &str, end: El, l: &Look) -> El {
-    let (mark, tone) = match change {
-        "added" => ("A", l.t.fin),
-        "deleted" => ("D", l.t.bad),
-        "renamed" => ("R", l.t.mut_),
-        "modified" => ("M", l.t.mut_),
-        _ => ("", l.t.mut_),
+    let what = match change {
+        "added" => "new",
+        "deleted" | "renamed" => change,
+        _ => "",
     };
-    let open = path.to_owned();
-    let mut r = row()
-        .key(format!("f{n}"))
+    let shows = (change == "deleted").then_some(Shows::Diff);
+    file_row(format!("f{n}"), path, shows, l)
+        .children((!what.is_empty()).then(|| text(what.to_owned()).font(theme::small()).color(l.t.mut_).nowrap()))
+        .child(end)
+        .child(ic(&icons::CHEV, 14.0, l.t.mut_))
+}
+
+/// A file to press: its name, then where it is.
+fn file_row(key: String, path: &str, shows: Option<Shows>, l: &Look) -> El {
+    let (dir, name) = path.rsplit_once('/').unwrap_or(("", path));
+    let (open, menu) = (path.to_owned(), path.to_owned());
+    row()
+        .key(key)
         .role("button")
-        .label(format!("Show {path} in Review"))
+        .label(format!("Open {path}"))
         .focusable(true)
         .w_full()
-        .h(l.tall(28.0))
+        .h(l.tall(36.0))
+        .px(12.0)
         .gap(8.0)
-        .center_y();
-    if !mark.is_empty() {
-        r = r.child(text(mark).font(theme::CODE).color(tone).w(10.0).shrink_by(0.0));
-    }
-    r.child(text(path.to_owned()).font(theme::CODE).color(l.t.ink).truncate_head().shrink().min_w(60.0))
-        .child(end)
-        .on_secondary_press({
-            let path = open.clone();
-            move |s: &mut App, at: rune::PointerPress, tx: &mut rune::Tx| s.file_menu(&path, at, tx)
-        })
-        .on_press(move |s: &mut App| s.show_file(&open))
+        .center_y()
+        .fill(l.t.up)
+        .hover_fill(l.t.hov)
+        .child(ic(&icons::FILE, 16.0, l.t.mut_))
+        .child(text(name.to_owned()).font(theme::row_b()).color(l.t.ink).truncate().shrink().min_w(0.0))
+        .child(text(dir.to_owned()).font(theme::small()).color(l.t.mut_).truncate_head().grow(1.0).shrink_by(400.0).min_w(0.0))
+        .on_secondary_press(move |s: &mut App, at: rune::PointerPress, tx: &mut rune::Tx| s.file_menu(&menu, at, tx))
+        .on_press(move |s: &mut App| s.open_file_said(&open, shows))
 }
 
 /// A file's path within its task's folder: some agents name files whole, and through a link (`/private/tmp`).
@@ -218,22 +229,25 @@ pub fn changed(app: &App, turn: &Turn, l: &Look) -> El {
     let cwd = app.task(&of).map_or("", |t| s(t, "cwd"));
     let rows = turn.edited().iter().take(FEW).enumerate();
     let rows = rows.map(|(n, x)| file(n, inside(&root, inside(cwd, &x.file)), x.change, super::counts(x.count('+'), x.count('-'), l), l));
-    let c = col().key("changed").w_full().mt(12.0).children(rows);
     let left = turn.changes.len().saturating_sub(FEW);
-    if left == 0 {
-        return c;
-    }
-    c.child(
+    let rest = (left > 0).then(|| {
         row()
             .key("rest")
             .role("button")
             .label("Show every changed file")
             .focusable(true)
-            .h(l.tall(28.0))
+            .w_full()
+            .h(l.tall(36.0))
+            .px(12.0)
+            .gap(8.0)
             .center_y()
-            .child(text(format!("{left} more")).font(theme::row()).color(l.t.mut_))
-            .on_press(|s: &mut App| s.show(Some(crate::panel::Tab::Review))),
-    )
+            .fill(l.t.up)
+            .hover_fill(l.t.hov)
+            .child(text(format!("{left} more in Review")).font(theme::row()).color(l.t.mut_).grow(1.0))
+            .child(ic(&icons::CHEV, 14.0, l.t.mut_))
+            .on_press(|s: &mut App| s.show(Some(crate::panel::Tab::Review)))
+    });
+    col().key("changed").w_full().mt(12.0).child(files(rows.chain(rest)))
 }
 
 /// How wide something in an answer may be: the column, or what a narrow window leaves of it.
@@ -463,7 +477,7 @@ fn code(b: &Value, l: &Look) -> El {
     md("code", &format!("{fence}{lang}\n{}\n{fence}", body.trim_end()), l).clip_rounded(12.0)
 }
 
-/// Rows of a diff shown in an answer; past them it's read in Review.
+/// Rows of a diff shown in an answer; past them it's read in the file's own tab.
 const DIFF_ROWS: usize = 40;
 
 fn diff(app: &App, id: &str, b: &Value, c: El, l: &Look) -> El {
@@ -474,34 +488,23 @@ fn diff(app: &App, id: &str, b: &Value, c: El, l: &Look) -> El {
             app.turns.iter().rev().chain(app.beside.iter().flat_map(|b| b.turns.iter().rev())).find(|t| t.blocks.iter().any(|x| x == b));
         rows = turn.into_iter().flat_map(Turn::edited).find(|x| x.file.ends_with(file)).map_or_else(Vec::new, |x| x.rows.clone());
     }
-    let open = file.to_owned();
     let of = |op| rows.iter().filter(|r| r.0 == op).count();
-    let head = row()
-        .key("diff-head")
-        .role("button")
-        .label(format!("Show {file} in Changes"))
-        .focusable(true)
-        .w_full()
-        .h(l.tall(32.0))
-        .gap(8.0)
-        .center_y()
-        .child(text(file.to_owned()).font(theme::CODE).color(l.t.ink).truncate().grow(1.0).min_w(0.0))
-        .child(super::counts(of('+'), of('-'), l))
-        .on_secondary_press({
-            let path = open.clone();
-            move |s: &mut App, at: rune::PointerPress, tx: &mut rune::Tx| s.file_menu(&path, at, tx)
-        })
-        .on_press(move |s: &mut App| s.show_file(&open));
+    let head = file_row("diff-head".to_owned(), file, Some(Shows::Diff), l).child(super::counts(of('+'), of('-'), l)).child(ic(
+        &icons::CHEV,
+        14.0,
+        l.t.mut_,
+    ));
     let c = if s(b, "caption").is_empty() { c } else { c.child(words("caption", s(b, "caption"), theme::row(), l.t.ink)) };
+    let whole = col().key("diff-card").w_full().radius(theme::round(12.0)).clip_rounded(12.0).child(head);
     if rows.is_empty() {
-        return c.child(head);
+        return c.child(whole);
     }
     let left = rows.len().saturating_sub(DIFF_ROWS);
-    let body = col().key("diff").w_full().py(8.0).radius(theme::round(12.0)).fill(l.t.up).clip_rounded(12.0).children(
+    let body = col().key("diff").w_full().pt(4.0).pb(8.0).fill(l.t.up).children(
         rows.into_iter().take(DIFF_ROWS).enumerate().map(|(n, (op, t))| super::review::plain_row(op, file, &t, l).key(format!("d{n}"))),
     );
-    let c = c.child(head).child(body);
-    if left == 0 { c } else { c.child(words("left", format!("{left} more lines in Review"), theme::small(), l.t.mut_)) }
+    let c = c.child(whole.child(body));
+    if left == 0 { c } else { c.child(words("left", format!("{left} more lines in its diff"), theme::small(), l.t.mut_)) }
 }
 
 fn commit(n: usize, x: &Value, l: &Look) -> El {
