@@ -2,7 +2,7 @@
   "wispPlugin": 1,
   "id": "wisp.pad",
   "name": "Pad",
-  "version": "1.0.0-alpha.52",
+  "version": "1.0.0-alpha.53",
   "api": "^1",
   "description": "A project's lines: what you write down in markdown, run as tasks, and where each stands (ADR-0278)",
   "kind": "plugin",
