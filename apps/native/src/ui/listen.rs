@@ -133,7 +133,7 @@ pub fn live_small(app: &App, l: &Look) -> Option<El> {
             .gap(8.0)
             .center()
             .shrink_by(0.0)
-            .radius(22.0)
+            .radius(20.0)
             .fill(if main { l.t.main } else { l.t.hov })
             .children(main.then(|| ic(&icons::STOP, 14.0, ink)))
             .child(text(name).font(theme::row_b()).color(ink).nowrap())
