@@ -44,3 +44,40 @@ fn what_a_question_says_is_drawn_under_it() {
         assert!(at(&short, "md-ask-q").is_some() && at(&short, "md-ask-about").is_none(), "{size:?}");
     }
 }
+
+/// A task that asked "What next?", then these turns: who sent each.
+fn asked_then(size: (f32, f32), rich: bool, after: &[&str]) -> Runtime<App> {
+    let mut rt = Runtime::new(App::with(Link::offline()), ui::view, size, Env::new(true, 2.0));
+    let row = |e: &str, id: &str, v| Row { e: e.to_owned(), id: id.to_owned(), v };
+    let task = json!({ "id": "t", "agent": "claude", "state": "idle", "title": "Fix the login", "created_at": 1, "updated_at": 2,
+        "body": { "cwd": "/code/web" }, "summary": { "project": "web", "status": "done" } });
+    let note = if rich { "What it means" } else { "" };
+    let ask = json!([{ "type": "question", "question": "What next?", "options": [
+        { "label": "The loop", "reply": "Build the loop", "note": note }, { "label": "Speed", "note": note }] }]);
+    let turn = |i: usize, by: &str, blocks| {
+        json!({ "id": format!("u{i}"), "idx": i, "session_id": "t", "status": "done", "by": by, "prompt": "The checks passed",
+            "started_at": i + 1, "answer": "Done.", "presentation": { "blocks": blocks } })
+    };
+    let mut rows = vec![row("session", "t", task.clone()), row("turn", "u0", turn(0, "user", ask))];
+    rows.extend(after.iter().enumerate().map(|(i, by)| row("turn", &format!("u{}", i + 1), turn(i + 1, by, json!([])))));
+    rt.update(move |s, _| {
+        s.hear(vec![News::Snapshot("list".to_owned(), vec![row("session", "t", task)])]);
+        s.go(Page::Task("t".to_owned()));
+        s.hear(vec![News::Snapshot("session:t".to_owned(), rows)]);
+    });
+    for _ in 0..30 {
+        rt.frame(0.02);
+    }
+    rt
+}
+
+#[test]
+fn a_question_keeps_its_answers_until_you_reply() {
+    for size in [SIZES[0], SIZES[1]] {
+        for (rich, key) in [(false, "o0"), (true, "way-0")] {
+            let there = |after: &[&str]| at(&asked_then(size, rich, after), key).is_some();
+            assert!(there(&[]) && there(&["wisp"]) && there(&["later", "goal"]), "{size:?} {key}: nobody replied");
+            assert!(rich || !there(&["wisp", "user"]), "{size:?} {key}: you replied");
+        }
+    }
+}

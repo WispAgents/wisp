@@ -247,6 +247,35 @@ fn y_a_n_answer_an_approval_with_its_own_words_and_never_a_question() {
     assert_eq!(a.key(ch('n')), vec![answer("Deny", "p1")]);
 }
 
+/// A question asked before a check-in, and one asked in it, keep their answers until someone replies.
+#[test]
+fn a_question_keeps_its_answers_when_a_check_in_comes() {
+    let shown = |turns: &[(&str, bool)]| {
+        let mut a = app();
+        a.listed(&[]);
+        let ask =
+            json!([{ "type": "question", "question": "What next?", "options": [{ "label": "The loop", "reply": "Build the loop" }] }]);
+        let mut rows = vec![row("session", "t1", json!({ "id": "t1", "title": "Fix the login", "state": "review", "cwd": "/w/api" }))];
+        rows.extend(turns.iter().enumerate().map(|(i, (by, asks))| {
+            let (blocks, id) = (if *asks { ask.clone() } else { json!([]) }, format!("T{i}"));
+            let ext = if *by == "later" {
+                json!({ "wisp.later": { "checkIn": { "by": "agent", "text": "Look at the checks" } } })
+            } else {
+                json!({})
+            };
+            let body = json!({ "status": "done", "by": by, "prompt": "Build the loop", "ext": ext, "presentation": { "blocks": blocks } });
+            row("turn", &id, json!({ "id": id, "idx": i, "body": body }))
+        }));
+        a.open.as_mut().unwrap().snapshot(rows);
+        let s = screen(&a, 160, 48);
+        let sent = matches!(a.key(ch('1')).as_slice(), [Effect::Send { text, .. }] if text == "Build the loop");
+        (s.contains("1 The loop"), s.contains("✓ The loop"), sent)
+    };
+    assert_eq!(shown(&[("user", true), ("wisp", false)]), (true, false, true), "checks ended");
+    assert_eq!(shown(&[("user", false), ("later", true), ("later", false)]), (true, false, true), "asked in a check-in, then another");
+    assert_eq!(shown(&[("user", true), ("wisp", false), ("user", false)]), (false, true, false), "you replied");
+}
+
 #[test]
 fn a_follow_up_shows_at_once_and_a_refused_one_comes_back() {
     let mut a = opened();

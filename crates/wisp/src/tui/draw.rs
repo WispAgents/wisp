@@ -575,7 +575,8 @@ pub fn transcript(app: &App, t: &Transcript, w: u16) -> (Vec<Line<'static>>, Vec
             };
             let line = format!("   {when:>4}  {words}  · {result}");
             out.push((Line::from(Span::styled(cut(&line, wu), th.dim())), None));
-            if !last {
+            let asks = |b: &Value| s(b, "type") == "question" && super::model::waits(b, &turns[k + 1..]);
+            if !last && !super::model::blocks_of(turn).iter().any(asks) {
                 continue;
             }
             out.push((Line::from(""), None));
@@ -607,8 +608,9 @@ pub fn transcript(app: &App, t: &Transcript, w: u16) -> (Vec<Line<'static>>, Vec
                         if i > 0 {
                             answer.push(Line::from(""));
                         }
-                        // an answered question marks its pick: the next turn's prompt is the reply it sent (as the GUI)
-                        let next = turns.get(k + 1).map(|n| s(n, "prompt")).filter(|p| !p.is_empty());
+                        // an answered question marks its pick: the prompt of the turn that replied (a check-in in between doesn't)
+                        let next = turns[k + 1..].iter().find(|n| super::model::replies(s(n, "by")));
+                        let next = next.map(|n| s(n, "prompt")).filter(|p| !p.is_empty());
                         match next.filter(|_| s(b, "type") == "question") {
                             Some(p) => {
                                 let mut q = b.clone();
