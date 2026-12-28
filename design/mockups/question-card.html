@@ -1,0 +1,39 @@
+<!doctype html><meta charset="utf-8"><title>Questions in the task feed</title>
+<style>
+.light{--bg:#fff;--up:#f3f3f2;--hov:#ececea;--line:#e6e6e4;--ink:#1b1b1b;--mut:#666;--ask:#8f5400;--fin:#147a4e;--main:#1b1b1b;--on:#fff;--warm:rgba(240,179,90,.22)}
+.dark{--bg:#111;--up:#1b1b1b;--hov:#262626;--line:#262626;--ink:#ededed;--mut:#a0a0a0;--ask:#f0b35a;--fin:#5fc99a;--main:#ededed;--on:#111;--warm:rgba(240,179,90,.14)}
+*{box-sizing:border-box}body{margin:0;font:400 15px/23px -apple-system,Inter,sans-serif}
+#root{display:inline-flex;gap:24px;padding:24px;background:var(--bg);color:var(--ink)}
+.feed{width:660px;display:flex;flex-direction:column;background:var(--bg)}
+.phone .feed{width:390px;padding:18px;border:1px solid var(--line);border-radius:28px}
+.me{align-self:flex-end;background:var(--up);border-radius:12px;padding:8px 14px;max-width:80%}
+p{margin:14px 0 0}code{font:13px ui-monospace,Menlo;background:var(--up);border-radius:4px;padding:1px 5px}
+.q{font-weight:560}.about{color:var(--ink);margin-top:4px}.ask{margin-top:20px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.b{font:560 14px/20px -apple-system,Inter,sans-serif;padding:6px 12px;border-radius:8px;background:var(--up)}.b.m{background:var(--main);color:var(--on)}
+.phone .b{padding:12px;min-height:44px;width:100%;text-align:center}
+.tag{display:flex;align-items:center;gap:8px;font:500 13px/18px -apple-system,Inter,sans-serif;color:var(--ask);margin-bottom:8px}
+.dot{width:8px;height:8px;border-radius:4px;background:var(--ask)}
+.card{border-radius:12px;padding:16px}
+.A .card{border:1px solid var(--line)}
+.B .card{background:var(--up);padding:16px 0 6px}.B .in{padding:0 16px 12px}
+.C .card{background:var(--warm)}.C .b:not(.m){background:var(--bg)}
+.r{display:flex;gap:12px;align-items:center;padding:10px 16px;border-top:1px solid var(--line);font:560 14px/20px -apple-system,Inter,sans-serif}
+.dark .B .r{border-color:#303030}.light .B .r{border-color:#dededb}
+.phone .r{min-height:48px}.n{width:22px;height:22px;border-radius:6px;display:grid;place-items:center;font:500 13px/18px -apple-system,Inter,sans-serif;color:var(--mut);background:var(--bg);flex:none}
+.r.first .n{background:var(--main);color:var(--on)}.r span:last-child{min-width:0}
+.done{margin-top:16px;color:var(--mut);font-size:14px;line-height:20px}
+.done b{color:var(--ink);font-weight:560}.done .ok{color:var(--fin)}
+.A .done{border:1px solid var(--line);border-radius:12px;padding:10px 16px}.B .done{background:var(--up);border-radius:12px;padding:10px 16px}.C .done{background:var(--up);border-radius:12px;padding:10px 16px}
+.box{margin-top:22px;border:1px solid var(--line);border-radius:12px;padding:12px 14px;color:var(--mut)}
+.B .card code,.C .card code{background:var(--bg)}</style><body><div id="root"></div><script>
+const p=new URLSearchParams(location.search),t=p.get('t')||'light',ph=p.get('phone');document.body.className=t+(ph?' phone':'')
+const O=['Keep both for one release','Drop the old one now','Let me look at the callers first']
+const q=`<div class="q">Should the old <code>/v1/login</code> route stay?</div><div class="about">Two mobile builds still call it. Dropping it now signs those users out.</div>`
+const btns=`<div class="btns">${O.map((o,i)=>`<div class="b ${i?'':'m'}">${o}</div>`).join('')}</div>`
+const tag=`<div class="tag"><i class="dot"></i>Needs your answer</div>`
+const ask={T:`<div class="ask">${q}${btns}</div>`,A:`<div class="ask card">${tag}${q}${btns}</div>`,C:`<div class="ask card">${tag}${q}${btns}</div>`,
+B:`<div class="ask card"><div class="in">${tag}${q}</div>${O.map((o,i)=>`<div class="r ${i?'':'first'}"><span class="n">${i+1}</span><span>${o}</span></div>`).join('')}</div>`}
+const done=k=>k=='T'?`<p class="q">Where should the limit be kept?</p>`:`<div class="done">Where should the limit be kept?<br><span class="ok">✓</span> <b>In Redis, per account</b></div>`
+root.innerHTML=(p.get('o')||'TABC').split('').map(k=>`<div class="feed ${k}"><div class="me">Add a rate limit to the login</div><p>The limiter can live in two places.</p>${done(k)}<p>The limit is in <code>src/login.rs</code>: 5 tries a minute per account. The tests for it pass.</p>${ask[k]}<div class="box">Reply, or pick an answer</div></div>`).join('')
+</script>

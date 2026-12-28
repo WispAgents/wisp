@@ -2304,6 +2304,14 @@ impl Turn {
         wisp_view::model::still_open(q, later.map(|t| (t.replies, t.blocks.as_slice())))
     }
 
+    /// Which answer to its question `q` you took, by its name: empty when you said something else.
+    pub fn picked<'a>(&self, q: &'a Value, all: &[Self]) -> &'a str {
+        let Some(said) = all.iter().filter(|t| t.idx > self.idx && t.replies).min_by_key(|t| t.idx) else { return "" };
+        let words = crate::ui::task::asked_words(said);
+        let mut options = q.get("options").and_then(Value::as_array).into_iter().flatten();
+        options.find(|o| crate::ui::blocks::reply_of(o).trim() == words.trim()).map_or("", |o| wisp_view::model::s(o, "label"))
+    }
+
     pub fn feed(&self, o: &Transcript, prefs: &Prefs) -> &(Reducer, Vec<Row>) {
         self.feed.get_or_init(|| o.turn(&self.id).map_or_else(|| (Reducer::default(), Vec::new()), |t| o.feed(&t, prefs)))
     }

@@ -389,13 +389,10 @@ fn tail(app: &App, id: &str, l: &Look) -> El {
     let gone = app.task(id).is_some_and(put_away);
     if let Some(a) = app.open_of(id).and_then(wisp_view::model::Transcript::ask).filter(|_| !working && !gone) {
         c = c.child(
-            col()
-                .key("ask")
-                .w_full()
+            asking("ask", l)
                 .mt(20.0)
-                .gap(12.0)
                 .child(question(&app.plainly(&a.question), l))
-                .child(answers(app, id, Some(&a.id), &a.options, l))
+                .children((!a.options.is_empty()).then(|| answers(id, Some(&a.id), &a.options, l.t.up, l)))
                 .children(app.task(id).and_then(|t| super::home::way_on(app, id, t, l))),
         );
     }
@@ -456,6 +453,30 @@ fn proposals(app: &App, id: &str, l: &Look) -> Vec<El> {
                 )
         })
         .collect()
+}
+
+/// A question's card while it waits for you: what it asks and its answers go in it.
+pub(super) fn asking(key: &str, l: &Look) -> El {
+    let dot = el().size(8.0, 8.0).radius(4.0).fill(l.t.ask);
+    let waits = text("Needs your answer").font(theme::small_b()).color(l.t.ask);
+    outlined(key, l).py(16.0).gap(12.0).child(row().gap(8.0).center_y().child(dot).child(waits))
+}
+
+/// A question's card once it has its answer. `picked` is empty when the answer is in your own words, under it.
+pub(super) fn answered(key: &str, question: &str, picked: &str, l: &Look) -> El {
+    let (first, rest) = lead(question);
+    let asks = super::home::unmarked(if first.is_empty() { rest } else { first });
+    let words = |k: &str, words: String, font, ink| text(words).key(k.to_owned()).font(font).color(ink).wrap_anywhere().selectable(true);
+    let picked = (!picked.is_empty()).then(|| {
+        let mark = el().mt(3.0).shrink_by(0.0).child(ic(&icons::CHECK, 14.0, l.t.fin));
+        let picked = words("picked", picked.to_owned(), theme::row_b(), l.t.ink).grow(1.0).min_w(0.0);
+        row().w_full().gap(8.0).items_start().child(mark).child(picked)
+    });
+    outlined(key, l).py(12.0).gap(4.0).child(words("q", asks, theme::row(), l.t.mut_).w_full()).children(picked)
+}
+
+pub(super) fn outlined(key: &str, l: &Look) -> El {
+    col().key(key.to_owned()).w_full().px(16.0).radius(theme::round(12.0)).border(1.0, l.t.line)
 }
 
 /// What it asks stands out, what it says about it reads as an answer does.
@@ -551,7 +572,7 @@ pub(super) fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) 
     }
     let Some(o) = app.open_of(id) else { return el() };
     c = c.children(ends::went_on(app, turn, l));
-    let (reducer, rows) = turn.feed(o, &app.feed_prefs());
+    let rows = &turn.feed(o, &app.feed_prefs()).1;
     let live = !matches!(turn.status.as_str(), "done" | "error" | "stopped" | "");
     // the feed carries the answer too, unless this turn came as a stub (its words only)
     let prose_in_rows = rows.iter().any(|r| matches!(r.kind, RowKind::Answer | RowKind::Prose));
@@ -566,31 +587,7 @@ pub(super) fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) 
     let whole = short || says_why || turn.blocks.iter().any(|b| s(b, "type") == "markdown");
     let told = turn.blocks.iter().any(|b| matches!(b.get("type").and_then(serde_json::Value::as_str), Some("files" | "tree" | "diff")));
     let lists = !told && !live && !turn.changes.is_empty();
-    let mut asked = None;
-    let mut wrong: Vec<&Row> = Vec::new();
-    for r in rows {
-        // what it's doing now has one place: the last line of the conversation
-        if r.kind == RowKind::Now || lists && r.kind == RowKind::Edits {
-            continue;
-        }
-        if whole && matches!(r.kind, RowKind::Answer | RowKind::Prose) && is_answer(turn, reducer, r) {
-            continue;
-        }
-        // the same question again (a check that came to nothing, tried once more) is told once
-        let words = said(reducer, r, turn.took).map(|w| w.text).filter(|w| w.starts_with("Asked you"));
-        // and the one still open has its own place under the answer
-        if words.is_some() && words == asked || words.as_deref().is_some_and(|w| last && still_asks(o, w)) {
-            continue;
-        }
-        asked = words.or(asked);
-        // an agent tries things that don't work all day: a run of those is one line, not a page of crosses
-        if fell(r) {
-            wrong.push(r);
-            continue;
-        }
-        c = c.children(fallen(app, turn, reducer, &mut wrong, l)).child(row_view(app, turn, reducer, r, 0, l));
-    }
-    c = c.children(fallen(app, turn, reducer, &mut wrong, l));
+    c = c.children(steps(app, o, turn, &Shown { last, whole, lists }, l));
     c = c.children(super::vault::answered(app, id, turn, l));
     // a program you stopped has only its own end to tell, and that's said under it
     let only_ended = turn.status == "stopped" && crate::plain::plain(&turn.answer) == crate::plain::STOPPED;
@@ -622,7 +619,11 @@ pub(super) fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) 
                 super::rich::refused(id, turn, if own.is_empty() { &turn.ends.blocked } else { &own }, last, l)
             }
             _ if b.get("masked").and_then(Value::as_bool) == Some(true) => secret(app, id, turn, (i, b), last, l),
-            kind => blocks::view(app, id, b, i, if kind == "question" { turn.waits(b, app.turns_of(id)) } else { last }, l),
+            "question" => {
+                let all = app.turns_of(id);
+                blocks::question(app, id, b, i, (!turn.waits(b, all)).then(|| turn.picked(b, all)), l)
+            }
+            _ => blocks::view(app, id, b, i, last, l),
         };
         c = c.child(match app.part_of(id, &turn.id, b, [0.0, 0.0]) {
             Some(part) => super::pics::held(app, id, &turn.id, drawn, part, l),
@@ -656,6 +657,68 @@ fn stopped(app: &App, id: &str, b: &Value, last: bool, l: &Look) -> El {
 /// The words a wisp puts on a turn that ended because you wrote to it.
 fn steered(b: &Value) -> bool {
     s(b, "title") == "Interrupted" && s(b, "summary").starts_with("You sent a follow-up")
+}
+
+/// What of a turn's steps is drawn: it's the last turn, its blocks have its words, its edits are listed under it.
+struct Shown {
+    last: bool,
+    whole: bool,
+    lists: bool,
+}
+
+/// What it did, a row each.
+fn steps(app: &App, o: &wisp_view::model::Transcript, turn: &Turn, shown: &Shown, l: &Look) -> Vec<El> {
+    let Shown { last, whole, lists } = *shown;
+    let (reducer, rows) = turn.feed(o, &app.feed_prefs());
+    let mut c = Vec::new();
+    let mut asked = None;
+    let mut told_in = None;
+    let mut wrong: Vec<&Row> = Vec::new();
+    for (n, r) in rows.iter().enumerate() {
+        // its question's card has it
+        if told_in == Some(r.id) {
+            continue;
+        }
+        // what it's doing now has one place: the last line of the conversation
+        if r.kind == RowKind::Now || lists && r.kind == RowKind::Edits {
+            continue;
+        }
+        if whole && matches!(r.kind, RowKind::Answer | RowKind::Prose) && is_answer(turn, reducer, r) {
+            continue;
+        }
+        // the same question again (a check that came to nothing, tried once more) is told once
+        let words = said(reducer, r, turn.took).map(|w| w.text).filter(|w| w.starts_with("Asked you"));
+        // and the one still open has its own place under the answer
+        if words.is_some() && words == asked || words.as_deref().is_some_and(|w| last && still_asks(o, w)) {
+            continue;
+        }
+        if let Some((q, (at, picked))) =
+            words.as_deref().and_then(|w| w.strip_prefix("Asked you: ")).zip(answer_after(turn, reducer, &rows[n + 1..]))
+        {
+            told_in = Some(at);
+            c.extend(fallen(app, turn, reducer, &mut wrong, l));
+            c.push(answered(&format!("asked-{}", r.id), &app.plainly(q), &picked, l).mt(16.0).mb(8.0));
+            asked = words;
+            continue;
+        }
+        asked = words.or(asked);
+        // an agent tries things that don't work all day: a run of those is one line, not a page of crosses
+        if fell(r) {
+            wrong.push(r);
+            continue;
+        }
+        c.extend(fallen(app, turn, reducer, &mut wrong, l));
+        c.push(row_view(app, turn, reducer, r, 0, l));
+    }
+    c.extend(fallen(app, turn, reducer, &mut wrong, l));
+    c
+}
+
+/// The step that answers the question asked just before `rows`, and what you said.
+fn answer_after(turn: &Turn, reducer: &Reducer, rows: &[Row]) -> Option<(u64, String)> {
+    let asks = rows.iter().filter(|r| r.kind == RowKind::Ask);
+    let (at, w) = asks.filter_map(|r| said(reducer, r, turn.took).map(|w| (r.id, w.text))).find(|(_, w)| !w.starts_with("You added: "))?;
+    Some((at, w.strip_prefix("You answered: ")?.to_owned()))
 }
 
 /// Whether a step's "Asked you: …" is the question that's open now.
@@ -941,14 +1004,19 @@ pub fn options_of(ask: &Value) -> Vec<String> {
         .collect()
 }
 
-/// A question's answers: the first is the one filled in.
-pub fn answers(_app: &App, id: &str, ask: Option<&str>, options: &[String], l: &Look) -> El {
-    let mut r = row().key("answers").w_full().gap(8.0).flex_wrap();
+/// Where a question's answers stand: side by side, on a phone one under the other.
+pub(super) fn answers_in(key: &str, l: &Look) -> El {
+    if l.phone { col() } else { row().flex_wrap() }.key(key.to_owned()).w_full().gap(8.0)
+}
+
+/// A question's answers: the first is the one filled in, the others are in `quiet`.
+pub fn answers(id: &str, ask: Option<&str>, options: &[String], quiet: rune::Color, l: &Look) -> El {
+    let mut r = answers_in("answers", l);
     for (i, o) in options.iter().enumerate() {
         let (id, ask, say) = (id.to_owned(), ask.map(str::to_owned), o.clone());
         let b = super::choice(&format!("answer-{i}"), o, i == 0, l);
-        // on a card the quiet one needs a shade of its own
-        let b = if i == 0 { b } else { b.fill(l.t.line) };
+        let b = if i == 0 { b } else { b.fill(quiet) };
+        let b = if l.phone { b.w_full() } else { b };
         r = r.child(b.on_press(move |s: &mut App| s.answer(&id, ask.as_deref(), &say)));
     }
     r

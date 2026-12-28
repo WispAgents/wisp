@@ -642,7 +642,7 @@ pub fn card(app: &App, id: &str, t: &Value, l: &Look) -> El {
     } else if let Some(a) = ask {
         let options: Vec<String> = super::task::options_of(a);
         if !options.is_empty() {
-            card = card.child(super::task::answers(app, id, Some(s(a, "id")), &options, l));
+            card = card.child(super::task::answers(id, Some(s(a, "id")), &options, l.t.line, l));
         }
     } else if ready.is_some() {
         let (a, b) = (id.to_owned(), id.to_owned());

@@ -78,26 +78,7 @@ pub fn view(app: &App, id: &str, b: &Value, i: usize, last: bool, l: &Look) -> E
                 l,
             )
         }))),
-        "question" if super::shown::rich(b) => {
-            let (of, says) = (id.to_owned(), b.clone());
-            let pick = move |s: &mut App, i: usize| {
-                if let Some(o) = says["options"].get(i) {
-                    s.answer(&of, None, reply_of(o));
-                }
-            };
-            let ways = super::shown::ways(app, id, b, if last { None } else { Some("") }, l, pick);
-            c.gap(12.0).child(words("q", s(b, "question"), theme::strong(), l.t.ink)).child(ways)
-        }
-        "question" => {
-            let mut r = row().key("options").w_full().gap(8.0).flex_wrap();
-            for (n, o) in b.get("options").and_then(Value::as_array).into_iter().flatten().enumerate().filter(|_| last) {
-                let say = reply_of(o).to_owned();
-                let id = id.to_owned();
-                r = r
-                    .child(super::choice(&format!("o{n}"), s(o, "label"), false, l).on_press(move |s: &mut App| s.answer(&id, None, &say)));
-            }
-            c.gap(12.0).child(words("q", s(b, "question"), theme::strong(), l.t.ink)).child(r)
-        }
+        "question" => question(app, id, b, i, (!last).then_some(""), l),
         "actions" => {
             // a phone's are as wide as the page, one under the other; elsewhere they stand side by side
             let r = if l.phone { col() } else { row().flex_wrap() };
@@ -116,6 +97,39 @@ pub fn view(app: &App, id: &str, b: &Value, i: usize, last: bool, l: &Look) -> E
         }
         _ => more(app, id, b, c, l),
     }
+}
+
+/// A question an answer ends with, in its card. `picked`: nothing while it waits, else the answer you took, empty when you
+/// said something else.
+pub(super) fn question(app: &App, id: &str, b: &Value, i: usize, picked: Option<&str>, l: &Look) -> El {
+    let (key, asks) = (format!("block-{i}"), s(b, "question"));
+    let card = match picked {
+        Some(p) if !super::shown::rich(b) => return super::task::answered(&key, asks, p, l).mt(16.0),
+        Some(_) => super::task::outlined(&key, l).py(16.0).gap(12.0),
+        None => super::task::asking(&key, l),
+    };
+    let card = card.mt(16.0).child(words("q", asks, theme::strong(), l.t.ink));
+    let of = id.to_owned();
+    if super::shown::rich(b) {
+        let says = b.clone();
+        let pick = move |s: &mut App, i: usize| {
+            if let Some(o) = says["options"].get(i) {
+                s.answer(&of, None, reply_of(o));
+            }
+        };
+        // the card's sides and its line
+        let inside = Look { col: wide(l) - 34.0, ..*l };
+        return card.child(super::shown::ways(app, id, b, picked, &inside, pick));
+    }
+    let options: Vec<&Value> = b.get("options").and_then(Value::as_array).into_iter().flatten().collect();
+    if options.is_empty() {
+        return card;
+    }
+    card.child(super::task::answers_in("options", l).children(options.into_iter().enumerate().map(|(n, o)| {
+        let (id, say) = (of.clone(), reply_of(o).to_owned());
+        let b = super::choice(&format!("o{n}"), s(o, "label"), n == 0, l).on_press(move |s: &mut App| s.answer(&id, None, &say));
+        if l.phone { b.w_full() } else { b }
+    })))
 }
 
 /// What a suggestion is called, and what pressing it says.

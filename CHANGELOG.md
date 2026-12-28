@@ -12,6 +12,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **A question from an agent is on a card.** One that waits for you says *Needs your answer* over the question and its answers.
+  Once you answer, the card keeps the question and the answer you picked. It's the same for a question the agent stops to ask and
+  one its answer ends with, in the app on computers and phones, in the browser and in the terminal app.
 - **A file in an answer looks like something to press, and opens beside the conversation.** The files an answer names, the ones
   it changed and its diffs are rows with an icon, the file's name and an arrow. Pressing one opens it in a tab of the side panel;
   it used to go to Review. When the task changed the file, *File* and *Diff* at the top of the tab switch between the two. A diff
