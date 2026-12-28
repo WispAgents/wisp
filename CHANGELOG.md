@@ -34,6 +34,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Attach files opens the file window again** in the app on Mac, Windows and Linux. The + menu said *Files couldn't be opened*, and
+  choosing a project's folder or saving a file didn't work either. Dropping files on the window always did.
 - **Flowcharts and Mermaid diagrams are drawn again.** A `mermaid` block in an answer or a document showed its code, and an
   agent's flow was a list of lines. Both are diagrams now, in your theme's colours, and pressing one opens it over the window, where
   you can zoom. In the app on computers and phones, and in the browser.
