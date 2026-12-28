@@ -1,23 +1,20 @@
 //! `wisp_message` (ADR-0184): an agent leaves a message for another task of this wisp. It lands there as a follow-up
 //! through `runtime.followUp` (its hooks: budget, limits, a terminal task's CLI), sent `by: "task:<sender>"`, queued
-//! behind the other task's run unless the agent asks to interrupt. The guards and the words are
-//! `wisp_runtime_core::task_message`'s; this reads the two tasks and their recent turns for them.
+//! behind the other task's run unless the agent asks to interrupt. What is refused and the words are
+//! `wisp_runtime_core::task_message`'s.
 
 use wisp_kernel::{Setup, WireError};
-use wisp_runtime_api::SessionId;
 use wisp_runtime_api::commands as c;
 use wisp_runtime_api::model::Session;
 use wisp_runtime_core::agent_task as words;
-use wisp_runtime_core::task_message::{self as tm, Sender, Sent, Target};
+use wisp_runtime_core::task_message::{self as tm, Sent};
 
 use super::{Slot, rt};
 use crate::calls::run;
 use crate::runtime::Runtime;
 
-/// The user's switch (off by default, D-0023).
+/// The user's switch (on by default, ADR-0304).
 pub(crate) const SETTING: &str = "runtime.taskMessages";
-/// How many of the other task's newest turns are read for the pair's count (the cap is [`tm::PER_PAIR`] an hour).
-const LOOK_BACK: u32 = 60;
 
 pub(super) fn setup(s: &mut Setup, slot: &Slot) {
     let sl = slot.clone();
@@ -46,7 +43,7 @@ fn answer(r: std::result::Result<String, String>) -> c::AgentText {
 impl Runtime {
     /// `wisp_message`: the answer the sending agent reads, or its refusal.
     async fn agent_message(&self, me: &Session, a: &c::AgentMessageArgs) -> std::result::Result<String, String> {
-        let on = self.host.setting(SETTING).and_then(|v| v.as_bool()).unwrap_or(false);
+        let on = self.host.setting(SETTING).and_then(|v| v.as_bool()).unwrap_or(true);
         if !on {
             return Err(tm::OFF.into());
         }
@@ -57,19 +54,7 @@ impl Runtime {
         // only this wisp's own tasks: one wisp is one owner's, so another person's task is never found here
         let x = self.get(id).await.map_err(|_| words::no_task(id))?;
         let name = words::name(&x.title, x.id.as_str());
-        let mine: Vec<Option<String>> =
-            self.repo.turns(me.id.as_str(), None, Some(8)).await.unwrap_or_default().into_iter().rev().map(|t| t.by).collect();
-        let from = tm::by(me.id.as_str());
-        let theirs = self.repo.turns(x.id.as_str(), None, Some(LOOK_BACK)).await.unwrap_or_default();
-        let at: Vec<i64> = theirs
-            .iter()
-            .filter(|t| t.by.as_deref() == Some(from.as_str()))
-            .map(|t| t.started_at)
-            .chain(x.queue.iter().filter(|q| q.by.as_deref() == Some(from.as_str())).map(|q| q.at))
-            .collect();
-        let sender = Sender { id: me.id.as_str(), parent: me.lead().map(SessionId::as_str), recent_by: &mine };
-        let target = Target { id: x.id.as_str(), parent: x.lead().map(SessionId::as_str), archived: x.archived, from_sender_at: &at };
-        if let Some(why) = tm::refusal(on, &sender, &target, &a.text, &name, self.now()) {
+        if let Some(why) = tm::refusal(on, me.id.as_str(), x.id.as_str(), &a.text) {
             return Err(why);
         }
         let running = self.run_state(x.id.as_str()) != wisp_runtime_core::queue::Run::Idle;
@@ -77,7 +62,7 @@ impl Runtime {
             id: x.id.clone(),
             text: a.text.trim().to_owned(),
             queue: Some(!a.now),
-            by: Some(from),
+            by: Some(tm::by(me.id.as_str())),
             ..c::FollowUpArgs::default()
         };
         let out = run::<c::FollowUp>(&*self.host, f).await.map_err(|e| e.message)?;
