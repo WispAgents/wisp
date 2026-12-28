@@ -53,7 +53,7 @@ impl App {
     }
 
     /// Sends these words to the picked computer. False: they stay in the box, and why is said.
-    pub fn cross(&mut self, id: &str, text: &str, files: &[Value]) -> bool {
+    pub fn cross(&mut self, id: &str, text: &str, goal: Option<&str>, files: &[Value]) -> bool {
         let (to, Some(t)) = (self.goes_on(id), self.task(id).cloned()) else { return false };
         let (name, place) = (self.project(&t), self.name_of(&to));
         let path = s(&t, "cwd").to_owned();
@@ -68,6 +68,9 @@ impl App {
             if !v.is_empty() {
                 args[k] = json!(v);
             }
+        }
+        if let Some(g) = goal {
+            args["goal"] = self.goal_with(g);
         }
         let going = Going {
             text: words,

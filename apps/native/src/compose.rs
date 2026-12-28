@@ -344,18 +344,24 @@ impl App {
         let new = !self.starts()
             && matches!(crate::launch::start_of(&text, now_ms(), false), crate::launch::Start::Draft(_) | crate::launch::Start::After(..));
         let sent = if self.for_wisp(&text).is_some() {
-            let a = self.as_change(&text);
+            let mut a = self.as_change(&text);
+            if let Some(g) = &goal {
+                a["goal"] = self.goal_with(g);
+            }
             self.go_new(&text, a, &files)
         } else if new {
             // begun from a task's box: where that task works, with its agent
             let p = self.run_of(&key);
-            let a = json!({ "agent": p.agent, "model": p.model, "mode": p.mode, "cwd": self.task(&key).map_or("", |t| s(t, "cwd")), "attachments": files });
+            let mut a = json!({ "agent": p.agent, "model": p.model, "mode": p.mode, "cwd": self.task(&key).map_or("", |t| s(t, "cwd")), "attachments": files });
+            if let Some(g) = &goal {
+                a["goal"] = self.goal_with(g);
+            }
             self.begins_later(&text, &a)
         } else if self.starts() {
             self.send_new(&text, goal, &files)
         } else {
             // picked for another computer: it goes on there
-            if self.crosses(&key) { self.cross(&key, &text, &files) } else { self.send_on(&key, &text, goal, &files) }
+            if self.crosses(&key) { self.cross(&key, &text, goal.as_deref(), &files) } else { self.send_on(&key, &text, goal, &files) }
         };
         if sent {
             if matches!(&self.page, crate::state::Page::Task(id) if *id == key) {
@@ -399,6 +405,10 @@ impl App {
             _ => self.for_member(&crate::suggest::decoded(text)),
         };
         if let Some((id, job)) = member {
+            if goal.is_some() {
+                self.say("A job for your crew takes no goal yet. Take it out, or start a plain task".to_owned());
+                return false;
+            }
             self.off(&id, text);
             self.link.cmd("crew.assign", json!({ "id": id, "prompt": job, "attachments": files }), self.created());
             return true;
@@ -525,16 +535,20 @@ impl App {
     /// A message on the open task: an answer to what it asks, a follow-up now or next, or one for later.
     pub fn send_on(&mut self, id: &str, text: &str, goal: Option<String>, files: &[Value]) -> bool {
         let words = text.is_empty() && files.is_empty();
+        if words && let Some(g) = goal {
+            self.set_goal(id, &g);
+            return true;
+        }
         if let Some(g) = goal.filter(|g| !self.has_goal(id, g)) {
             self.on(id).cmd(
                 "goal.set",
                 {
                     let mut a = self.goal_with(&g);
                     a["id"] = json!(id);
-                    a["kick"] = json!(words);
+                    a["kick"] = json!(false);
                     a
                 },
-                if words { For::Said("It works until that holds".to_owned()) } else { For::Other },
+                For::Other,
             );
         }
         if words {
@@ -609,7 +623,7 @@ impl App {
     }
 
     /// A goal as the wisp takes it: its words, and who checks it if that isn't the wisp itself.
-    fn goal_with(&self, g: &str) -> Value {
+    pub(crate) fn goal_with(&self, g: &str) -> Value {
         let mut a = json!({ "text": g });
         if !self.extra.judges.is_empty() || self.extra.judged {
             a["judges"] = json!(self.extra.judges);
@@ -671,8 +685,30 @@ impl App {
         self.to_goal(tx);
     }
 
+    /// A goal on its own: what's done is checked against it now. A task that was stopped has nothing to check, so it goes on.
+    pub fn set_goal(&mut self, id: &str, words: &str) {
+        let mut a = self.goal_with(words);
+        a["id"] = json!(id);
+        a["kick"] = json!(true);
+        self.on(id).cmd("goal.set", a, For::Said("It works until that holds".to_owned()));
+        if self.task(id).is_some_and(|t| crate::ui::home::halted_by_you(t) || s(t, "status") == "failed") {
+            let text = format!("Carry on until this holds: {words}");
+            self.on(id).cmd("runtime.followUp", json!({ "id": id, "text": text }), For::Other);
+        }
+    }
+
+    /// Enter in the goal's line sends, unless Settings has it for a new line there as in the prompt.
+    pub fn goal_sends(&self) -> bool {
+        match self.conf("settings.sendShortcut").as_str() {
+            Some("mod-enter") => false,
+            Some("mod-enter-multiline") => !self.extra.goal.as_ref().is_some_and(|g| g.text.contains('\n')),
+            _ => true,
+        }
+    }
+
     /// The keyboard goes to the goal's line. Said twice: a list that closes gives it to the prompt after this.
     pub fn to_goal(&mut self, tx: &mut Tx) {
+        self.suggest = None;
         self.focus = Some("goal-in");
         tx.focus_when_shown("goal-in", false);
     }

@@ -139,3 +139,19 @@ fn escape_keeps_what_is_written_and_puts_an_empty_line_away() {
     escape(&mut rt);
     assert!(!has(&rt, "goal-line") && rt.state.page == Page::Task("t".to_owned()));
 }
+
+#[test]
+fn the_command_opens_the_line_and_keeps_what_is_in_it() {
+    let mut rt = open((1100.0, 760.0), Page::Task("t".to_owned()), &Value::Null);
+    press(&mut rt, "set-goal");
+    types(&mut rt, "it holds");
+    rt.update(|s, tx| {
+        s.extra.judges = vec!["codex".to_owned()];
+        assert!(s.slash("/goal", tx));
+    });
+    settle(&mut rt);
+    assert_eq!((words(&rt).as_deref(), &rt.state.extra.judges[..]), (Some("it holds"), &["codex".to_owned()][..]));
+    rt.update(|s, tx| assert!(s.slash("/goal all is green", tx)));
+    settle(&mut rt);
+    assert!(!has(&rt, "goal-line") && rt.state.extra.judges.is_empty(), "it's set, and the next one starts afresh");
+}

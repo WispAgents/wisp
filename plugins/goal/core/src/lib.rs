@@ -32,7 +32,9 @@ pub fn verdict(judge: &str, answer: &str) -> Verdict {
     let up = answer.to_ascii_uppercase();
     if let Some(at) = up.find("NOT MET") {
         let why = answer[at + 7..].trim_start_matches([':', ' ', '-', '—']).lines().next().unwrap_or_default();
-        let why = why.split(['"', '`']).next().unwrap_or_default().trim().to_owned();
+        // an answer quoted whole ends at its own quote; a quote inside the reason is part of it
+        let quoted = answer[..at].chars().next_back().filter(|c| matches!(c, '"' | '`'));
+        let why = quoted.map_or(why, |q| why.split(q).next().unwrap_or_default()).trim().to_owned();
         return Verdict {
             judge: judge.to_owned(),
             met: false,
@@ -108,6 +110,8 @@ mod tests {
         assert!(verdict("r", "MET").met);
         let no = verdict("r", "Fake: NOT MET: the tests still fail\nmore");
         assert_eq!((no.met, no.why.as_str()), (false, "the tests still fail"));
+        assert_eq!(verdict("r", "NOT MET: `a.md` has no \"tea\" line").why, "`a.md` has no \"tea\" line");
+        assert_eq!(verdict("r", "`NOT MET: no tests`").why, "no tests");
         assert!(!verdict("r", "looks fine").met, "unclear is no");
         let v = |m: &[bool]| {
             m.iter()

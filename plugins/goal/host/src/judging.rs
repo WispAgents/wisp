@@ -324,10 +324,17 @@ pub(crate) async fn judge_turn(ctx: &Ctx, defaults: &kinds::Defaults, live: &Inf
     }
     let out = match step {
         Next::Met => Ok(Moved::Not),
+        // the task's agent may never have been told the goal: it can be set on its own, between turns
         Next::Again(text) => ctx
             .run::<rt::FollowUp>(
                 &call,
-                rt::FollowUpArgs { id: id.into(), text, by: Some(BY.into()), queue: Some(true), ..rt::FollowUpArgs::default() },
+                rt::FollowUpArgs {
+                    id: id.into(),
+                    text: format!("{text}\n\nThe goal: {}", g.text),
+                    by: Some(BY.into()),
+                    queue: Some(true),
+                    ..rt::FollowUpArgs::default()
+                },
             )
             .await
             .map(|_| Moved::Again),

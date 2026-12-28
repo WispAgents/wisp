@@ -410,6 +410,8 @@ fn loose_key(s: &mut App, e: &KeyEvent, typing: bool, tx: &mut Tx) -> bool {
         return true;
     }
     match &e.key {
+        // the goal's line puts itself away
+        Key::Escape if s.pop.is_none() && tx.focused() == Some("goal-in") => false,
         Key::Escape => {
             // a list closed: you were writing
             if s.pop.is_some() {

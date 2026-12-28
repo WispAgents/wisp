@@ -183,3 +183,30 @@ impl wisp_kernel::Event for GoalFailed {
         Some(format!("{}:{}", self.session_id, self.rounds))
     }
 }
+
+/// What a judge can think with, as `claude/opus/high` ends.
+const EFFORTS: [&str; 6] = ["minimal", "low", "medium", "high", "xhigh", "max"];
+
+/// A judge written `agent/model/effort`, in its parts. A model's own name may have slashes (`opencode/zai/glm`).
+#[must_use]
+pub fn parts(judge: &str) -> (String, String, String) {
+    let (agent, rest) = judge.split_once('/').unwrap_or((judge, ""));
+    let (model, effort) = rest.rsplit_once('/').filter(|(_, e)| EFFORTS.contains(e)).unwrap_or((rest, ""));
+    (agent.to_owned(), model.to_owned(), effort.to_owned())
+}
+
+#[cfg(test)]
+mod judge_parts {
+    #[test]
+    fn a_model_keeps_its_slashes() {
+        let of = |j: &str| {
+            let (a, m, e) = super::parts(j);
+            [a, m, e].join("|")
+        };
+        assert_eq!(of("claude"), "claude||");
+        assert_eq!(of("claude/opus/high"), "claude|opus|high");
+        assert_eq!(of("claude//high"), "claude||high");
+        assert_eq!(of("opencode/zai/glm:free"), "opencode|zai/glm:free|");
+        assert_eq!(of("opencode/zai/glm:free/low"), "opencode|zai/glm:free|low");
+    }
+}

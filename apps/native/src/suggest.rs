@@ -383,17 +383,15 @@ impl App {
         let id = self.draft_key().to_owned();
         match (name, self.starts()) {
             ("goal", _) => {
-                self.extra.goal = Some(rune::TextEdit::new(&words));
                 self.clear_box();
-                if words.is_empty() || self.starts() {
-                    self.ask_judges();
-                }
                 if words.is_empty() {
-                    self.to_goal(tx);
-                }
-                if !self.starts() && !words.is_empty() {
-                    self.on(&id).cmd("goal.set", json!({ "id": id, "text": words, "kick": true }), For::Other);
-                    self.extra.goal = None;
+                    if self.extra.goal.is_some() { self.to_goal(tx) } else { self.write_goal(tx) }
+                } else if self.starts() {
+                    self.extra.goal = Some(rune::TextEdit::new(&words));
+                    self.ask_judges();
+                } else {
+                    self.set_goal(&id, &words);
+                    self.drop_goal();
                 }
             }
             ("sandbox", true) => {

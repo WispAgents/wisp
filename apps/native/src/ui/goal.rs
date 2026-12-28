@@ -3,7 +3,7 @@
 use rune::{El, col, el, row, text, text_input};
 use wisp_view::model::s;
 
-use super::picker::{face_of, foot, lines, marked, rule, with_icon};
+use super::picker::{face_of, lines, marked, rule, with_icon};
 use super::prompt::{effort_name, option};
 use super::{Look, ic, icon_button};
 use crate::compose::Extra;
@@ -55,9 +55,9 @@ pub fn line(app: &App, has: f32, l: &Look) -> Option<El> {
         .on_input_key(|s: &mut App, e: &rune::KeyEvent, tx: &mut rune::Tx| {
             let empty = s.extra.goal.as_ref().is_none_or(|g| g.text.is_empty());
             match &e.key {
-                rune::Key::Enter if e.mods.cmd || (!e.mods.shift && s.conf("settings.sendShortcut").as_str() != Some("mod-enter")) => {
-                    s.enter_goal(tx);
-                }
+                rune::Key::Enter if e.mods.cmd || (!e.mods.shift && s.goal_sends()) => s.enter_goal(tx),
+                // held down to clear the line, it stops there: the next words are the prompt's
+                rune::Key::Backspace if empty && tx.key_repeat() => {}
                 rune::Key::Escape | rune::Key::Backspace if empty => {
                     s.drop_goal();
                     tx.focus("prompt", false);
@@ -118,6 +118,7 @@ fn who(app: &App, wide: bool, l: &Look) -> El {
         .fill(if app.pop == Some(Pop::Goal) { l.t.hov } else { rune::Color::TRANSPARENT })
         .hover_fill(l.t.hov)
         .children(marks)
+        .children((!wide && judges.len() > 1).then(|| text(judges.len().to_string()).font(theme::row()).color(l.t.mut_)))
         .children(wide.then(|| text(says).font(theme::row()).color(l.t.mut_).max_w(200.0).truncate()))
         .on_press(|s: &mut App, tx: &mut rune::Tx| {
             s.pop_more = false;
@@ -130,11 +131,10 @@ fn name(app: &App, j: &str) -> String {
     if let Some(m) = app.member(j) {
         return s(m, "name").to_owned();
     }
-    let mut at = j.split('/');
-    let (agent, model, effort) = (at.next().unwrap_or_default(), at.next().unwrap_or_default(), at.next().unwrap_or_default());
-    let (a, m) = app.named(agent, model);
-    let mut name = if a.is_empty() { agent.to_owned() } else { a };
-    for part in [m, if effort.is_empty() { String::new() } else { effort_name(effort).to_lowercase() }] {
+    let (agent, model, effort) = wisp_goal_api::parts(j);
+    let (a, m) = app.named(&agent, &model);
+    let mut name = if a.is_empty() { agent } else { a };
+    for part in [m, if effort.is_empty() { String::new() } else { effort_name(&effort).to_lowercase() }] {
         if !part.is_empty() && part != "Default" {
             name = format!("{name}, {part}");
         }
@@ -144,8 +144,8 @@ fn name(app: &App, j: &str) -> String {
 
 /// Which agent and model a judge is, whatever it thinks with.
 fn is(j: &str, agent: &str, model: &str) -> bool {
-    let mut at = j.split('/');
-    at.next() == Some(agent) && at.next().unwrap_or_default() == model
+    let (a, m, _) = wisp_goal_api::parts(j);
+    a == agent && m == model
 }
 
 /// Who can check it: the agent itself, any agent with its model on the right, your crew.
@@ -185,8 +185,8 @@ pub fn checkers(app: &App, l: &Look) -> El {
 fn agent(x: &Extra, a: &Agent, l: &Look) -> El {
     let picked: Vec<&String> = x.judges.iter().filter(|j| j.split('/').next() == Some(a.id.as_str())).collect();
     let named = |j: &String| {
-        let model = j.split('/').nth(1).unwrap_or_default();
-        a.models.iter().find(|m| m.0 == model).map_or_else(|| model.to_owned(), |m| m.1.clone())
+        let model = wisp_goal_api::parts(j).1;
+        a.models.iter().find(|m| m.0 == model).map_or_else(|| model.clone(), |m| m.1.clone())
     };
     let model = match &picked[..] {
         [] => "Default".to_owned(),
@@ -223,7 +223,19 @@ fn agent(x: &Extra, a: &Agent, l: &Look) -> El {
 }
 
 fn models(x: &Extra, a: &Agent, l: &Look) -> El {
-    let back = foot("check-back", &icons::BACK, &a.name, l).on_press(|s: &mut App| s.pop_more = false);
+    let back = row()
+        .key("check-back")
+        .role("menuitem")
+        .label(format!("{}. Back to who checks", a.name))
+        .focusable(true)
+        .w_full()
+        .h(l.tall(40.0))
+        .px(16.0)
+        .gap(8.0)
+        .center_y()
+        .child(ic(&icons::BACK, 16.0, l.t.mut_))
+        .child(text(a.name.clone()).font(theme::row_b()).color(l.t.ink).truncate())
+        .on_press(|s: &mut App| s.pop_more = false);
     let rows = a.models.iter().map(|(m, name)| {
         let (id, m) = (a.id.clone(), m.clone());
         let name = if m.is_empty() { "Default" } else { name };

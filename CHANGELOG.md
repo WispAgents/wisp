@@ -18,6 +18,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   line, one row for each agent with its model beside it. Changing a goal opens it in the same line.
 - A goal with one judge says each round's verdict once, not again under the judge.
 
+### Fixed
+
+- **A task sent back by its goal is told the goal.** A goal set on its own between turns was checked, and the agent only heard
+  that it wasn't met. A judge's reason is no longer cut at its first quote or backtick.
+- A goal set on its own on a task you stopped sets it going again; the app said it worked and nothing ran.
+- A goal goes along with `/wisp …`, `/draft …` and a follow-up moved to another computer, where it was dropped.
+- A judge on a model with a `/` in its name (`opencode/zai/glm`) runs on that model.
+
 ## [1.0.0-alpha.53] - 2026-12-28
 
 ### Added

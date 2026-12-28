@@ -79,9 +79,8 @@ pub(crate) async fn pick_of(ctx: &Ctx, judge: &str, task: &str) -> rt::RunPick {
         }
     }
     // a harness with its model and effort (`claude/opus/high`, the goal editor's judge), else the harness alone
-    let mut parts = judge.splitn(3, '/');
-    let (agent, model, effort) = (parts.next().unwrap_or_default(), parts.next().unwrap_or_default(), parts.next().unwrap_or_default());
-    rt::RunPick { agent: some(agent), model: some(model), effort: some(effort) }
+    let (agent, model, effort) = wisp_goal_api::parts(judge);
+    rt::RunPick { agent: some(&agent), model: some(&model), effort: some(&effort) }
 }
 
 /// What a judge is called in what people read: a crew member's name for their id, any other as it's written.
