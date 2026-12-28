@@ -76,7 +76,8 @@ rune-wgsl = { git = "https://github.com/anomalyco/rune", rev = "6572075011096c3c
 ureq = { version = "3", default-features = false, features = ["rustls", "json"] }
 
 [target.'cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))'.dependencies]
-rune = { git = "https://github.com/anomalyco/rune", rev = "6572075011096c3cb4b4ab8d0674c5dcbf933767" }
+# the system's own file window: Rune leaves it out of its defaults
+rune = { git = "https://github.com/anomalyco/rune", rev = "6572075011096c3cb4b4ab8d0674c5dcbf933767", features = ["native-file-dialog"] }
 
 # a phone's: Rune's defaults without the tools a command line drives (--snap, --script) and its diagnostics, which a phone
 # downloaded and could never open
