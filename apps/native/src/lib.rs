@@ -346,6 +346,11 @@ pub(crate) fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
         s.go(Page::Pad);
         return true;
     }
+    // where Control is Command, a program in a shell keeps its own
+    if e.is_command('c') && e.mods.shift && s.calls() && !(e.mods.ctrl && term::is_screen(tx.focused())) {
+        s.open_calls();
+        return true;
+    }
     if e.is_command('p') {
         s.open_projects(tx);
         return true;
