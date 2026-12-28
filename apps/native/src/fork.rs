@@ -40,6 +40,7 @@ impl App {
                 Err(e) => a.say(e),
             }
         });
+        self.say("Forking it".to_owned());
         self.on(id).cmd("runtime.fork", args, For::Then(done));
     }
 

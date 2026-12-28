@@ -286,11 +286,8 @@ impl App {
             Ok(b) => {
                 let me = of.clone();
                 let sheet = Sheet::new("Start it fresh", "Start", move |a, v| {
-                    a.on(&me).cmd(
-                        "threads.fresh",
-                        json!({ "id": me, "brief": s(&v, "brief") }),
-                        For::Said("It goes on in a new conversation".to_owned()),
-                    );
+                    a.say("Starting it fresh".to_owned());
+                    a.press(&me, "threads.fresh", json!({ "id": me, "brief": s(&v, "brief") }), "It goes on in a new conversation");
                     a.sheet = None;
                 });
                 a.sheet = Some(
@@ -300,6 +297,7 @@ impl App {
                 );
             }
         });
+        self.say("Writing down what it knows".to_owned());
         self.on(id).cmd("threads.freshBrief", json!({ "id": id }), For::Then(then));
     }
 }

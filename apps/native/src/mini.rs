@@ -169,7 +169,7 @@ impl App {
         let Some(m) = &mut self.mini else { return };
         let (task, words) = (m.task.clone(), std::mem::take(&mut m.offer));
         if send {
-            self.answer(&task, None, &words);
+            self.answer(&task, None, &words, tx);
             // the card would hide what comes of it
             if self.mini.as_ref().is_some_and(|m| !m.here) {
                 self.end_mini();

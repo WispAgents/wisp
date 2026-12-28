@@ -307,6 +307,22 @@ fn updates(app: &App, l: &Look) -> Vec<El> {
     all
 }
 
+/// A switch that runs a command: it moves as it's pressed.
+pub fn flips(app: &App, key: &str, name: &str, on: bool, cmd: &'static str, again: &'static [&'static str], l: &Look) -> El {
+    let to = |on: bool| json!({ "on": on });
+    let on = app.stands_at(cmd, to, on);
+    super::settings::switch(key, name, on, l).on_press(move |s: &mut App| s.act(cmd, to(!on), "", again))
+}
+
+/// What this control runs, once: it's dimmed and takes no second press until that's answered.
+pub fn runs(app: &App, b: El, id: &str, cmd: &'static str, args: Value, said: &'static str) -> El {
+    if app.is_going(cmd, &args) {
+        return b.opacity(0.5);
+    }
+    let id = id.to_owned();
+    b.on_press(move |s: &mut App| s.press(&id, cmd, args.clone(), said))
+}
+
 /// Something small and muted at the end of a line.
 #[must_use]
 pub fn note(words: &str, l: &Look) -> El {

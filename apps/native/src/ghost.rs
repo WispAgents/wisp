@@ -31,7 +31,7 @@ impl App {
     /// What Tab would write in the open task's box.
     #[must_use]
     pub fn offered_words(&self) -> Option<String> {
-        if self.starts() || self.suggest.is_some() {
+        if self.starts() || self.suggest.is_some() || self.just_said(self.draft_key()).is_some() {
             return None;
         }
         let last = self.turns.last().filter(|t| t.status == "done")?;

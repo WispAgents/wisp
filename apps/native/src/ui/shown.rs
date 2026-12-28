@@ -230,7 +230,14 @@ fn options(b: &Value) -> impl Iterator<Item = &Value> {
 
 /// Ways to go, numbered so they can be said: beside each other where there's room, else one under the other. Pressing the
 /// words picks one, pressing its picture shows it whole. `picked`: the one that was pressed.
-pub fn ways(app: &App, id: &str, b: &Value, picked: Option<&str>, l: &Look, pick: impl Fn(&mut App, usize) + Clone + 'static) -> El {
+pub fn ways(
+    app: &App,
+    id: &str,
+    b: &Value,
+    picked: Option<&str>,
+    l: &Look,
+    pick: impl Fn(&mut App, usize, &mut rune::Tx) + Clone + 'static,
+) -> El {
     let all: Vec<&Value> = options(b).collect();
     let wide = blocks::wide(l);
     let pics = all.iter().any(|o| !s(o, "path").is_empty());
@@ -275,7 +282,7 @@ pub fn ways(app: &App, id: &str, b: &Value, picked: Option<&str>, l: &Look, pick
                 .radius(theme::round(8.0))
                 .hover_fill(l.t.hov)
                 .press_scale(0.985)
-                .on_press(move |s: &mut App| pick(s, i))
+                .on_press(move |s: &mut App, tx: &mut rune::Tx| pick(s, i, tx))
         };
         let room = if across { each } else { (wide * 0.38).min(220.0) };
         // all in one shape, so their names stand in a line

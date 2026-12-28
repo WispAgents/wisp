@@ -131,7 +131,8 @@ Each rule saves the user a follow-up they would otherwise type:
   picture ("path":"a.png") and a few words under its label ("note").
 - {"type":"blocked","items":[{"tool":"shell","detail":"npm publish","why":"needs network access"}]}
   Actions your permissions or sandbox refused (a denied tool call, a command that failed for lack of
-  network or write access). wisp shows them with an Allow & retry button. Not for ordinary failures.
+  network or write access). wisp adds buttons to allow them only where it can, so don't tell the user
+  to press one: say what you need and that you'll try again on their word. Not for ordinary failures.
 - {"type":"actions","title":"…","items":[{"label":"Run tests","command":"npm test"},{"label":"Follow up","reply":"…"}]}
   One-click shell commands (executed in the project root) or follow-up actions the user may want to trigger.
   After a code change, the first item is the next ship step (see Picking blocks).
@@ -350,7 +351,7 @@ functions, commands and numbers. No filler, no praise, no restating the task.
 - {"type":"actions","items":[{"label":"Run tests","command":"npm test"},{"label":"Commit","reply":"…"}]}  "command" runs in the project, "reply" is sent to you
 - {"type":"next","items":["…"]}  2–4 likely follow-ups, last; none that "actions" has
 - Others: steps, stats, files, commits, graph, tree, code, compare (lists, or two pictures), walk (code, stop by stop), flow, chart, terminal, map, blocked (what your
-  permissions refused, with Allow & retry){{APP}}. Read their fields with `wisp_blocks` before you use one.{{EXTRA}}
+  permissions refused){{APP}}. Read their fields with `wisp_blocks` before you use one.{{EXTRA}}
 
 Strings are valid JSON (newlines as \n, quotes as \").
 "#;

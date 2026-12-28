@@ -142,8 +142,8 @@ pub fn same_process(live: &HarnessRun, next: &HarnessRun) -> bool {
 
 impl HarnessRun {
     /// Its permission prompts go to wisp's `approve` MCP tool (a harness with `HarnessInfo::approve_tool`): Edits asks
-    /// before what its mode doesn't cover; a task's turn in Full auto (`probe`) has it for the agent's own questions only
-    /// (ADR-0243), and any other run there (a /btw's, a look at its context, a side discussion's) has none, so what its
+    /// before what its mode doesn't cover; a task's turn in Full auto (`probe`) has it for the agent's own questions (ADR-0243)
+    /// and what the harness still asks about there (ADR-0301), and any other run there (a /btw's, a look at its context, a side discussion's) has none, so what its
     /// gate asks about stays refused. One predicate for the harness that passes the tool and the runtime that tells wisp.mcp to list it, so
     /// the two never drift apart (a listed-nowhere tool stops Claude Code before its first turn).
     #[must_use]

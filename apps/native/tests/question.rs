@@ -124,3 +124,20 @@ fn a_question_you_answered_keeps_its_answer_in_its_card() {
         }
     }
 }
+
+#[test]
+fn the_card_has_your_answer_as_you_press_it() {
+    for size in SIZES {
+        let mut live = asking(size, "Which branch?");
+        let mut done = asked_then(size, false, &[]);
+        for (rt, key) in [(&mut live, "answer-0"), (&mut done, "o0")] {
+            let r = at(rt, key).unwrap();
+            rt.pointer_down(r[0] + r[2] / 2.0, r[1] + r[3] / 2.0);
+            rt.pointer_up(r[0] + r[2] / 2.0, r[1] + r[3] / 2.0);
+            for _ in 0..3 {
+                rt.frame(0.02);
+            }
+            assert!(at(rt, "picked").is_some() && at(rt, key).is_none(), "{size:?} {key}");
+        }
+    }
+}

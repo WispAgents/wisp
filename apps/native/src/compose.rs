@@ -567,6 +567,7 @@ impl App {
             && self.machine_of(id).is_none()
             && let Some((who, words)) = crate::suggest::asked_of(text).or_else(|| self.for_member(text).map(|(m, words)| (vec![m], words)))
         {
+            self.say("Asking".to_owned());
             for m in who {
                 self.link.cmd("crew.ask", json!({ "sessionId": id, "id": m, "text": words }), For::Said(String::new()));
             }
@@ -577,7 +578,7 @@ impl App {
         let back = For::Sent(self.past.n, id.to_owned(), text.to_owned());
         let ask = self.open_of(id).and_then(Transcript::ask);
         if let Some(ask) = ask.filter(|_| files.is_empty()) {
-            self.off(id, text);
+            self.say_soon(id, text, files, Some(&ask.id));
             self.on(id).cmd("runtime.answer", json!({ "id": id, "text": text, "askId": ask.id }), back);
             return true;
         }
@@ -606,7 +607,7 @@ impl App {
         if let Some(t) = self.team_rows() {
             a["team"] = json!(t);
         }
-        self.off(id, text);
+        self.say_soon(id, text, files, None);
         self.on(id).cmd("runtime.followUp", a, back);
         true
     }
