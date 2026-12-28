@@ -17,7 +17,7 @@ use crate::state::{Agent, App, now_ms};
 const QUIET: i64 = 12 * 60_000;
 pub const AFTER_LIMIT: &str = "Carry on from where the last run stopped at the usage limit.";
 /// How long a card waits for the wisp to say what came of a press before it offers the press again.
-const TRIES: Duration = Duration::from_secs(20);
+pub(crate) const TRIES: Duration = Duration::from_secs(20);
 const GO_ON: &str = "Carry on with this task from where it is.";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -510,8 +510,7 @@ impl App {
     pub fn release(&mut self, id: &str, action: &str) {
         self.skip_now();
         if action != "skip" {
-            self.on(id).cmd("runtime.held", json!({ "id": id, "action": action }), For::Said(String::new()));
-            return;
+            return self.set_going(id, "runtime.held", json!({ "id": id, "action": action }));
         }
         // its wisp can't take a skip back, so it hears of it when Undo has gone
         self.tries(id);
@@ -547,7 +546,9 @@ impl App {
     /// Signs in from the list, where its turns aren't at hand: its last one runs again, as from its own card.
     pub fn sign_in_again(&mut self, id: &str, agent: &str) {
         let (me, agent) = (id.to_owned(), agent.to_owned());
+        self.tries(id);
         self.then(id, "runtime.turns", json!({ "id": id }), move |a, r| {
+            a.trying.remove(&me);
             let last = r.ok().and_then(|v| v.as_array().and_then(|l| l.last()).cloned()).unwrap_or_default();
             let account = s(&last, "account").to_owned();
             if !s(&last, "id").is_empty() {
@@ -597,7 +598,24 @@ impl App {
         self.trying.get(id).is_some_and(|(was, at)| at.elapsed() < TRIES && self.task(id).is_some_and(|t| stands(t) == *was))
     }
 
-    fn tries(&mut self, id: &str) {
+    /// Told to stop, and still at it.
+    #[must_use]
+    pub fn is_stopping(&self, id: &str) -> bool {
+        self.stopping.get(id).is_some_and(|at| at.elapsed() < TRIES) && self.runs_now(id)
+    }
+
+    fn runs_now(&self, id: &str) -> bool {
+        self.task(id).is_some_and(|t| s(t, "state") == "running")
+    }
+
+    /// The ones that stopped: what they do next is a run of its own.
+    pub(crate) fn stopped(&mut self) {
+        let mut all = std::mem::take(&mut self.stopping);
+        all.retain(|id, _| self.runs_now(id));
+        self.stopping = all;
+    }
+
+    pub(crate) fn tries(&mut self, id: &str) {
         let was = self.task(id).map_or_default(stands);
         self.trying.insert(id.to_owned(), (was, Instant::now()));
         self.link.wake_in(TRIES.as_secs() + 1);

@@ -292,11 +292,11 @@ impl App {
     }
 
     /// 1 to 9: that answer, while a task offers some.
-    fn nth_answer(&mut self, typed: &str) -> bool {
+    fn nth_answer(&mut self, typed: &str, tx: &mut Tx) -> bool {
         let (Page::Task(id), Ok(n @ 1..=9)) = (self.page.clone(), typed.parse::<usize>()) else { return false };
         let ask = self.open_of(&id).and_then(wisp_view::model::Transcript::ask);
         if let Some((ask, say)) = ask.and_then(|a| Some((a.id.clone(), a.options.get(n - 1)?.clone()))) {
-            self.answer(&id, Some(&ask), &say);
+            self.answer(&id, Some(&ask), &say, tx);
             return true;
         }
         // the newest question an answer ends with, still open
@@ -304,7 +304,7 @@ impl App {
         let asks = done.flat_map(|t| t.blocks.iter().rev().map(move |b| (t, b)));
         let asks = asks.filter(|(_, b)| wisp_view::model::s(b, "type") == "question").find(|(t, b)| t.waits(b, &self.turns)).map(|x| x.1);
         let Some(o) = asks.and_then(|b| b.get("options")?.get(n - 1).cloned()) else { return false };
-        self.answer(&id, None, crate::ui::blocks::reply_of(&o));
+        self.answer(&id, None, crate::ui::blocks::reply_of(&o), tx);
         true
     }
 
@@ -442,7 +442,7 @@ impl App {
                 self.start_act(&a.id, None);
                 return true;
             }
-            return self.nth_answer(typed);
+            return self.nth_answer(typed, tx);
         };
         let open = match &self.page {
             Page::Task(id) => Some(id.clone()),

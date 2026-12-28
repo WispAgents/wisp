@@ -137,7 +137,16 @@ impl App {
     }
 
     pub fn refuse_secret(&mut self, task: &str, id: &str) {
-        self.on(task).cmd("secrets.decline", json!({ "id": id }), For::Quiet);
+        let own = id.to_owned();
+        if !self.answered.insert(own.clone()) {
+            return;
+        }
+        self.then(task, "secrets.decline", json!({ "id": id }), move |a, r| {
+            if let Err(e) = r {
+                a.answered.remove(&own);
+                a.say(e);
+            }
+        });
     }
 
     pub fn pick_secret(&mut self, to: To) {

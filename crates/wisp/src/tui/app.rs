@@ -1355,6 +1355,7 @@ impl App {
     fn answer(&mut self, text: &str) -> Vec<Effect> {
         let Some(ask) = self.open.as_ref().and_then(Transcript::ask) else { return Vec::new() };
         let id = self.sel.clone().unwrap_or_default();
+        self.toast(format!("Answering: {}", text.lines().next().unwrap_or_default()), false);
         vec![Effect::Cmd { id: "runtime.answer".into(), args: json!({ "id": id, "text": text, "askId": ask.id }), then: Then::Answered }]
     }
 
@@ -1549,6 +1550,7 @@ impl App {
     fn send_now(&mut self) -> Vec<Effect> {
         let Some(first) = self.queue_items().into_iter().next() else { return Vec::new() };
         let id = self.sel.clone().unwrap_or_default();
+        self.toast("Sending it now", false);
         vec![Effect::Cmd { id: "runtime.queue.sendNow".into(), args: json!({ "id": id, "itemId": first["id"] }), then: Then::Nothing }]
     }
 
@@ -1658,10 +1660,14 @@ impl App {
                     self.toast("/btw needs a question", true);
                     return Some(Vec::new());
                 }
+                self.toast("Asking on the side", false);
                 Effect::Cmd { id: "runtime.btw".into(), args: json!({ "id": id, "question": args }), then: Then::Btw(id.to_owned()) }
             }
             "sandbox" if task.is_none() => return Some(self.start_sandbox(args)),
-            "fork" => Effect::Cmd { id: "runtime.fork".into(), args: json!({ "id": id }), then: Then::Forked(task.map(str::to_owned)) },
+            "fork" => {
+                self.toast("Forking it", false);
+                Effect::Cmd { id: "runtime.fork".into(), args: json!({ "id": id }), then: Then::Forked(task.map(str::to_owned)) }
+            }
             "rewind" => return Some(self.rewind(args, task)),
             "stop" => return Some(self.ask_stop()),
             "help" => {
@@ -1670,7 +1676,10 @@ impl App {
             }
             _ if super::commands::parse(&self.cat, &format!("/{rest}"), task).is_some() => {
                 match super::commands::parse(&self.cat, &format!("/{rest}"), task) {
-                    Some(Ok((cmd, a))) => Effect::Cmd { id: cmd, args: a, then: Then::Nothing },
+                    Some(Ok((cmd, a))) => {
+                        self.toast(format!("Running /{word}"), false);
+                        Effect::Cmd { id: cmd, args: a, then: Then::Nothing }
+                    }
                     Some(Err(why)) => {
                         // the line stays in the box to fix
                         self.toast(why, true);
@@ -1682,6 +1691,7 @@ impl App {
             w if self.catalogue.iter().any(|(c, _)| c == w) => {
                 let a = serde_json::from_str::<Value>(args)
                     .unwrap_or_else(|_| if args.is_empty() { json!({ "id": id }) } else { json!({ "id": id, "text": args }) });
+                self.toast(format!("Running /{w}"), false);
                 Effect::Cmd { id: w.to_owned(), args: a, then: Then::Nothing }
             }
             _ => return None,

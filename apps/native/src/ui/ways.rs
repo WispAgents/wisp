@@ -9,7 +9,6 @@ use super::picker::{foot, head, lines, rule};
 use super::prompt::option;
 use super::{Look, ic, icon_button, words};
 use crate::icons;
-use crate::link::For;
 use crate::state::App;
 use crate::theme;
 
@@ -141,7 +140,7 @@ pub fn next(app: &App, id: &str, l: &Look) -> Vec<El> {
     rows.extend(due.iter().take(room).map(|x| goes(id, app.task(id), x, tail.take(), l)));
     let mut v = Vec::new();
     if held && !list.is_empty() {
-        v.push(stopped(id, l));
+        v.push(stopped(app, id, l));
     }
     if open {
         // over them, not on the first one's line: each keeps all it can do. Many of them scroll under it
@@ -233,7 +232,7 @@ fn goes(id: &str, t: Option<&Value>, x: &Value, tail: Option<El>, l: &Look) -> E
 /// What the agent gets once it's done with this: each message, in order.
 fn queued(app: &App, id: &str) -> Vec<(String, String, String)> {
     let Some(o) = app.open.as_ref().filter(|o| o.task == id) else { return Vec::new() };
-    let mut list = o.queue();
+    let mut list = app.queue_of(id);
     // before its first turn, the first is what it starts with, unless you stopped it
     let starts = app.task(id).is_none_or(|t| s(t, "state") == "running" || !s(t, "parentId").is_empty());
     if starts && !list.is_empty() && o.turns().is_empty() {
@@ -243,8 +242,8 @@ fn queued(app: &App, id: &str) -> Vec<(String, String, String)> {
 }
 
 /// You stopped it: what waits goes when you say so.
-fn stopped(id: &str, l: &Look) -> El {
-    let of = id.to_owned();
+fn stopped(app: &App, id: &str, l: &Look) -> El {
+    let go = super::desk::act("queue-go", "Send them", l);
     row()
         .key("queue-held")
         .w_full()
@@ -253,9 +252,7 @@ fn stopped(id: &str, l: &Look) -> El {
         .gap(12.0)
         .center_y()
         .child(text("You stopped it, so these wait for you").font(theme::row()).color(l.t.mut_).grow(1.0).truncate())
-        .child(super::desk::act("queue-go", "Send them", l).on_press(move |s: &mut App| {
-            s.on(&of).cmd("runtime.queue.edit", json!({ "id": of, "items": [], "held": false }), For::Other);
-        }))
+        .child(super::parts::runs(app, go, id, "runtime.queue.edit", json!({ "id": id, "items": [], "held": false }), ""))
 }
 
 /// One in hand, over the others.
@@ -341,14 +338,14 @@ fn waiting(item: &str, said: &str, mark: &str, id: &str, tail: Option<El>, l: &L
         // where there's little room the words are what counts: holding it offers this too
         .children((l.width >= least).then(|| {
             super::desk::act("now", "Send now", l).py(if l.finger { 12.0 } else { 4.0 }).on_press(move |s: &mut App| {
-                s.on(&of).cmd("runtime.queue.sendNow", now.clone(), For::Said("It stops what it's doing and reads this".to_owned()));
+                s.press(&of, "runtime.queue.sendNow", now.clone(), "It stops what it's doing and reads this");
             })
         }))
         .children(tail)
         .child(
             icon_button("drop", &icons::X, "Don't send it", l)
                 .size(l.tall(28.0), l.tall(28.0))
-                .on_press(move |s: &mut App| s.on(&task).cmd("runtime.queue.cancel", gone.clone(), For::Other)),
+                .on_press(move |s: &mut App| s.press(&task, "runtime.queue.cancel", gone.clone(), "")),
         )
 }
 

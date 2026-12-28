@@ -413,19 +413,15 @@ impl App {
     }
 
     pub fn add_starter(&mut self, id: &str) {
-        self.link.cmd(
-            "stuff.addStarter",
-            json!({ "id": id }),
-            For::Then(Then::new(|a, r| match r {
-                Ok(v) => {
-                    a.card = None;
-                    let id = s(&v, "id").to_owned();
-                    a.read("stuff", "stuff.list", json!({}));
-                    a.go(if id.is_empty() { Page::Stuff } else { Page::App(id) });
-                }
-                Err(e) => a.say(e),
-            })),
-        );
+        self.then_told("", "stuff.addStarter", json!({ "id": id }), |a, r| match r {
+            Ok(v) => {
+                a.card = None;
+                let id = s(&v, "id").to_owned();
+                a.read("stuff", "stuff.list", json!({}));
+                a.go(if id.is_empty() { Page::Stuff } else { Page::App(id) });
+            }
+            Err(e) => a.say(e),
+        });
     }
 
     /// Takes it off the page at once; it goes for good when Undo has gone.
@@ -570,10 +566,13 @@ impl App {
         let is = |w: &str| self.pinned(w).iter().any(|x| s(x, "id") == id);
         match what {
             "open" => self.open_thing(id),
-            "tab" => self.launched(id, |a, r| match r {
-                Ok(d) => a.visit = Some(d.url),
-                Err(e) => a.say(e),
-            }),
+            "tab" => {
+                self.say("Opening it".to_owned());
+                self.launched(id, |a, r| match r {
+                    Ok(d) => a.visit = Some(d.url),
+                    Err(e) => a.say(e),
+                });
+            }
             "stop" => {
                 self.close_app(id);
                 self.act("stuff.stop", one, "Stopped", &["stuff"]);
@@ -594,18 +593,21 @@ impl App {
             "pin-home" => self.pin_app(id, "home", !is("home")),
             "pin-task" => self.pin_app(id, "task", !is("task")),
             "copy" if s(&it, "kind") == "link" => self.copied(s(&it, "url").to_owned(), "its address", tx),
-            "copy" => self.link.bytes(file_of(&it), |a, r| match r {
-                Ok(b) => {
-                    a.clip = Some(String::from_utf8_lossy(&b).into_owned());
-                    a.say("Copied its text".to_owned());
-                }
-                Err(e) => a.say(e),
-            }),
+            "copy" => {
+                self.say("Copying its text".to_owned());
+                self.link.bytes(file_of(&it), |a, r| match r {
+                    Ok(b) => {
+                        a.clip = Some(String::from_utf8_lossy(&b).into_owned());
+                        a.say("Copied its text".to_owned());
+                    }
+                    Err(e) => a.say(e),
+                });
+            }
             "save" => Self::save_copy(&it, tx),
             "star" => self.act("stuff.update", json!({ "id": id, "starred": !has(&it, "starred") }), "", &["stuff"]),
             "edit" => self.edit_thing(&it, tx),
             "restore" => self.act("stuff.restore", one, "That version is back", &["stuff"]),
-            "folder" => self.link.cmd("stuff.reveal", one, For::Said(String::new())),
+            "folder" => self.act("stuff.reveal", one, "", &[]),
             "remove" => self.remove_thing(id),
             "revoke" => {
                 self.close_app(id);
@@ -630,6 +632,7 @@ impl App {
         match what {
             "publish" => {
                 let put = move |a: &mut Self| {
+                    a.say("Making it public".to_owned());
                     a.link.cmd(
                         "stuff.publish",
                         json!({ "id": id }),
@@ -670,6 +673,7 @@ impl App {
     fn save_copy(it: &Value, tx: &mut Tx) {
         let from = file_of(it);
         Self::save_as(s(it, "name").to_owned(), tx, move |a, keep| {
+            a.say("Saving it".to_owned());
             a.link.bytes(from, move |a, r| match r {
                 Ok(b) => keep(a, b),
                 Err(e) => a.say(e),

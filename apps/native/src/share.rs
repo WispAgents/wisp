@@ -385,7 +385,15 @@ impl App {
         let bundle = x.got.as_ref().and_then(|g| g.get("content")).cloned().unwrap_or_default();
         self.write("");
         let cwd = self.new_args("")["cwd"].as_str().unwrap_or_default().to_owned();
-        self.link.cmd("share.import", json!({ "bundle": bundle, "cwd": cwd }), self.created());
+        self.say("Importing it".to_owned());
+        let from = self.page.clone();
+        self.then("", "share.import", json!({ "bundle": bundle, "cwd": cwd }), move |a, r| match r {
+            Ok(v) => a.came(0, &from, v.pointer("/session/id").and_then(Value::as_str).unwrap_or_else(|| s(&v, "id"))),
+            Err(e) => {
+                a.sent.get_or_insert(x);
+                a.say(e);
+            }
+        });
     }
 }
 
