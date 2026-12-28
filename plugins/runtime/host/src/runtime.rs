@@ -12,10 +12,10 @@ use wisp_kernel::{Clock, WireError};
 use wisp_proc::Proc;
 use wisp_runtime_api::commands::{Created, FollowUpArgs, FollowedUp, StartArgs};
 use wisp_runtime_api::events::{SessionChanged, SessionCreated};
-use wisp_runtime_api::model::{Mode, QueueItem, Session, SessionState, Summary, Turn, TurnStatus};
+use wisp_runtime_api::model::{Mode, QueueItem, Session, SessionState, Summary, Turn, TurnStatus, replies};
 use wisp_runtime_api::{Harness, SessionId};
 use wisp_runtime_core::queue::{self, Incoming, Plan, Queue, Run};
-use wisp_runtime_core::summary::{RowFacts, summarize};
+use wisp_runtime_core::summary::{RowFacts, open_question, summarize};
 use wisp_runtime_core::{cap, land, prompt};
 
 use crate::error::{Result, RuntimeError};
@@ -23,6 +23,8 @@ use crate::error::{Result, RuntimeError};
 /// Auto's one switch (a setting, default off) and New task's last pick (v1 config.defaults: harness, models, efforts).
 pub const AUTO_SETTING: &str = "runtime.auto";
 pub const LAUNCH_SETTING: &str = "runtime.launch";
+/// How many turns the row looks back over for an open question, when only wisp woke the agent lately.
+const WAKES_READ: u32 = 50;
 use crate::host::{Emitted, Host};
 use crate::repo::{self, Repo};
 use crate::run::Live;
@@ -559,7 +561,11 @@ impl Runtime {
 
     /// The list row: runtime's fields, then each `runtime.summary@1` contributor's.
     pub(crate) async fn summary_of(&self, s: &Session, written: Option<&Turn>) -> Result<Summary> {
-        let tail = self.repo.turns(s.id.as_str(), None, Some(2)).await?;
+        let mut tail = self.repo.turns(s.id.as_str(), None, Some(2)).await?;
+        // check-ins, checks that ended: a question asked before them may still wait
+        if tail.len() == 2 && tail.iter().chain(written).all(|t| !replies(t.by.as_deref().unwrap_or_default())) {
+            tail = self.repo.turns(s.id.as_str(), None, Some(WAKES_READ)).await?;
+        }
         let mut tail: Vec<Turn> = tail.into_iter().filter(|t| written.is_none_or(|w| w.id != t.id)).collect();
         if let Some(w) = written {
             tail.push(w.clone());
@@ -594,6 +600,7 @@ impl Runtime {
             turn_count: last.map_or(0, |t| t.idx + 1),
             followups: u32::try_from(followups).unwrap_or(0),
             live_step: live_step.as_deref(),
+            still_asks: open_question(&tail),
             ask: question.as_deref().map(|q| (q, options.as_slice(), approval)),
             ..RowFacts::default()
         };

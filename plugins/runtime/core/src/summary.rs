@@ -1,12 +1,13 @@
 //! The list row (v1 runner.js `summarize`), runtime's own fields only: every other plugin adds its
 //! fields through `runtime.summary@1` from its ext slot. Computed once per write of the row, never per
 //! list read or per event (the host caches it by the session's `rev`), and reads only the last turn and
-//! the last answered one, so it costs the same on a 5,000-turn task as on a new one.
+//! the last answered one (a few more when wisp itself woke the agent), so it costs the same on a 5,000-turn task as on a
+//! new one.
 
 use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
-use wisp_runtime_api::model::{Session, Summary, Turn, TurnStatus};
+use wisp_runtime_api::model::{Session, Summary, Turn, TurnStatus, is_question, replies, still_open};
 
 /// What the row needs besides the session and its last turns.
 #[derive(Debug, Clone, Default)]
@@ -23,10 +24,24 @@ pub struct RowFacts<'a> {
     /// a question the agent waits on: its text, its options (none for a clash, which is read before it is
     /// answered), and whether it is a live approval
     pub ask: Option<(&'a str, &'a [String], bool)>,
+    /// a question an earlier answer asked still waits for a reply ([`open_question`])
+    pub still_asks: bool,
     /// delegates a lead waits on, by name
     pub waiting_on: &'a [String],
     /// an after-turn step's live line (Auto's check, "Checking the goal")
     pub after_busy: Option<&'a str>,
+}
+
+/// Whether a question asked in these turns (oldest first) still waits for a reply: what wakes the agent since isn't one.
+#[must_use]
+pub fn open_question(turns: &[Turn]) -> bool {
+    fn blocks(t: &Turn) -> &[Value] {
+        t.presentation.as_ref().map_or(&[], |p| p.blocks.as_slice())
+    }
+    turns.iter().enumerate().any(|(i, t)| {
+        let later = || turns[i + 1..].iter().map(|n| (replies(n.by.as_deref().unwrap_or_default()), blocks(n)));
+        blocks(t).iter().any(|b| is_question(b) && still_open(b, later()))
+    })
 }
 
 fn hero(t: Option<&Turn>) -> Option<&Value> {
@@ -246,6 +261,7 @@ pub fn summarize(s: &Session, f: &RowFacts<'_>, mut fields: BTreeMap<String, Val
         out.insert("held".into(), json!({ "kind": h.kind, "by": h.by, "until": h.until, "data": h.data, "turnId": t_id(f.last) }));
     }
     let asks = f.ask.is_some()
+        || f.still_asks
         || f.report
             .and_then(|t| t.presentation.as_ref())
             .is_some_and(|p| p.blocks.iter().any(|b| b.get("type").and_then(Value::as_str) == Some("question")));

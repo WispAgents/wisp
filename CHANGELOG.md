@@ -33,6 +33,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - **A question keeps its answers until you reply.** When a check-in, a goal or checks that ended woke the agent after it asked you
   something, the question stayed and its answers went. They stay now, and 1 to 9 still picks one, in the app and in `wisp tui`.
+- **A task whose question is still open stays in Needs you**, also when a check-in or checks that ended woke its agent since and
+  another check-in is ahead. It went to Scheduled.
 - **Each task keeps its side panel.** Open or closed, the tab it was on and the side discussion you were in come back with the task,
   after a restart too. Going to another task no longer closes the panel when it showed a side discussion: it opens on Review.
 - **A task's buttons stay at the right when Activity is open.** With *Tasks side by side* on, Activity stood beside the whole page and

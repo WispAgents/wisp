@@ -277,6 +277,34 @@ mod tests {
         assert_eq!((row.live.as_str(), row.fields["asks"].clone()), ("", json!(false)), "answered or gone: no question");
     }
 
+    /// A question an answer asked: the task asks through what wakes its agent, however often, until you reply.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_row_asks_until_someone_replies_whatever_wakes_the_agent() {
+        let rt = rt_with_task().await;
+        let turn = |idx: u32, by: Option<&str>, blocks: Vec<serde_json::Value>| wisp_runtime_api::model::Turn {
+            id: format!("u{idx}").as_str().into(),
+            session_id: "t1".into(),
+            idx,
+            by: by.map(Into::into),
+            status: wisp_runtime_api::model::TurnStatus::Done,
+            presentation: Some(wisp_runtime_api::model::Presentation { blocks, v: 1, ..Default::default() }),
+            ..Default::default()
+        };
+        let ask = vec![json!({ "type": "question", "question": "What next?", "options": [{ "label": "The loop" }] })];
+        let mut s = rt.repo.session("t1").await.unwrap();
+        let wakes = [Some("wisp"), Some("later"), Some("later"), Some("goal"), Some("wisp")];
+        let turns = std::iter::once(turn(0, None, ask)).chain(wakes.into_iter().zip(1..).map(|(by, i)| turn(i, by, vec![])));
+        for t in turns {
+            let idx = t.idx;
+            rt.persist(&mut s, vec![t]).await.unwrap();
+            assert_eq!(rt.lock_list().get("t1").unwrap().fields["asks"], json!(true), "turn {idx}");
+        }
+        rt.persist(&mut s, vec![turn(6, None, vec![])]).await.unwrap();
+        assert_eq!(rt.lock_list().get("t1").unwrap().fields["asks"], json!(false), "you replied");
+        rt.persist(&mut s, vec![turn(7, Some("wisp"), vec![])]).await.unwrap();
+        assert_eq!(rt.lock_list().get("t1").unwrap().fields["asks"], json!(false), "and it stays answered");
+    }
+
     /// Allow on task t1's open card, counting the writes it runs.
     async fn allow(rt: &Arc<Runtime>, ask: &str, ran: &Arc<std::sync::atomic::AtomicUsize>) -> Result<Value> {
         let ran = ran.clone();

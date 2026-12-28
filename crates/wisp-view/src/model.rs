@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value};
 use wisp_protocol::{Change, EntityOp, Row};
+pub use wisp_runtime_api::model::{replies, still_open};
 
 pub use crate::sections::{Project, Projects, Section, TASK_ORDER, list_row, move_step, move_to_top, parse_task_order, reset_order};
 use crate::sections::{later, project_of_row, truthy};
@@ -34,21 +35,6 @@ pub fn merged(v: &Value) -> Value {
         }
     }
     Value::Object(out)
-}
-
-/// Whether a turn's words came from someone, so they answer what was asked before them: a check-in, a goal or checks
-/// that ended only wake the agent.
-#[must_use]
-pub fn replies(by: &str) -> bool {
-    matches!(by, "" | "user" | "you" | "step" | "crew" | "lead" | "agent") || by.starts_with("task:") || by.starts_with("channel:")
-}
-
-/// Whether question block `q` still waits: in the turns after it (does it reply, its blocks) nobody replied, and it
-/// wasn't asked again.
-pub fn still_open<'a>(q: &Value, mut later: impl Iterator<Item = (bool, &'a [Value])>) -> bool {
-    !later.any(|(replied, blocks)| {
-        replied || blocks.iter().any(|b| s(b, "type") == "question" && s(b, "question").trim() == s(q, "question").trim())
-    })
 }
 
 /// A turn's blocks, as its agent gave them.

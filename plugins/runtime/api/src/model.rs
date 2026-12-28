@@ -571,6 +571,26 @@ pub struct QueueItem {
     pub reports: bool,
 }
 
+/// A `question` block.
+#[must_use]
+pub fn is_question(b: &Value) -> bool {
+    b.get("type").and_then(Value::as_str) == Some("question")
+}
+
+/// Whether a turn's words came from someone, so they answer what was asked before them: a check-in, a goal or checks
+/// that ended only wake the agent.
+#[must_use]
+pub fn replies(by: &str) -> bool {
+    matches!(by, "" | "user" | "you" | "step" | "crew" | "lead" | "agent") || by.starts_with("task:") || by.starts_with("channel:")
+}
+
+/// Whether question block `q` still waits: in the turns after it (does it reply, its blocks) nobody replied, and it
+/// wasn't asked again.
+pub fn still_open<'a>(q: &Value, mut later: impl Iterator<Item = (bool, &'a [Value])>) -> bool {
+    let words = |b: &Value| b.get("question").and_then(Value::as_str).unwrap_or_default().trim().to_owned();
+    !later.any(|(replied, blocks)| replied || blocks.iter().any(|b| is_question(b) && words(b) == words(q)))
+}
+
 impl QueueItem {
     /// wisp's own (reports back, repairs): the user may not edit or merge it.
     pub fn by_wisp(&self) -> bool {
