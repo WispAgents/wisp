@@ -228,6 +228,13 @@ pub fn judged(task: &Session, spec: &Value) -> bool {
     task.lead().is_none() || spec.get("goal").is_some_and(|g| !g.is_null())
 }
 
+/// Another round. It's told the goal too: one set on its own, between turns, is news to the task's agent.
+async fn send_back(ctx: &Ctx, call: &wisp_kernel::Call, id: &str, text: &str, goal: &str) -> wisp_kernel::Result<()> {
+    let text = format!("{text}\n\nThe goal: {goal}");
+    let a = rt::FollowUpArgs { id: id.into(), text, by: Some(BY.into()), queue: Some(true), ..rt::FollowUpArgs::default() };
+    ctx.run::<rt::FollowUp>(call, a).await.map(|_| ())
+}
+
 /// A turn's answer judged against the task's goal: met, another round, or past the limit a question.
 pub(crate) async fn judge_turn(ctx: &Ctx, defaults: &kinds::Defaults, live: &Inflight, id: &str, turn_id: &str) -> Moved {
     let call = ctx.root_call();
@@ -324,20 +331,7 @@ pub(crate) async fn judge_turn(ctx: &Ctx, defaults: &kinds::Defaults, live: &Inf
     }
     let out = match step {
         Next::Met => Ok(Moved::Not),
-        // the task's agent may never have been told the goal: it can be set on its own, between turns
-        Next::Again(text) => ctx
-            .run::<rt::FollowUp>(
-                &call,
-                rt::FollowUpArgs {
-                    id: id.into(),
-                    text: format!("{text}\n\nThe goal: {}", g.text),
-                    by: Some(BY.into()),
-                    queue: Some(true),
-                    ..rt::FollowUpArgs::default()
-                },
-            )
-            .await
-            .map(|_| Moved::Again),
+        Next::Again(text) => send_back(ctx, &call, id, &text, &g.text).await.map(|()| Moved::Again),
         Next::Stall(q) => ctx
             .run::<rt::Ask>(&call, rt::AskArgs { id: id.into(), question: q, options: Vec::new(), details: None })
             .await

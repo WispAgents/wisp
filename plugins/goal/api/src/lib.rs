@@ -185,7 +185,7 @@ impl wisp_kernel::Event for GoalFailed {
 }
 
 /// What a judge can think with, as `claude/opus/high` ends.
-const EFFORTS: [&str; 6] = ["minimal", "low", "medium", "high", "xhigh", "max"];
+const EFFORTS: [&str; 8] = ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"];
 
 /// A judge written `agent/model/effort`, in its parts. A model's own name may have slashes (`opencode/zai/glm`).
 #[must_use]
@@ -205,6 +205,7 @@ mod judge_parts {
         };
         assert_eq!(of("claude"), "claude||");
         assert_eq!(of("claude/opus/high"), "claude|opus|high");
+        assert_eq!(of("codex/gpt-5.6-terra/ultra"), "codex|gpt-5.6-terra|ultra");
         assert_eq!(of("claude//high"), "claude||high");
         assert_eq!(of("opencode/zai/glm:free"), "opencode|zai/glm:free|");
         assert_eq!(of("opencode/zai/glm:free/low"), "opencode|zai/glm:free|low");

@@ -304,3 +304,34 @@ impl App {
 pub fn stands(app: &App) -> bool {
     !app.starts() && app.task(app.draft_key()).is_some_and(super::work::aims)
 }
+
+#[cfg(test)]
+mod tests {
+    use rune::{Env, Key, KeyEvent, Mods, Runtime};
+    use serde_json::json;
+    use wisp_protocol::Row;
+
+    use crate::link::{Link, News};
+    use crate::state::{App, Page};
+
+    /// The window hears a key before the line does: there Escape would leave the task.
+    #[test]
+    fn escape_in_the_line_is_the_lines_own() {
+        let mut rt = Runtime::new(App::with(Link::offline()), crate::ui::view, (1100.0, 760.0), Env::new(true, 2.0));
+        let row = json!({ "id": "t", "agent": "claude", "state": "review", "title": "Fix the login", "created_at": 1, "updated_at": 2,
+            "body": { "cwd": "/code/web" }, "summary": { "project": "web", "status": "review" } });
+        rt.update(move |s, tx| {
+            s.hear(vec![News::Snapshot("list".to_owned(), vec![Row { e: "session".to_owned(), id: "t".to_owned(), v: row }])]);
+            s.go(Page::Task("t".to_owned()));
+            s.write_goal(tx);
+        });
+        for _ in 0..60 {
+            rt.frame(1.0 / 60.0);
+        }
+        rt.update(|s, tx| {
+            assert_eq!(tx.focused(), Some("goal-in"));
+            assert!(!crate::on_key(s, &KeyEvent { key: Key::Escape, mods: Mods::default() }, tx));
+            assert_eq!(s.page, Page::Task("t".to_owned()));
+        });
+    }
+}

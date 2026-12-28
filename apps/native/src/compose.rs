@@ -685,16 +685,45 @@ impl App {
         self.to_goal(tx);
     }
 
-    /// A goal on its own: what's done is checked against it now. A task that was stopped has nothing to check, so it goes on.
+    /// A goal on its own: what's done is checked against it now. A task that was cut short has nothing to check, so it
+    /// goes on, once the goal is there.
     pub fn set_goal(&mut self, id: &str, words: &str) {
+        let short = self
+            .task(id)
+            .is_some_and(|t| s(t, "state") != "running" && (wisp_view::sections::truthy(t, "stopped") || s(t, "halt") == "failed"));
+        let when = self.extra.when;
+        if self.has_goal(id, words) {
+            self.say("It works towards that already".to_owned());
+            if short {
+                self.goes_on_until(id, words, when);
+            }
+            return;
+        }
         let mut a = self.goal_with(words);
         a["id"] = json!(id);
         a["kick"] = json!(true);
-        self.on(id).cmd("goal.set", a, For::Said("It works until that holds".to_owned()));
-        if self.task(id).is_some_and(|t| crate::ui::home::halted_by_you(t) || s(t, "status") == "failed") {
-            let text = format!("Carry on until this holds: {words}");
-            self.on(id).cmd("runtime.followUp", json!({ "id": id, "text": text }), For::Other);
-        }
+        let (me, wrote) = (id.to_owned(), Extra { goal: Some(TextEdit::new(words)), ..self.extra.clone() });
+        self.then(id, "goal.set", a, move |a, r| match r {
+            Ok(v) => {
+                a.say("It works until that holds".to_owned());
+                if short {
+                    a.goes_on_until(&me, s(&v, "text"), when);
+                }
+            }
+            Err(e) => {
+                a.say(e);
+                // back in its box, to change and send again
+                if a.draft_key() == me && a.extra.goal.is_none() {
+                    a.extra = wrote;
+                }
+            }
+        });
+    }
+
+    fn goes_on_until(&mut self, id: &str, goal: &str, when: Option<Back>) {
+        let now = std::mem::replace(&mut self.extra.when, when);
+        self.send_on(id, &format!("Carry on until this holds: {goal}"), None, &[]);
+        self.extra.when = now;
     }
 
     /// Enter in the goal's line sends, unless Settings has it for a new line there as in the prompt.

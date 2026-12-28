@@ -155,3 +155,14 @@ fn the_command_opens_the_line_and_keeps_what_is_in_it() {
     settle(&mut rt);
     assert!(!has(&rt, "goal-line") && rt.state.extra.judges.is_empty(), "it's set, and the next one starts afresh");
 }
+
+#[test]
+fn a_goal_that_stands_isnt_set_again_unchanged() {
+    let goal = json!({ "text": "it holds", "status": "active", "judges": [{ "agent": "codex", "model": "", "effort": "" }], "vote": "majority", "round": 3 });
+    let mut rt = open((1100.0, 760.0), Page::Task("t".to_owned()), &goal);
+    press(&mut rt, "goal-chip");
+    press(&mut rt, "goal-edit");
+    press(&mut rt, "send");
+    assert!(!has(&rt, "goal-line"));
+    assert!(rt.state.toasts.iter().any(|t| t.text == "It works towards that already"), "its rounds go on");
+}
