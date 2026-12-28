@@ -225,6 +225,9 @@ fn inside([w, h]: [f32; 2], [wide, tall]: [f32; 2]) -> f32 {
     (wide / w.max(1.0)).min(tall / h.max(1.0)).min(2.0)
 }
 
+/// What's open when it's a diagram the app drew (`App::drawn`), not a picture it was given.
+pub const DRAWN: &str = "drawn";
+
 /// The one picked, as big as the window lets it be.
 pub fn whole(app: &App, key: &str, l: &Look) -> El {
     let edge: f32 = if l.phone { 12.0 } else { 24.0 };
@@ -243,18 +246,28 @@ pub fn whole(app: &App, key: &str, l: &Look) -> El {
         Some(Pic::Here(i)) => Some(i),
         _ => None,
     });
+    let drawn = app.drawn.as_deref().filter(|_| key == DRAWN);
     let want = key.to_owned();
-    let c = c.child(el().key("whole-ask").absolute(0.0, 0.0).size(1.0, 1.0).on_layout(move |s: &mut App, _: [f32; 4]| s.want_whole(&want)));
-    match here {
-        Some(i) => {
+    let c = if drawn.is_some() {
+        c
+    } else {
+        c.child(el().key("whole-ask").absolute(0.0, 0.0).size(1.0, 1.0).on_layout(move |s: &mut App, _: [f32; 4]| s.want_whole(&want)))
+    };
+    match (drawn, here) {
+        (None, None) => {
+            c.center().on_press(|s: &mut App| s.zoom = None).child(text("It isn't here").font(theme::row()).color(rune::Color::WHITE))
+        }
+        (drawn, here) => {
             // all of it in sight, whatever its shape: a phone's screen is as tall as the window lets it be
             // with a pointer, its sizes stand under it
             let under = if l.finger { edge.max(l.bottom) } else { 56.0 };
             let choice = app.open_choice().map(|(name, _)| pick(&name, under, l));
             let under = if choice.is_some() { under + pick_tall(l) } else { under };
             let room = [(l.width - edge * 2.0).max(1.0), (l.height - top - under).max(1.0)];
+            let drawn = drawn.and_then(|source| super::diagram::opened(source, room, l));
             // its real size: what's here may be a smaller copy of it
-            let [w, h] = app.pics.shape(key).map(sides).or_else(|| i.intrinsic_size()).unwrap_or(room);
+            let real = || app.pics.shape(key).map(sides).or_else(|| here?.intrinsic_size());
+            let [w, h] = drawn.as_ref().map(|d| d.size).or_else(real).unwrap_or(room);
             let k = inside([w, h], room);
             let frame = crate::near::Frame { whole: [w * k, h * k], room, fit: k };
             app.framed.set(frame);
@@ -266,13 +279,12 @@ pub fn whole(app: &App, key: &str, l: &Look) -> El {
             let on = move |[x, y]: [f32; 2], n: &crate::near::Near| {
                 (x - n.at[0]).abs() <= whole[0] * n.k() / 2.0 && (y - n.at[1]).abs() <= whole[1] * n.k() / 2.0
             };
-            let c = c.child(
-                el().key("whole-pic")
-                    .absolute(mid[0] + near.at[0] - w / 2.0, mid[1] + near.at[1] - h / 2.0)
-                    .size(w, h)
-                    .pixels_fit(i.pixels(), SurfaceFit::Fit)
-                    .image_menu(rune::ImageMenu::new(i)),
-            );
+            let pic = el().key("whole-pic").absolute(mid[0] + near.at[0] - w / 2.0, mid[1] + near.at[1] - h / 2.0).size(w, h);
+            let c = c.child(match (drawn, here) {
+                (Some(d), _) => d.within(pic, [w, h]),
+                (None, Some(i)) => pic.pixels_fit(i.pixels(), SurfaceFit::Fit).image_menu(rune::ImageMenu::new(i)),
+                (None, None) => pic,
+            });
             // it can be moved about
             let c = if near.k() > 1.0 { c.cursor(rune::Cursor::Grab) } else { c };
             c.on_magnify(move |s: &mut App, e: rune::MagnifyEvent, _: &mut rune::Tx| {
@@ -309,7 +321,6 @@ pub fn whole(app: &App, key: &str, l: &Look) -> El {
             .children(choice)
             .child(shut(top, l))
         }
-        None => c.center().on_press(|s: &mut App| s.zoom = None).child(text("It isn't here").font(theme::row()).color(rune::Color::WHITE)),
     }
 }
 

@@ -157,7 +157,10 @@ pub fn kit(t: &theme::Theme) -> Kit {
 #[must_use]
 pub fn reading(t: &theme::Theme) -> rune_kit::markdown::MarkdownStyle {
     let h = |size: f32, lh: f32| rune::TextStyle::new(size, 600.0).lh(lh).tracking(-0.2);
-    rune_kit::markdown::MarkdownStyle::from_kit(&kit(t))
+    let mut k = kit(t);
+    // a diagram and its boxes: in the dark each a step lighter than what it's on
+    (k.c.bg_base, k.c.layer_02) = (if t.dark { t.up } else { t.bg }, t.hov);
+    rune_kit::markdown::MarkdownStyle::from_kit(&k)
         .body_font(theme::body())
         .heading_font(1, h(20.0, 27.0))
         .heading_font(2, h(18.0, 25.0))
@@ -555,6 +558,9 @@ fn spec() -> AppSpec<App> {
             let waker = native::seen_or_not(waker);
             s.link.waker(&waker);
             s.waker = Some(waker.clone());
+            // in a browser what draws diagrams comes on its own, once there's one to draw
+            let drawn = waker.clone();
+            rune_kit::mermaid::set_web_waker(move || drawn());
             crate::native::wake_by(s.waker.clone());
             #[cfg(target_arch = "wasm32")]
             pasted::listen(waker.clone());

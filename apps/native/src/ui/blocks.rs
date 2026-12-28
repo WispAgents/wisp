@@ -32,13 +32,12 @@ pub fn view(app: &App, id: &str, b: &Value, i: usize, last: bool, l: &Look) -> E
     match s(b, "type") {
         "markdown" => c.child(super::bits::prose(app, id, s(b, "text"), l, |n, words| {
             let key = if n == 0 { format!("block-md-{i}") } else { format!("block-md-{i}-{n}") };
-            Markdown::new(words.to_owned())
+            super::diagram::among(Markdown::new(words.to_owned()), l)
                 .highlights(crate::seek::marks(words))
                 .key(key)
                 .selectable(true)
                 .scroll_wide(true)
                 .wrap_anywhere(true)
-                .style(crate::reading(&l.t))
                 .on_link_tx(|s: &mut App, url, tx| s.follow_url(url, tx))
                 .build(&crate::kit(&l.t))
                 // the turn it's in is one: a drag goes on past this block
@@ -279,7 +278,10 @@ fn more(app: &App, id: &str, b: &Value, c: El, l: &Look) -> El {
                 .items_start()
                 .children(["before", "after"].iter().map(|k| side(b.get(*k).unwrap_or(&Value::Null), k, l))),
         ),
-        "flow" => flow(b, c, l),
+        "flow" => match super::diagram::flow(b, l) {
+            Some(drawn) => c.child(drawn),
+            None => flow(b, c, l),
+        },
         "map" => super::rich::places(b, c, l),
         "graph" => super::rich::graph(b, c, l),
         "task" => {
@@ -411,7 +413,7 @@ fn chart(b: &Value, c: El, l: &Look) -> El {
 
 /// What somebody said beside the work: the size of the panel's own words.
 pub fn note(key: &'static str, body: &str, l: &Look) -> El {
-    let style = crate::reading(&l.t).body_font(theme::row());
+    let style = crate::reading(&l.t).body_font(theme::row()).diagram_max_width(wide(l) - 32.0);
     Markdown::new(body.to_owned())
         .key(key)
         .selectable(true)
@@ -427,13 +429,12 @@ pub fn md(key: &'static str, body: &str, l: &Look) -> El {
 }
 
 fn prose(key: &'static str, body: &str, l: &Look) -> Markdown {
-    Markdown::new(body.to_owned())
+    super::diagram::among(Markdown::new(body.to_owned()), l)
         .highlights(crate::seek::marks(body))
         .key(key)
         .selectable(true)
         .scroll_wide(true)
         .wrap_anywhere(true)
-        .style(crate::reading(&l.t))
 }
 
 /// What a plugin's links start with. A browser, a menu and a screen reader follow an address they know by themselves,
@@ -532,7 +533,7 @@ fn side(b: &Value, key: &str, l: &Look) -> El {
         .children(items(b).enumerate().map(|(n, x)| words("i", x.as_str().unwrap_or_default(), theme::row(), l.t.ink).key(format!("i{n}"))))
 }
 
-/// Where things go, one step a line.
+/// Where things go, one step a line: a flow with too much in it to draw.
 fn flow(b: &Value, c: El, l: &Look) -> El {
     let nodes: Vec<(&str, &str)> = b
         .get("nodes")

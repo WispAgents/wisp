@@ -305,6 +305,10 @@ pub struct App {
     /// under each of those, how many tasks there are and whether one needs you
     pub under: BTreeMap<String, (usize, bool)>,
     pub zoom: Option<String>,
+    /// the diagram that's open, as Mermaid writes it
+    pub drawn: Option<String>,
+    /// how far a browser is with the diagrams it lays out aside
+    laid: u64,
     pub near: crate::near::Near,
     /// how it's laid out, for the keys and the buttons
     pub framed: std::cell::Cell<crate::near::Frame>,
@@ -867,6 +871,8 @@ impl App {
             folded: BTreeSet::new(),
             under: BTreeMap::new(),
             zoom: None,
+            drawn: None,
+            laid: 0,
             near: crate::near::Near::default(),
             framed: std::cell::Cell::default(),
             watching: None,
@@ -1347,8 +1353,11 @@ impl App {
             self.look_spare();
         }
         let flip = self.flip_waited() | self.numbers_waited() | self.pics.read();
+        // in a browser a diagram is laid out aside, and is here once this has gone up
+        let laid = rune_kit::mermaid::web_ready_generation();
+        let drew = std::mem::replace(&mut self.laid, laid) != laid;
         let late = self.past.gone_late(now_ms());
-        self.hear(news) || far || web || old || flip || late || carded || uses || pasted
+        self.hear(news) || far || web || old || flip || late || carded || uses || pasted || drew
     }
 
     fn conn_is(&mut self, c: Conn) {
