@@ -267,6 +267,7 @@ fn a_question_keeps_its_answers_when_a_check_in_comes() {
             row("turn", &id, json!({ "id": id, "idx": i, "body": body }))
         }));
         a.open.as_mut().unwrap().snapshot(rows);
+        a.focus = Zone::Task;
         let s = screen(&a, 160, 48);
         let sent = matches!(a.key(ch('1')).as_slice(), [Effect::Send { text, .. }] if text == "Build the loop");
         (s.contains("1 The loop"), s.contains("✓ The loop"), sent)
