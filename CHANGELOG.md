@@ -12,6 +12,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **Full auto shows you what Claude Code still asks about.** Claude Code has safety checks of its own that ask for your yes even in
+  Full auto. wisp refused those without a word; now they're the same card as in Edits: *Allow*, *Always allow in this task* or
+  *Deny*. Unanswered for 30 minutes, the call is denied and the task carries on. Agents no longer send you to an Allow & retry button
+  that isn't there. The card, in Edits too, shows the agent's own command and not the script wisp puts around it.
 - **A file in an answer looks like something to press, and opens beside the conversation.** The files an answer names, the ones
   it changed and its diffs are rows with an icon, the file's name and an arrow. Pressing one opens it in a tab of the side panel;
   it used to go to Review. When the task changed the file, *File* and *Diff* at the top of the tab switch between the two. A diff

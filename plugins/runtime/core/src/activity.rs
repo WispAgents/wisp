@@ -118,7 +118,7 @@ impl BlockedAction {
 
 /// What of a turn's refusals wisp can still allow (v1 #777): a run in Full auto was already allowed everything wisp
 /// can allow, so what its harness still refused was its own safety check (Claude Code's on a heredoc it can't parse),
-/// which no rule lifts. Nothing to retry then; the card still says what was refused.
+/// which no rule lifts: it asked live (ADR-0301). Nothing to retry then; the card still says what was refused.
 #[must_use]
 pub fn allowable(mode: Mode, blocked: &[BlockedAction]) -> &[BlockedAction] {
     if mode == Mode::Auto { &[] } else { blocked }

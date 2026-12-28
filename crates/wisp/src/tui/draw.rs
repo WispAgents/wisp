@@ -729,7 +729,7 @@ fn new_task(f: &mut Frame<'_>, app: &App, r: Rect) {
     let mode = match app.launch_mode {
         super::app::Mode::Plan => "Plan: reads and plans, changes nothing",
         super::app::Mode::Edits => "Edits: asks before it runs a command",
-        super::app::Mode::Auto => "Full auto: no permission prompts",
+        super::app::Mode::Auto => "Full auto: works without asking",
     };
     let row = |name: &str, value: String, k: &str, what: &str| {
         Line::from(vec![
