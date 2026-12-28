@@ -71,10 +71,21 @@ sonora = "0.3.0"
 
 # blocking HTTP on the app's own threads (the stream and the commands), so the app carries no async runtime of its own
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-rune = { git = "https://github.com/anomalyco/rune", rev = "6572075011096c3cb4b4ab8d0674c5dcbf933767" }
 # reads a plugin's shader before a graphics card does (ADR-0234): Rune's own reader, in the tree already
 rune-wgsl = { git = "https://github.com/anomalyco/rune", rev = "6572075011096c3cb4b4ab8d0674c5dcbf933767" }
 ureq = { version = "3", default-features = false, features = ["rustls", "json"] }
+
+[target.'cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))'.dependencies]
+rune = { git = "https://github.com/anomalyco/rune", rev = "6572075011096c3cb4b4ab8d0674c5dcbf933767" }
+
+# a phone's: Rune's defaults without the tools a command line drives (--snap, --script) and its diagnostics, which a phone
+# downloaded and could never open
+[target.'cfg(any(target_os = "ios", target_os = "android"))'.dependencies]
+rune = { git = "https://github.com/anomalyco/rune", rev = "6572075011096c3cb4b4ab8d0674c5dcbf933767", default-features = false, features = ["a11y-tree", "aat", "accessibility", "animated", "animated-icons", "app-drag", "autohint", "bmp", "cpu-boot", "css-grid", "dbus", "desktop-shell", "embedded-fonts", "full-runtime", "gif", "hunspell", "icc", "ico", "icons", "jpeg", "json", "jspi", "layer-effects", "macos-media", "macos-standard-menus", "media", "memory-inspect", "metal-backend", "metal-wgsl-compiler", "partial-damage", "pdf-preview", "png", "retained-paint", "spellcheck", "svg", "svg-raster", "terminal-grid", "text-edit", "text-full", "text-selection", "tt-hinting", "uber-shaders", "virtual-list", "wayland-csd-frame", "wayland-csd-title", "web-browser", "web-video", "webp", "wgsl-compiler", "windows-media", "x11"] }
+
+# plays a film on an iPhone: only its own defaults have that switch, and `rune` turns them on with all of its own
+[target.'cfg(target_os = "ios")'.dependencies]
+rune-media-av = { git = "https://github.com/anomalyco/rune", rev = "6572075011096c3cb4b4ab8d0674c5dcbf933767" }
 
 # in a browser the page's own fetch, clock and random numbers (ADR-0229)
 [target.'cfg(target_arch = "wasm32")'.dependencies]

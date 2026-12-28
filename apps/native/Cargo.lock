@@ -4189,6 +4189,7 @@ dependencies = [
  "js-sys",
  "rune",
  "rune-kit",
+ "rune-media-av",
  "rune-notify",
  "rune-wgsl",
  "serde_json",
