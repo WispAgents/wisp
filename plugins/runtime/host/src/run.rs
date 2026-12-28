@@ -327,7 +327,7 @@ impl Runtime {
 
     /// The mode this turn runs in when not the task's own (`before:run`'s `once`): a side discussion runs with its main
     /// task's access, the main task's mode, never below Edits (audit user-side-full-access), decided before the run is
-    /// made so its MCP servers are that mode's too. One whose mode you picked keeps it (ADR-0302).
+    /// made so its MCP servers are that mode's too. One whose mode you picked keeps it (ADR-0303).
     async fn side_once(&self, s: &Session, once: Option<Mode>) -> Option<Mode> {
         if s.talks() {
             // one that works does so in the mode it was given, never raised as a side discussion's is

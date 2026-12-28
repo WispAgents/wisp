@@ -5,7 +5,7 @@
 //!
 //! It has the main task's access on every harness (audit user-side-full-access): the main task's mode, never below
 //! Edits, and nothing it does waits on a card (`more/ask.rs`), until the user picks a mode for it: then that one is its
-//! own, as any task's (ADR-0302). One about a task on another computer works in a checkout here. It is the user's own task: whatever one may do, it may
+//! own, as any task's (ADR-0303). One about a task on another computer works in a checkout here. It is the user's own task: whatever one may do, it may
 //! (ADR-0239), its writes to the files the main task changed included.
 
 use wisp_runtime_api::harness::{HarnessInfo, HarnessRun};

@@ -1,7 +1,10 @@
-//! `wisp hook offload` and `wisp hook offload-show <file> <min>` (ADR-0079): Claude Code's `PreToolUse` hook on Bash
-//! that sends long output to a file under the task's folder, and the step that prints what the agent sees of it.
-//! Both run before the async runtime starts and never fail loudly: a hook that errors would hold the agent's command.
+//! Long command output into a file under the task's folder (ADR-0079). `wisp hook offload` is the harness's `PreToolUse`
+//! hook on Bash: Codex's command is rewritten there; Claude Code's is only noted as a foreground one, and wrapped by
+//! `wisp hook shell <line>`, which runs what Claude Code runs once it may (ADR-0302). `wisp hook offload-show <file>
+//! <min>` prints what the agent sees of the output.
+//! All run before the async runtime starts and never fail loudly: a hook that errors would hold the agent's command.
 use std::io::{Read as _, Write as _};
+use std::path::PathBuf;
 
 use wisp_runtime_api::points::{OFFLOAD_DIR_ENV, OFFLOAD_MIN_ENV};
 use wisp_threads_core::offload;
@@ -15,8 +18,10 @@ pub fn fast_path(argv: &[String]) -> bool {
             let dir = std::env::var(OFFLOAD_DIR_ENV).ok();
             let wisp = std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_default();
             let min = offload::min_of(std::env::var(OFFLOAD_MIN_ENV).ok().as_deref());
-            let flavor = if argv.iter().any(|a| a == "--codex") { offload::Flavor::Codex } else { offload::Flavor::Claude };
-            if let Some(out) = answer(flavor, &input, dir.as_deref(), &wisp, min) {
+            let input: serde_json::Value = serde_json::from_str(&input).unwrap_or_default();
+            if !argv.iter().any(|a| a == "--codex") {
+                note(&input, dir.as_deref());
+            } else if let Some(out) = offload::hook_answer(&input, dir.as_deref(), &wisp, min) {
                 let _ = writeln!(std::io::stdout(), "{out}");
             }
             true
@@ -29,6 +34,11 @@ pub fn fast_path(argv: &[String]) -> bool {
             }
             true
         }
+        #[cfg(unix)]
+        (Some("hook"), Some("shell")) => {
+            shell(argv.get(2).map_or("", String::as_str));
+            true
+        }
         (Some("hook"), Some("offload-show")) => {
             let path = argv.get(2).map_or("", String::as_str);
             let min = offload::min_of(argv.get(3).map(String::as_str));
@@ -39,10 +49,68 @@ pub fn fast_path(argv: &[String]) -> bool {
     }
 }
 
-/// The hook's answer to a `PreToolUse` input, or None to let the command run as it is.
-fn answer(flavor: offload::Flavor, input: &str, dir: Option<&str>, wisp: &str, min: usize) -> Option<String> {
-    let v: serde_json::Value = serde_json::from_str(input).ok()?;
-    offload::hook_answer_as(flavor, &v, dir, wisp, min).map(|a| a.to_string())
+/// Where the foreground commands noted by the hook are, and one's file in it.
+fn noted(dir: &str, command: &str) -> PathBuf {
+    use std::hash::{Hash as _, Hasher as _};
+    let mut h = std::hash::DefaultHasher::new();
+    command.trim().hash(&mut h);
+    std::path::Path::new(dir).join("foreground").join(format!("{:016x}", h.finish()))
+}
+
+/// Claude Code's `PreToolUse` hook: a foreground Bash command is noted for [`shell`], any other call with that command
+/// takes the note back. It answers nothing: the command stays the agent's own for Claude Code to judge.
+fn note(input: &serde_json::Value, dir: Option<&str>) {
+    let (Some(dir), Some(command)) = (dir.filter(|d| !d.is_empty()), input["tool_input"]["command"].as_str()) else { return };
+    let file = noted(dir, command);
+    if offload::foreground(input).is_some() {
+        let _ = file.parent().map(std::fs::create_dir_all);
+        let _ = std::fs::write(file, "");
+    } else {
+        let _ = std::fs::remove_file(file);
+    }
+}
+
+/// Runs `line`, a command line of Claude Code's, as it would: a noted Bash command with its long output in a file,
+/// anything else (a background command, a Monitor, an MCP server, a hook) as it is. Its place is this process's.
+#[cfg(unix)]
+fn shell(line: &str) {
+    use std::os::unix::process::CommandExt as _;
+    let dir = std::env::var(OFFLOAD_DIR_ENV).unwrap_or_default();
+    let command = offload::agents_command(line);
+    let foreground = !dir.is_empty()
+        && command.as_ref().is_some_and(|c| {
+            let file = noted(&dir, c);
+            let there = file.exists();
+            let _ = std::fs::remove_file(file);
+            there
+        });
+    let wisp = std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_default();
+    let min = offload::min_of(std::env::var(OFFLOAD_MIN_ENV).ok().as_deref());
+    let wrapped = foreground.then(|| offload::wrap(line, &dir, &wisp, min)).flatten();
+    let e = std::process::Command::new(shell_of(line, command.is_some()))
+        .arg("-c")
+        .arg(wrapped.as_deref().unwrap_or(line))
+        // a Claude Code this command starts isn't this run's
+        .env_remove("CLAUDE_CODE_SHELL_PREFIX")
+        .exec();
+    let _ = writeln!(std::io::stderr(), "wisp: the shell didn't start: {e}");
+    std::process::exit(126)
+}
+
+/// The shell for `line`: the one whose snapshot it loads, else the user's for a tool's command; `sh` for the rest.
+#[cfg(unix)]
+fn shell_of(line: &str, tool: bool) -> String {
+    let theirs = |want: &[&str]| {
+        ["CLAUDE_CODE_SHELL", "SHELL"]
+            .iter()
+            .filter_map(|k| std::env::var(k).ok())
+            .find(|s| std::path::Path::new(s).file_name().and_then(|n| n.to_str()).is_some_and(|n| want.contains(&n)))
+    };
+    match ["zsh", "bash"].into_iter().find(|s| line.contains(&format!("/snapshot-{s}-"))) {
+        Some(s) => theirs(&[s]).unwrap_or_else(|| s.to_owned()),
+        None if tool => theirs(&["zsh", "bash"]).unwrap_or_else(|| "bash".to_owned()),
+        None => "sh".to_owned(),
+    }
 }
 
 /// One more compaction this turn: a line in the folder's `compactions` (wisp.threads counts and removes it).
@@ -70,20 +138,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_hook_rewrites_a_foreground_bash_command_and_leaves_the_rest() {
-        let bash = r#"{"tool_name":"Bash","tool_input":{"command":"cargo test"}}"#;
-        let out = answer(offload::Flavor::Claude, bash, Some("/tmp/out/t1"), "/bin/wisp", 8000).unwrap();
-        assert!(out.contains("updatedInput") && out.contains("/tmp/out/t1"));
-        assert_eq!(answer(offload::Flavor::Claude, bash, None, "/bin/wisp", 8000), None, "no folder: no rewrite");
-        assert_eq!(answer(offload::Flavor::Claude, "not json", Some("/tmp/x"), "/bin/wisp", 8000), None);
-        let bg = r#"{"tool_name":"Bash","tool_input":{"command":"npm run dev","run_in_background":true}}"#;
-        assert_eq!(answer(offload::Flavor::Claude, bg, Some("/tmp/x"), "/bin/wisp", 8000), None);
-        // Codex's answer is an allow with the rewrite; Claude's leaves the decision to Claude Code
-        let codex: serde_json::Value =
-            serde_json::from_str(&answer(offload::Flavor::Codex, bash, Some("/tmp/out/t1"), "/bin/wisp", 8000).unwrap()).unwrap();
-        assert_eq!(codex["hookSpecificOutput"]["permissionDecision"], "allow");
-        assert!(codex["hookSpecificOutput"]["updatedInput"]["command"].as_str().unwrap().contains("/tmp/out/t1"));
-        assert!(!out.contains("permissionDecision"));
+    fn only_a_foreground_bash_command_is_noted() {
+        let dir = std::env::temp_dir().join(format!("wisp-noted-{}", std::process::id()));
+        let d = dir.display().to_string();
+        let call = |v: serde_json::Value| note(&v, Some(&d));
+        let there = || noted(&d, "tail -f x").exists();
+        call(serde_json::json!({ "tool_name": "Bash", "tool_input": { "command": "tail -f x" } }));
+        assert!(there());
+        call(serde_json::json!({ "tool_name": "Monitor", "tool_input": { "command": "tail -f x" } }));
+        assert!(!there(), "a Monitor's prints as it goes");
+        call(serde_json::json!({ "tool_name": "Bash", "tool_input": { "command": "tail -f x" } }));
+        call(serde_json::json!({ "tool_name": "Bash", "tool_input": { "command": "tail -f x", "run_in_background": true } }));
+        assert!(!there(), "so does one in the background");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

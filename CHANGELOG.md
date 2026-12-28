@@ -39,6 +39,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Claude Code checks the command the agent wrote.** wisp put each Bash command in a script of its own to keep long output in a file,
+  and Claude Code judged the script: an `rm -rf ./*` it asks about ran without a question, and your own allow and deny rules didn't
+  see the command. wisp now steps in only after Claude Code lets the command run. On Windows, Claude Code cuts long output itself.
 - **What you press answers at once.** A suggested follow-up, an option or a next step is your message in the conversation the moment
   you press it; it used to wait a second or two for the wisp, with nothing on screen. So is what you send from the box to a task at
   rest. If it's refused, the suggestion is back and the reason is said.

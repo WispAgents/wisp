@@ -1,4 +1,4 @@
-# ADR-0302: A side discussion runs on the agent, mode and computer you pick
+# ADR-0303: A side discussion runs on the agent, mode and computer you pick
 
 - Status: accepted
 - Date: 2026-12-28

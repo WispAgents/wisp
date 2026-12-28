@@ -99,7 +99,7 @@ async fn a_side_of_a_plan_task_runs_in_edits_never_plan() {
     assert_eq!(run_of(&runs, "side of plan").await.mode, Mode::Edits);
 }
 
-/// ADR-0302: a mode the user picked for a side is its own, and asks as that mode does.
+/// ADR-0303: a mode the user picked for a side is its own, and asks as that mode does.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_side_keeps_the_mode_picked_for_it() {
     let (h, runs) = Recording::of(Fake::harness());
@@ -120,7 +120,7 @@ async fn a_side_keeps_the_mode_picked_for_it() {
     assert_eq!(run_of(&runs, "now edits").await.mode, Mode::Edits);
 }
 
-/// ADR-0302: the main task is on another computer: the side works in its own folder and hears how the task stood.
+/// ADR-0303: the main task is on another computer: the side works in its own folder and hears how the task stood.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_side_of_a_task_on_another_computer_is_told_how_it_stood() {
     let (h, runs) = Recording::of(Fake::harness());
