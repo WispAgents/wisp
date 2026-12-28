@@ -617,7 +617,8 @@ async fn wisp_message_goes_to_another_task_and_comes_back_adr_0184() {
 /// ADR-0304: a subagent writes to its lead and is written to, and no count of messages stops either.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_subagent_and_its_lead_message_each_other_as_often_as_they_need_adr_0304() {
-    let mut a = Agent::start("mcp-message-sub").await;
+    // both stay busy however slow the machine is, so every message waits in its queue
+    let mut a = Agent::start_env("mcp-message-sub", |_| vec![("FAKE_HANG".into(), "1".into())]).await;
     let lead = a.id.clone();
     let made =
         json!({ "prompt": "the sub part", "cwd": a.dir.join("proj"), "agent": "claude", "parentId": lead, "lineage": { "rerunOf": lead } });
@@ -635,8 +636,13 @@ async fn a_subagent_and_its_lead_message_each_other_as_often_as_they_need_adr_03
         let (t, err) = a.call("wisp_message", json!({ "task": lead, "text": format!("to the lead {i}") })).await;
         assert!(!err, "{i}: {t}");
     }
-    let queue = a.api.cmd("runtime.get", json!({ "id": lead })).await["queue"].as_array().cloned().unwrap_or_default();
-    assert_eq!(queue.iter().filter(|q| q["by"] == format!("task:{sub}")).count(), 12, "{queue:?}");
+    for (to, from, words) in [(&sub, &lead, "to the subagent"), (&lead, &sub, "to the lead")] {
+        let x = a.api.cmd("runtime.get", json!({ "id": to })).await;
+        let queue = x["queue"].as_array().cloned().unwrap_or_default();
+        let got: Vec<_> = queue.iter().map(|q| (q["by"].as_str().unwrap().to_owned(), q["text"].as_str().unwrap().to_owned())).collect();
+        let want: Vec<_> = (0..12).map(|i| (format!("task:{from}"), format!("{words} {i}"))).collect();
+        assert_eq!(got, want);
+    }
     a.serve.stop();
 }
 
