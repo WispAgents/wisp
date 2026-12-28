@@ -549,9 +549,9 @@ async fn wisp_task_refuses_this_task_itself() {
     a.serve.stop();
 }
 
-/// ADR-0184: `wisp_message` is off until the user turns it on; on, a message to a free task runs there at once as a
+/// ADR-0184, ADR-0304: `wisp_message` is on until the user turns it off. A message to a free task runs there at once as a
 /// follow-up `by: "task:<sender>"`, its harness told who sent it; that task's agent answers the same way and, the
-/// sender being busy, the answer waits in its queue. Itself, a missing task and an archived one are refused.
+/// sender being busy, the answer waits in its queue. Itself and a missing task are refused; an archived task comes back.
 #[tokio::test(flavor = "multi_thread")]
 async fn wisp_message_goes_to_another_task_and_comes_back_adr_0184() {
     let a = Agent::start("mcp-message").await;
@@ -564,10 +564,11 @@ async fn wisp_message_goes_to_another_task_and_comes_back_adr_0184() {
     until_records(&rec, "B's first run", |r| r.len() >= 2).await;
     a.api.cmd("runtime.stop", json!({ "id": b })).await;
     a.api.until(&b, "its turn over", |t| t.len() == 1 && ended(&t[0])).await;
+    a.api.cmd("settings.set", json!({ "key": "runtime.taskMessages", "value": false })).await;
     let (t, err) = a.call("wisp_message", json!({ "task": b, "text": "build 214 is up" })).await;
     assert!(err && t.contains("Messages between tasks are off. The user turns them on in Settings"), "{t}");
     assert_eq!(a.api.turns(&b).await.len(), 1, "nothing was sent while off");
-    a.api.cmd("settings.set", json!({ "key": "runtime.taskMessages", "value": true })).await;
+    a.api.cmd("settings.set", json!({ "key": "runtime.taskMessages", "value": null })).await;
     let (t, err) = a.call("wisp_message", json!({ "task": "nope", "text": "hi" })).await;
     assert!(err && t.contains("No task `nope` on this computer."), "{t}");
     let (t, err) = a.call("wisp_message", json!({ "task": a.id, "text": "hi" })).await;
@@ -602,12 +603,46 @@ async fn wisp_message_goes_to_another_task_and_comes_back_adr_0184() {
     let me = a.api.cmd("runtime.get", json!({ "id": a.id })).await;
     let queue = me["queue"].as_array().cloned().unwrap_or_default();
     assert!(queue.iter().any(|q| q["text"] == "on it" && q["by"] == format!("task:{b}")), "{me}");
-    // an archived task
+    // an archived task comes back with the message
     a.api.cmd("runtime.stop", json!({ "id": b })).await;
     a.api.until(&b, "its turn over", |t| ended(&t[t.len() - 1])).await;
     a.api.cmd("runtime.archive", json!({ "id": b, "archived": true })).await;
     let (t, err) = a.call("wisp_message", json!({ "task": b, "text": "still there?" })).await;
-    assert!(err && t.contains("is archived. The user unarchives it"), "{t}");
+    assert!(!err && t.contains("it runs now."), "{t}");
+    a.api.until(&b, "the message's turn", |t| t.last().unwrap()["prompt"] == "still there?").await;
+    assert_ne!(a.api.cmd("runtime.get", json!({ "id": b })).await["archived"], true);
+    a.serve.stop();
+}
+
+/// ADR-0304: a subagent writes to its lead and is written to, and no count of messages stops either.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_subagent_and_its_lead_message_each_other_as_often_as_they_need_adr_0304() {
+    // both stay busy however slow the machine is, so every message waits in its queue
+    let mut a = Agent::start_env("mcp-message-sub", |_| vec![("FAKE_HANG".into(), "1".into())]).await;
+    let lead = a.id.clone();
+    let made =
+        json!({ "prompt": "the sub part", "cwd": a.dir.join("proj"), "agent": "claude", "parentId": lead, "lineage": { "rerunOf": lead } });
+    let sub = a.api.cmd("runtime.create", made).await["id"].as_str().unwrap().to_owned();
+    a.api.until(&sub, "its turn running", |t| t.len() == 1 && t[0]["status"] == "running").await;
+    let runs = until_records(&a.dir.join("rec").join("claude.jsonl"), "both runs", |r| r.len() >= 2).await;
+    let run = runs.iter().find(|r| r.to_string().contains("the sub part")).unwrap_or_else(|| panic!("{runs:?}"));
+    let sub_token = common::wisp_token(run);
+    for i in 0..12 {
+        let (t, err) = a.call("wisp_message", json!({ "task": sub, "text": format!("to the subagent {i}") })).await;
+        assert!(!err, "{i}: {t}");
+    }
+    (a.id, a.token) = (sub.clone(), sub_token);
+    for i in 0..12 {
+        let (t, err) = a.call("wisp_message", json!({ "task": lead, "text": format!("to the lead {i}") })).await;
+        assert!(!err, "{i}: {t}");
+    }
+    for (to, from, words) in [(&sub, &lead, "to the subagent"), (&lead, &sub, "to the lead")] {
+        let x = a.api.cmd("runtime.get", json!({ "id": to })).await;
+        let queue = x["queue"].as_array().cloned().unwrap_or_default();
+        let got: Vec<_> = queue.iter().map(|q| (q["by"].as_str().unwrap().to_owned(), q["text"].as_str().unwrap().to_owned())).collect();
+        let want: Vec<_> = (0..12).map(|i| (format!("task:{from}"), format!("{words} {i}"))).collect();
+        assert_eq!(got, want);
+    }
     a.serve.stop();
 }
 
