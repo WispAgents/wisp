@@ -75,11 +75,19 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
     let project = if id.is_some() { String::new() } else { cut(&app.pick.project) };
     let mode = task.map_or_else(|| app.pick.mode.clone(), |t| s(t, "mode").to_owned());
     let others = [mode_name(&mode)];
+    let goals = !super::goal::stands(app) && goal_fits(has);
+    let full = has;
+    // the goal keeps its mark's place before the others get their names
+    let has = if goals { has - MARK } else { has };
     let shown = if l.phone { brief } else { [whole, named].into_iter().find(|x| bar_needs(x, &others) <= has).unwrap_or(brief) };
     let mode_named = bar_needs(&shown, &others) <= has;
     let room = mode_named || bar_needs(&shown, &[]) + MARK <= has;
     let taken = [if room { bar_needs(&shown, &[]) } else { 120.0 + MARK }, if mode_named { letters_of(others[0]) } else { MARK }];
-    let theirs = super::in_box::buttons(app, has - taken.iter().sum::<f32>(), false, l);
+    let left = has - taken.iter().sum::<f32>();
+    // the agent's name comes before the goal's, and the call's button takes its room too
+    let said = goals && left >= letters_of("Goal") - MARK + 40.0;
+    let theirs = super::in_box::buttons(app, if said { left + MARK - letters_of("Goal") } else { left }, false, l);
+    let has = full;
     let bar = row()
         .key("bar")
         .w_full()
@@ -89,6 +97,7 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
         .child(plus(l))
         .child(picker("pick-agent", crate::logos::of(&agent_id, t).unwrap_or((&icons::CREW, t.mut_)), shown, room, Pop::Agent, l))
         .child(picker("pick-mode", (&icons::SHIELD, t.mut_), mode_name(&mode).to_owned(), mode_named, Pop::Mode, l))
+        .children(goals.then(|| super::goal::button(app, said, l)))
         .children(theirs)
         .child(el().grow(1.0));
     // where it's done stands over the box: a task's own page names its project, and its computer when that's another one
@@ -215,6 +224,18 @@ fn letters_of(x: &str) -> f32 {
 
 fn bar_needs(agent: &str, others: &[&str]) -> f32 {
     std::iter::once(&agent).chain(others).map(|x| letters_of(x)).sum::<f32>() + 120.0
+}
+
+/// Whether the bar has room for the goal's mark beside the other two.
+fn goal_fits(has: f32) -> bool {
+    120.0 + 3.0 * MARK <= has
+}
+
+/// The box is too narrow for the goal's button: the + has it.
+pub fn goal_in_plus(app: &App, id: Option<&str>, l: &Look) -> bool {
+    let col = if id.is_none() { super::COLUMN } else { l.col };
+    let l = &Look { col: app.shape.prompt.col(col, l.width - l.side), ..*l };
+    !super::goal::stands(app) && !goal_fits(box_room(app, id, l))
 }
 
 fn empty(app: &App) -> bool {
@@ -446,6 +467,7 @@ fn inside(app: &App, field: Option<El>, bar: El, has: f32, l: &Look) -> El {
     let bar = dictate::bar(app, app.draft_key(), has, false, l).unwrap_or(bar);
     shell(app, "box", l)
         .children(field.map(|f| row().w_full().px(8.0).child(f)))
+        .children(super::goal::line(app, has, l).map(|x| row().w_full().px(8.0).child(x)))
         .children(with_it(app, l).into_iter().map(|x| row().w_full().px(8.0).child(x)))
         .child(bar)
         // a button with no card runs its code in here, where there's nothing to see
@@ -536,7 +558,7 @@ fn follow_hint(app: &App, asked: bool, working: bool, queues: bool, room: f32) -
 }
 
 fn plus(l: &Look) -> El {
-    icon_button("plus", &icons::PLUS, "Add files, a goal, helpers", l).on_press(|s: &mut App, tx: &mut rune::Tx| s.open_pop(Pop::Plus, tx))
+    icon_button("plus", &icons::PLUS, "Add files, helpers and more", l).on_press(|s: &mut App, tx: &mut rune::Tx| s.open_pop(Pop::Plus, tx))
 }
 
 /// A member's box: the job is theirs, on the agent and in the project they always work with.
@@ -650,22 +672,6 @@ pub fn with_it(app: &App, l: &Look) -> Vec<El> {
                 .on_press(move |s: &mut App, tx: &mut rune::Tx| s.back_to_comment(&c2, tx));
             v.push(part(&format!("said-{i}"), &icons::PEN, &c.name(), what, move |s| s.drop_comment(i), l));
         }
-    }
-    if let Some(g) = app.extra.goal.as_ref().filter(|g| !g.text.trim().is_empty()) {
-        let who = match &app.extra.judges[..] {
-            [] => String::new(),
-            [one] => format!(", checked by {}", super::picker::judge_name(app, one)),
-            more => format!(", checked by {}", more.len()),
-        };
-        let what = text(format!("{}{who}", g.text.trim()))
-            .key("goal-edit")
-            .role("button")
-            .focusable(true)
-            .font(theme::row())
-            .color(t.ink)
-            .truncate()
-            .on_press(|s: &mut App, tx: &mut rune::Tx| s.open_pop(Pop::Goal, tx));
-        v.push(part("goal", &icons::GOAL, "Until", what, App::drop_goal, l));
     }
     let team = if app.starts() || app.extra.team.is_some() { app.team() } else { Vec::new() };
     if !team.is_empty() {

@@ -102,7 +102,7 @@ page](https://trywisp.dev/docs/guides/run/wisp-for-chrome/).
 | Start a task | **New task** (<kbd>N</kbd>) | **New task** | <kbd>n</kbd> | `wisp "…" --agent codex` |
 | Follow up | the reply box (<kbd>/</kbd>) | the reply bar | <kbd>i</kbd> | `wisp reply <id> "…"` |
 | Answer a question | its buttons | its buttons | <kbd>1</kbd>–<kbd>9</kbd>, <kbd>y</kbd> <kbd>a</kbd> <kbd>n</kbd> | `wisp reply <id> "…"` |
-| Set a goal | `/goal …`, or ⋯ → Task options › Set goal… | `/goal …`, or the reply bar's options → Goal | `/goal set --text "…"` | `wisp goal set <id> "…"` |
+| Set a goal | **Goal** in the box, or `/goal …` | **Goal** in the box, or `/goal …` | `/goal set --text "…"` | `wisp goal set <id> "…"` |
 | Ship the PR | **Ship** (<kbd>S</kbd>) | ⋯ → **Ship it…** | `/ship ship` | `wisp ship <id>` |
 | The changes | side panel → **Changes** (<kbd>D</kbd>) | the **Changes** pill | <kbd>d</kbd> | `wisp show <id>` |
 | What went into the first request | the chip under it (*37.1k in*) | the chip under it | <kbd>c</kbd> | `wisp show <id> --context` |

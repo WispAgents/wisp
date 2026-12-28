@@ -673,6 +673,7 @@ pub fn way_on(app: &App, id: &str, t: &Value, l: &Look) -> Option<El> {
             b("judges", "Change who checks", false).on_press(move |s: &mut App, tx: &mut rune::Tx| {
                 s.go(Page::Task(to.clone()));
                 s.edit_goal(&g, tx);
+                s.open_pop(crate::state::Pop::Goal, tx);
             }),
         ]
     } else if let Some(r) = last_run(t).filter(|r| s(r, "state") == "failed") {

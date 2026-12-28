@@ -31,6 +31,7 @@ pub mod file;
 pub mod films;
 pub mod find;
 mod flip;
+mod goal;
 pub mod here;
 pub(crate) mod hint;
 pub mod home;

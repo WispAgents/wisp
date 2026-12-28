@@ -389,8 +389,7 @@ impl App {
                     self.ask_judges();
                 }
                 if words.is_empty() {
-                    self.pop = Some(crate::state::Pop::Goal);
-                    tx.focus_when_shown("goal-in", true);
+                    self.to_goal(tx);
                 }
                 if !self.starts() && !words.is_empty() {
                     self.on(&id).cmd("goal.set", json!({ "id": id, "text": words, "kick": true }), For::Other);
