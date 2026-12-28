@@ -40,6 +40,16 @@ fn goes(url: &str, cwd: &str, known: impl Fn(&str) -> bool) -> Goes {
 }
 
 impl App {
+    /// A path an answer names, within the task's folder. None: it's outside it.
+    #[must_use]
+    pub fn in_folder(&self, path: &str) -> Option<String> {
+        let cwd = self.task(self.draft_key()).map_or("", |t| s(t, "cwd"));
+        match goes(path, cwd, |_| false) {
+            Goes::File(path, _) => Some(path),
+            _ => None,
+        }
+    }
+
     /// Links to a page of the task's own computer, pressed in a browser: it would have looked for them on its own.
     #[cfg(target_arch = "wasm32")]
     pub fn poll_own_pages(&mut self) {
@@ -62,7 +72,7 @@ impl App {
         let cwd = self.task(self.draft_key()).map_or("", |t| s(t, "cwd")).to_owned();
         match goes(url, &cwd, |id| self.task(id).is_some()) {
             Goes::Task(id) => self.go(Page::Task(id)),
-            Goes::File(path, line) => self.edit_file(&path, line),
+            Goes::File(path, line) => self.open_named(&path, line, None),
             // the task's own computer serves it, and that isn't this one
             Goes::Web(url) if crate::door::own_page(&url).is_some() => {
                 let id = self.draft_key().to_owned();

@@ -438,7 +438,7 @@ fn half(app: &App, id: &str, h: Half, room: f32, l: &Look) -> El {
         Tab::Watch => super::watch::view(app, l),
         Tab::Piece => super::bits::tab(app, l),
         Tab::App => app.pane.as_ref().map_or_else(el, |p| super::stuff::run(p, l).mx(1.0)),
-        Tab::File => app.file_in(second).map_or_else(el, |f| super::file::view(app, f, second, l)),
+        Tab::File => app.file_in(second).map_or_else(el, |f| super::file::view(app, id, f, second, w, l)),
         Tab::Files => super::tree::view(app, l),
     };
     let c = col().key(if second { "half-2" } else { "half" }).min_w(0.0).min_h(0.0);

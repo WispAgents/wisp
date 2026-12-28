@@ -12,10 +12,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **A file in an answer looks like something to press, and opens beside the conversation.** The files an answer names, the ones
+  it changed and its diffs are rows with an icon, the file's name and an arrow. Pressing one opens it in a tab of the side panel;
+  it used to go to Review. When the task changed the file, *File* and *Diff* at the top of the tab switch between the two. A diff
+  or a deleted file opens on its changes, and you can comment on their lines there. In the app on computers and phones, and in the
+  browser.
 - **A document in an answer is a preview, not all of it.** A plan or a report an agent gives you shows its first lines in the
-  conversation, with its name and file. Press it to read the whole over the page, where you can copy it, open the file, or select
-  words and comment on them. *Made* in Activity opens it there too. In the app on computers and phones, and in the browser; the
-  terminal app and the CLI already show it as one line.
+  conversation, with its name and file. Press it to read the whole in a tab beside the conversation, where you can select words and
+  comment on them; *Read*, *File* and *Diff* switch how it's shown. *Made* in Activity opens it there too. One saved outside the
+  task's folder opens over the page. In the app on computers and phones, and in the browser; the terminal app and the CLI already
+  show it as one line.
 - **A goal is a line in the box, not a form.** Press *Goal*, in a new task or a follow-up, and write what has to hold after
   *Until*: it goes with your message when you send. It stays until you send it or press its ×; the form it replaces closed when you
   pressed or typed elsewhere, and in a follow-up it started work without your message. Who checks it is at the end of the

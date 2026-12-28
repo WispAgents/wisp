@@ -11,10 +11,28 @@ use crate::review::n;
 use crate::state::{App, Page};
 use crate::ui::Card;
 
+/// How an open file is shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Shows {
+    /// a document, as it reads
+    Read,
+    Words,
+    Diff,
+}
+
+/// A document reads as one until you ask for a line of it.
+fn first_look(path: &str, line: usize) -> Shows {
+    let ending = path.rsplit_once('.').map_or("", |x| x.1);
+    if line == 0 && ["md", "markdown"].iter().any(|x| ending.eq_ignore_ascii_case(x)) { Shows::Read } else { Shows::Words }
+}
+
 /// A file open in the panel.
 #[derive(Debug)]
 pub struct Opened {
     pub path: String,
+    pub shows: Shows,
+    /// the document of the answer that opened it, as it was then
+    pub said: Option<crate::doc::Doc>,
     pub text: TextEdit,
     /// what's on disk as far as this knows
     was: String,
@@ -229,11 +247,82 @@ impl App {
         }
     }
 
-    /// Opens a file in the panel, at a line if there's one to go to.
-    /// Opens a file in a tab of its own, or goes to the one it has.
+    /// Opens a file an answer names beside the conversation, `shows` when it's asked for a way of its own.
+    pub fn open_named(&mut self, path: &str, line: usize, shows: Option<Shows>) {
+        let path = self.named_whole(path);
+        let shows = shows.unwrap_or_else(|| first_look(&path, line));
+        if shows == Shows::Words {
+            return self.edit_file(&path, line);
+        }
+        let Some(nth) = self.tab_of(&path) else { return };
+        if self.opened(&path).is_none() {
+            self.read_file(&path, 0, false);
+        }
+        self.show_as(&path, shows);
+        self.show_nth(Tab::File, nth);
+        self.keep();
+    }
+
+    /// A file's row in an answer, pressed.
+    pub fn open_file_said(&mut self, path: &str, shows: Option<Shows>) {
+        match self.in_folder(path) {
+            Some(path) => self.open_named(&path, 0, shows),
+            None => self.say("That file is outside this task's folder".to_owned()),
+        }
+    }
+
+    /// Some agents name a file by its end alone: the one the task changed is meant.
+    fn named_whole(&self, path: &str) -> String {
+        let end = format!("/{path}");
+        let mut all = self.panel.files.iter().flatten().map(|f| f.d.path.as_str());
+        if all.clone().any(|p| p == path) {
+            return path.to_owned();
+        }
+        all.find(|p| p.ends_with(&end)).unwrap_or(path).to_owned()
+    }
+
+    pub fn show_as(&mut self, path: &str, shows: Shows) {
+        let Some(f) = self.opened_mut(path) else { return };
+        f.shows = shows;
+        self.read_held(path);
+        self.relay();
+    }
+
+    pub(crate) fn said_in(&mut self, path: &str, doc: crate::doc::Doc) {
+        if let Some(f) = self.opened_mut(path) {
+            f.said = Some(doc);
+        }
+    }
+
+    /// What a file can be shown as: only what there is of it.
+    #[must_use]
+    pub fn ways_of(&self, f: &Opened) -> Vec<Shows> {
+        let d = self.panel.files.as_ref().map(|all| all.iter().find(|x| x.d.path == f.path));
+        let diff = d.map_or(f.shows == Shows::Diff, |d| d.is_some());
+        let gone = d.flatten().is_some_and(|d| d.d.status == 'D');
+        let first = first_look(&f.path, 0);
+        [Shows::Read, Shows::Words, Shows::Diff]
+            .into_iter()
+            .filter(|x| match x {
+                Shows::Read => first == Shows::Read && (!gone || f.said.is_some()),
+                Shows::Words => !gone,
+                Shows::Diff => diff,
+            })
+            .collect()
+    }
+
+    /// How it's shown now: its changes may have gone since you asked for them.
+    #[must_use]
+    pub fn shown_as(&self, f: &Opened) -> Shows {
+        let ways = self.ways_of(f);
+        if ways.contains(&f.shows) { f.shows } else { ways.first().copied().unwrap_or(Shows::Words) }
+    }
+
+    /// Opens a file in a tab of its own to be changed, at a line if there's one to go to, or goes to the one it has.
     pub fn edit_file(&mut self, path: &str, line: usize) {
         let Some(nth) = self.tab_of(path) else { return };
         if let Some(f) = self.opened_mut(path) {
+            f.shows = Shows::Words;
             let at = start_of(&f.text.text, line);
             f.text.set_caret(at);
             f.line = line;
@@ -241,6 +330,9 @@ impl App {
             self.go_to_line(line);
         } else {
             self.read_file(path, line, true);
+            if let Some(f) = self.opened_mut(path) {
+                f.shows = Shows::Words;
+            }
             self.show_nth(Tab::File, nth);
         }
         self.keep();
@@ -249,6 +341,8 @@ impl App {
     fn read_file(&mut self, path: &str, line: usize, keen: bool) {
         self.panel.by.push(Opened {
             path: path.to_owned(),
+            shows: first_look(path, line),
+            said: None,
             text: TextEdit::new(""),
             was: String::new(),
             hash: String::new(),
@@ -348,7 +442,7 @@ impl App {
         all.filter(Opened::changed).collect()
     }
 
-    fn file_read(&mut self, path: &str, r: Result<Value, String>) {
+    pub fn file_read(&mut self, path: &str, r: Result<Value, String>) {
         let Some(f) = self.opened_mut(path).filter(|f| f.busy) else { return };
         f.busy = false;
         let v = match r {

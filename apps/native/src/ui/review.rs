@@ -33,19 +33,48 @@ pub fn view(app: &App, id: &str, w: f32, l: &Look) -> El {
         col().w_full().pb(24.0).growth(rune::GrowthSpec::default()).virtual_rows(
             app.panel.at.len(),
             ROW_H,
-            move |s: &App, i| at_key(&s.seen(&by), i),
-            move |s: &App, i| one(&s.seen(&of), i, w, &look),
+            move |s: &App, i| {
+                let s = s.seen(&by);
+                at_key(&s, s.panel.at.get(i).copied(), i)
+            },
+            move |s: &App, i| {
+                let s = s.seen(&of);
+                s.panel.at.get(i).map_or_else(el, |at| one(&s, *at, w, &look))
+            },
         ),
     );
     col().grow(1.0).min_h(0.0).w_full().child(list).children(foot(app, id, l))
+}
+
+/// The changes of one file, in its own tab.
+pub fn file(app: &App, id: &str, path: &str, w: f32, l: &Look) -> El {
+    let (look, of, by) = (*l, (id.to_owned(), path.to_owned()), (id.to_owned(), path.to_owned()));
+    let rows = app.panel.own.get(path).map_or(0, Vec::len);
+    let list = col().key("file-diff").grow(1.0).min_h(0.0).w_full().scroll(rune::ScrollSpec::default()).child(
+        col().w_full().pt(4.0).pb(24.0).growth(rune::GrowthSpec::default()).virtual_rows(
+            rows,
+            ROW_H,
+            move |s: &App, i| {
+                let s = s.seen(&by.0);
+                at_key(&s, s.panel.own.get(&by.1).and_then(|x| x.get(i)).copied(), i)
+            },
+            move |s: &App, i| {
+                let s = s.seen(&of.0);
+                s.panel.own.get(&of.1).and_then(|x| x.get(i)).map_or_else(el, |at| one(&s, *at, w, &look))
+            },
+        ),
+    );
+    // what you said on its lines is sent from here too
+    let said = app.comments.get(id).is_some_and(|x| !x.is_empty());
+    col().grow(1.0).min_h(0.0).w_full().child(list).children(said.then(|| foot(&app.seen(id), id, l)).flatten())
 }
 
 fn path_of<'a>(s: &Seen<'a>, i: usize) -> &'a str {
     s.panel.files.iter().flatten().nth(i).map_or("", |f| f.d.path.as_str())
 }
 
-fn at_key(s: &Seen, i: usize) -> Cow<'static, str> {
-    match s.panel.at.get(i).copied() {
+fn at_key(s: &Seen, at: Option<At>, i: usize) -> Cow<'static, str> {
+    match at {
         Some(At::Top) => "top".into(),
         Some(At::Files) => "files".into(),
         Some(At::Head(f)) => format!("h:{}", path_of(s, f)).into(),
@@ -66,8 +95,7 @@ fn at_key(s: &Seen, i: usize) -> Cow<'static, str> {
     }
 }
 
-fn one(app: &Seen, i: usize, w: f32, l: &Look) -> El {
-    let Some(at) = app.panel.at.get(i).copied() else { return el() };
+fn one(app: &Seen, at: At, w: f32, l: &Look) -> El {
     let files = app.panel.files.as_deref().unwrap_or_default();
     match at {
         At::Top => top(app, l),

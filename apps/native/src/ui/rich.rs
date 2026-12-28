@@ -356,7 +356,7 @@ pub fn tests(b: &Value, c: El, l: &Look) -> El {
             one = one.child(text(s(x, "message").to_owned()).font(theme::CODE).color(l.t.mut_).wrap_anywhere().w_full().selectable(true));
         }
         if !file.is_empty() {
-            let open = file.split(':').next().unwrap_or(&file).to_owned();
+            let open = file.clone();
             one = one.child(
                 text(file.clone())
                     .key("where")
@@ -365,7 +365,7 @@ pub fn tests(b: &Value, c: El, l: &Look) -> El {
                     .font(theme::CODE)
                     .color(l.t.run)
                     .truncate()
-                    .on_press(move |s: &mut App| s.show_file(&open)),
+                    .on_press(move |s: &mut App, tx: &mut rune::Tx| s.follow_url(&open, tx)),
             );
         }
         one

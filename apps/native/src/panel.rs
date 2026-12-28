@@ -146,6 +146,8 @@ pub struct Panel {
     /// the files that show their lines
     pub open: BTreeSet<String>,
     pub at: Vec<At>,
+    /// the rows of the files whose own tab shows their changes
+    pub own: BTreeMap<String, Vec<At>>,
     pub said: Vec<Said>,
     /// the files you've read, as they were then
     pub viewed: BTreeMap<String, u64>,
@@ -314,6 +316,7 @@ impl Panel {
             none: was.none,
             open: was.open,
             at: was.at,
+            own: was.own,
             said: was.said,
             viewed: was.viewed,
             bare: was.bare,
@@ -358,69 +361,81 @@ impl Panel {
         }
         for (i, f) in self.files.iter().flatten().enumerate() {
             at.push(At::Head(i));
-            if !self.open.contains(&f.d.path) {
-                continue;
+            if self.open.contains(&f.d.path) {
+                self.lay_file(i, f, mine, &mut at);
+                at.push(At::Gap);
             }
-            let here = |l: Option<(bool, i64)>, at: &mut Vec<At>| {
-                let same = |file: &str| file == f.d.path;
-                let on = |x: (bool, i64)| Some(x) == l;
-                at.extend(self.said.iter().enumerate().filter(|(_, x)| same(&x.file) && on((false, x.line))).map(|(k, _)| At::Note(k)));
-                at.extend(mine.iter().enumerate().filter(|(_, x)| same(&x.on) && x.line.is_some_and(on)).map(|(k, _)| At::Mine(k)));
-                if self.writing.as_ref().is_some_and(|w| same(&w.file) && on(w.line)) {
-                    at.push(At::Write);
-                }
-            };
-            // what's said on a line this diff doesn't show stands over it
-            let shown: BTreeSet<(bool, i64)> = f.d.rows.iter().filter_map(line_of).collect();
-            for (k, x) in self.said.iter().enumerate() {
-                if x.file == f.d.path && !shown.contains(&(false, x.line)) {
-                    at.push(At::Note(k));
-                }
-            }
-            let mut h = 0;
-            // the end of a change already laid out whole
-            let mut past = 0;
-            for (r, row) in f.d.rows.iter().enumerate() {
-                if r < past {
-                    continue;
-                }
-                if row.op == '…' {
-                    // before a run it's the run's own row that says how many lines are left out
-                    if f.hunks.get(h).is_none_or(|x| x.from != r + 1) {
-                        at.push(At::Rest(i, r));
-                    }
-                    continue;
-                }
-                if f.hunks.get(h).is_some_and(|x| x.from == r) {
-                    if r > 0 || f.hunks.len() > 1 {
-                        at.push(At::Hunk(i, h));
-                    }
-                    h += 1;
-                }
-                if !self.look.sided && (!self.look.quiet || row.op == ' ') {
-                    at.push(At::Row(i, r));
-                    here(line_of(row), &mut at);
-                    continue;
-                }
-                if row.op == ' ' {
-                    at.push(At::Pair(i, Some(r), Some(r)));
-                    here(line_of(row), &mut at);
-                    continue;
-                }
-                past = (r..f.d.rows.len()).find(|x| !matches!(f.d.rows[*x].op, '-' | '+')).unwrap_or(f.d.rows.len());
-                for (x, y) in self.change(i, f, r..past) {
-                    at.push(x);
-                    for l in y.into_iter().flatten() {
-                        here(line_of(&f.d.rows[l]), &mut at);
-                    }
-                }
-            }
-            if !f.why().is_empty() || f.d.masked || self.bare.contains(&f.d.path) {
-                at.push(At::Say(i));
-            }
-            at.push(At::Gap);
         }
         self.at = at;
+        let as_diff = |p: &str| self.file.iter().chain(&self.by).any(|x| x.path == p && x.shows == crate::files::Shows::Diff);
+        let mut own = BTreeMap::new();
+        for (i, f) in self.files.iter().flatten().enumerate().filter(|(_, f)| as_diff(&f.d.path)) {
+            let mut at = Vec::new();
+            self.lay_file(i, f, mine, &mut at);
+            own.insert(f.d.path.clone(), at);
+        }
+        self.own = own;
+    }
+
+    /// The rows of one file's changes.
+    fn lay_file(&self, i: usize, f: &File, mine: &[Comment], at: &mut Vec<At>) {
+        let here = |l: Option<(bool, i64)>, at: &mut Vec<At>| {
+            let same = |file: &str| file == f.d.path;
+            let on = |x: (bool, i64)| Some(x) == l;
+            at.extend(self.said.iter().enumerate().filter(|(_, x)| same(&x.file) && on((false, x.line))).map(|(k, _)| At::Note(k)));
+            at.extend(mine.iter().enumerate().filter(|(_, x)| same(&x.on) && x.line.is_some_and(on)).map(|(k, _)| At::Mine(k)));
+            if self.writing.as_ref().is_some_and(|w| same(&w.file) && on(w.line)) {
+                at.push(At::Write);
+            }
+        };
+        // what's said on a line this diff doesn't show stands over it
+        let shown: BTreeSet<(bool, i64)> = f.d.rows.iter().filter_map(line_of).collect();
+        for (k, x) in self.said.iter().enumerate() {
+            if x.file == f.d.path && !shown.contains(&(false, x.line)) {
+                at.push(At::Note(k));
+            }
+        }
+        let mut h = 0;
+        // the end of a change already laid out whole
+        let mut past = 0;
+        for (r, row) in f.d.rows.iter().enumerate() {
+            if r < past {
+                continue;
+            }
+            if row.op == '…' {
+                // before a run it's the run's own row that says how many lines are left out
+                if f.hunks.get(h).is_none_or(|x| x.from != r + 1) {
+                    at.push(At::Rest(i, r));
+                }
+                continue;
+            }
+            if f.hunks.get(h).is_some_and(|x| x.from == r) {
+                if r > 0 || f.hunks.len() > 1 {
+                    at.push(At::Hunk(i, h));
+                }
+                h += 1;
+            }
+            if !self.look.sided && (!self.look.quiet || row.op == ' ') {
+                at.push(At::Row(i, r));
+                here(line_of(row), at);
+                continue;
+            }
+            if row.op == ' ' {
+                at.push(At::Pair(i, Some(r), Some(r)));
+                here(line_of(row), at);
+                continue;
+            }
+            past = (r..f.d.rows.len()).find(|x| !matches!(f.d.rows[*x].op, '-' | '+')).unwrap_or(f.d.rows.len());
+            for (x, y) in self.change(i, f, r..past) {
+                at.push(x);
+                for l in y.into_iter().flatten() {
+                    here(line_of(&f.d.rows[l]), at);
+                }
+            }
+        }
+        if !f.why().is_empty() || f.d.masked || self.bare.contains(&f.d.path) {
+            at.push(At::Say(i));
+        }
     }
 
     /// One change as it's drawn, each row with the lines it shows.
@@ -699,6 +714,7 @@ impl App {
                         self.files_moved();
                     }
                 }
+                self.read_changes();
             }
             Tab::Files => {
                 let now = json!([id, get("changed"), get("state"), get("turnCount")]);
@@ -848,6 +864,8 @@ impl App {
                     Ok(v) => {
                         self.panel.files_came(diffs(&v));
                         self.want_file();
+                        let as_diff = self.panel.file.iter().chain(&self.panel.by).filter(|f| f.shows == crate::files::Shows::Diff);
+                        as_diff.for_each(|f| self.read_held(&f.path));
                         self.pics_again();
                     }
                     // the folder went once the work was in: GitHub still has what it changed
@@ -947,16 +965,22 @@ impl App {
 
     pub fn fold_file(&mut self, i: usize) {
         let Some(f) = self.panel.files.iter().flatten().nth(i) else { return };
-        let (path, held, from) = (f.d.path.clone(), f.d.held, f.d.from.clone());
+        let path = f.d.path.clone();
         if !self.panel.open.remove(&path) {
             self.panel.open.insert(path.clone());
-            if held && let Some((dir, base)) = self.work() {
-                let id = self.draft_key().to_owned();
-                let only: Vec<String> = std::iter::once(path).chain(from).collect();
-                self.on(&id).cmd("git.changes", json!({ "path": dir, "base": base, "only": only, "inline": true }), For::File(id));
-            }
+            self.read_held(&path);
         }
         self.relay();
+    }
+
+    /// A long file came without its lines: they're read once it's looked at.
+    pub(crate) fn read_held(&self, path: &str) {
+        let Some(f) = self.panel.files.iter().flatten().find(|f| f.d.path == path && f.d.held) else { return };
+        if let Some((dir, base)) = self.work() {
+            let id = self.draft_key().to_owned();
+            let only: Vec<String> = std::iter::once(f.d.path.clone()).chain(f.d.from.clone()).collect();
+            self.on(&id).cmd("git.changes", json!({ "path": dir, "base": base, "only": only, "inline": true }), For::File(id));
+        }
     }
 
     /// Every file open, or every one folded.
