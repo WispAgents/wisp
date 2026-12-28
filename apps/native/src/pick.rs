@@ -20,9 +20,9 @@ pub fn files(tx: &mut Tx, o: FileDialogOptions, then: impl FnOnce(&mut App, Vec<
 }
 
 /// Pictures and films from the phone's own album.
-pub fn photos(tx: &mut Tx) {
-    tx.pick_photos(rune::PhotoPickerOptions::new().unlimited(), |a: &mut App, r, _| match r {
-        Ok(Some(l)) => a.attach_picked(l),
+pub fn photos(tx: &mut Tx, to: fn(&mut App, Vec<FileHandle>)) {
+    tx.pick_photos(rune::PhotoPickerOptions::new().unlimited(), move |a: &mut App, r, _| match r {
+        Ok(Some(l)) => to(a, l),
         Ok(None) => {}
         Err(e) => a.say(format!("Your photos couldn't be opened: {e}")),
     });
@@ -45,13 +45,13 @@ impl App {
     }
 
     /// The phone's camera, and the picture goes with what you write.
-    pub fn take_picture(&mut self) {
-        self.phone("picture", &Value::Null, |a, r| match r {
+    pub fn take_picture(&mut self, to: fn(&mut Self, Vec<FileHandle>)) {
+        self.phone("picture", &Value::Null, move |a, r| match r {
             Ok(v) if v.get("denied").is_some() => a.say("Allow the camera for wisp in the phone's settings".to_owned()),
             Ok(v) => {
                 let p = std::path::PathBuf::from(s(&v, "path"));
                 if p.is_file() {
-                    a.attach_picked(vec![FileHandle::from_path(p)]);
+                    to(a, vec![FileHandle::from_path(p)]);
                 }
             }
             Err(e) => a.say(e),

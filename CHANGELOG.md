@@ -12,6 +12,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **A new side discussion has the box any task has.** Pick its agent, model, thinking and mode, the computer it runs on, attach
+  files (or paste and drop them) and dictate; it was only a line to type in. Until you pick, it runs as its task does. On another
+  computer it starts from what's pushed and is told how the task stands, the task itself goes on, and the discussion stays in the
+  task's Side tab. A mode you pick for a side discussion is now the one it runs in: it always ran in its task's. The box of one
+  that's already there takes files and dictation too. In the app on computers and phones, and in the browser.
 - **A file in an answer looks like something to press, and opens beside the conversation.** The files an answer names, the ones
   it changed and its diffs are rows with an icon, the file's name and an arrow. Pressing one opens it in a tab of the side panel;
   it used to go to Review. When the task changed the file, *File* and *Diff* at the top of the tab switch between the two. A diff

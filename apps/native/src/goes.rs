@@ -92,7 +92,7 @@ impl App {
         match &self.pop_for {
             Goes::Field(_) => self.field_for().map_or_default(|f| run_from(&f.text.text)),
             Goes::Cleans => cleaner(&self.cleans),
-            Goes::Side => self.beside.as_ref().map_or_default(|b| self.run_of(&b.t.task)),
+            Goes::Side => self.side_box().map_or_default(|k| self.run_of(&k)),
             Goes::Box | Goes::Helper | Goes::Also => Pick::default(),
         }
     }
@@ -155,7 +155,7 @@ impl App {
             }
             Goes::Side => {
                 self.pop = None;
-                tx.focus("side-prompt", false);
+                tx.focus(self.side_box().map_or("side-prompt", |k| self.field_of(&k)), false);
             }
             Goes::Field(id) => {
                 self.pop = None;

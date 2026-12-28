@@ -330,13 +330,13 @@ impl Runtime {
 
     /// The mode this turn runs in when not the task's own (`before:run`'s `once`): a side discussion runs with its main
     /// task's access, the main task's mode, never below Edits (audit user-side-full-access), decided before the run is
-    /// made so its MCP servers are that mode's too.
+    /// made so its MCP servers are that mode's too. One whose mode you picked keeps it (ADR-0302).
     async fn side_once(&self, s: &Session, once: Option<Mode>) -> Option<Mode> {
         if s.talks() {
             // one that works does so in the mode it was given, never raised as a side discussion's is
             return if s.works() { once } else { Some(Mode::Plan) };
         }
-        let Some(main) = side_main(s) else { return once };
+        let Some(main) = side_main(s).filter(|_| !crate::side_task::own_mode(s)) else { return once };
         let floor = crate::side_task::side_mode(self.repo.session(main).await.map_or(s.mode, |m| m.mode));
         Some(once.filter(|o| o.rank() > floor.rank()).unwrap_or(floor))
     }

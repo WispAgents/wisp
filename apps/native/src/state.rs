@@ -1104,8 +1104,10 @@ impl App {
     /// What the next message on this task runs on.
     pub fn run_of(&self, id: &str) -> Pick {
         if let Some(r) = self.runs.get(id) {
-            return r.clone();
+            return Pick { mode: self.mode_of(id), ..r.clone() };
         }
+        // a new side discussion runs as its task does until you pick
+        let id = crate::beside::about(id).unwrap_or(id);
         let of = |k: &str| self.task(id).map_or_else(String::new, |t| s(t, k).to_owned());
         Pick { agent: of("agent"), model: of("model"), mode: of("mode"), effort: of("effort"), ..Pick::default() }
     }
@@ -1115,7 +1117,8 @@ impl App {
         let effort = if self.agents.iter().any(|a| a.id == agent && a.efforts.iter().any(|e| e == effort)) { effort } else { "" };
         let p = Pick { agent: agent.to_owned(), model: model.to_owned(), effort: effort.to_owned(), ..Pick::default() };
         if let Some(id) = id {
-            self.runs.insert(id.to_owned(), p);
+            let mode = self.runs.get(id).map_or_else(String::new, |r| r.mode.clone());
+            self.runs.insert(id.to_owned(), Pick { mode, ..p });
         } else {
             let account = if self.pick.agent == p.agent { std::mem::take(&mut self.pick.account) } else { String::new() };
             self.pick = Pick { mode: self.pick.mode.clone(), project: self.pick.project.clone(), account, ..p };

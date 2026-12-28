@@ -4,13 +4,14 @@
 //! main task's conversation: it resumes its own (orch #5, tasks #6).
 //!
 //! It has the main task's access on every harness (audit user-side-full-access): the main task's mode, never below
-//! Edits, and nothing it does waits on a card (`more/ask.rs`). It is the user's own task: whatever one may do, it may
+//! Edits, and nothing it does waits on a card (`more/ask.rs`), until the user picks a mode for it: then that one is its
+//! own, as any task's (ADR-0302). One about a task on another computer works in a checkout here. It is the user's own task: whatever one may do, it may
 //! (ADR-0239), its writes to the files the main task changed included.
 
 use wisp_runtime_api::harness::{HarnessInfo, HarnessRun};
 use wisp_runtime_api::model::{Mode, Session};
 use wisp_runtime_core::prompt::handoff::{PastTurn, Render};
-use wisp_runtime_core::prompt::side::{MainTask, SideOf, side_note, side_prompt};
+use wisp_runtime_core::prompt::side::{MainTask, SideOf, away_prompt, side_note, side_prompt};
 
 use crate::runtime::Runtime;
 
@@ -20,22 +21,35 @@ pub(crate) fn side_mode(main: Mode) -> Mode {
     if main.rank() > Mode::Edits.rank() { main } else { Mode::Edits }
 }
 
+/// In `sideOf`: the user picked this discussion's mode, so it isn't the main task's.
+pub(crate) const OWN_MODE: &str = "ownMode";
+/// In runtime's slot: how a main task on another computer stood when the discussion began.
+const STANDS: &str = "sideStands";
+
+fn side_of(s: &Session) -> Option<&serde_json::Value> {
+    s.ext.get("wisp.runtime").and_then(|o| o.get("sideOf"))
+}
+
+pub(crate) fn own_mode(s: &Session) -> bool {
+    side_of(s).is_some_and(|o| o.get(OWN_MODE) == Some(&serde_json::Value::Bool(true)))
+}
+
+fn named(of: &serde_json::Value) -> SideOf<'_> {
+    let at = |k: &str| of.get(k).and_then(serde_json::Value::as_str).unwrap_or_default();
+    SideOf { id: at("id"), title: at("title"), on: at("on") }
+}
+
 impl Runtime {
     /// The side rules for the system prompt ('' for a task that isn't a side discussion).
     pub(crate) fn side_system(&self, s: &Session, info: &HarnessInfo) -> String {
-        let Some(of) = s.ext.get("wisp.runtime").and_then(|o| o.get("sideOf")) else { return String::new() };
-        let id = of.get("id").and_then(serde_json::Value::as_str).unwrap_or_default();
-        if id.is_empty() {
-            return String::new();
-        }
-        let title = of.get("title").and_then(serde_json::Value::as_str).unwrap_or_default();
+        let Some(of) = side_of(s).map(named).filter(|o| !o.id.is_empty()) else { return String::new() };
         let tool = match (&info.ask_tool, self.host.agent_access()) {
             (Some(a), Some(_)) => {
                 a.rsplit_once("ask_user").map_or_else(|| "wisp_session".to_owned(), |(pre, _)| format!("{pre}wisp_session"))
             }
             _ => String::new(),
         };
-        side_note(SideOf { id, title }, &tool)
+        side_note(of, &tool)
     }
 
     /// The run of a side discussion as it goes: in the main task's folder now (it may have moved to a worktree since),
@@ -69,6 +83,10 @@ impl Runtime {
                     .map(|t| PastTurn { env, ..PastTurn::new(t, name(if t.agent.is_empty() { &m.agent } else { &t.agent })) })
                     .collect();
                 side_prompt(Some(MainTask { title: &m.title, turns: &past }), said, self.now(), Render(&render))
+            }
+            None if side_of(s).is_some_and(|o| !named(o).on.is_empty()) => {
+                let stands = s.ext.get("wisp.runtime").and_then(|o| o.get(STANDS)).and_then(serde_json::Value::as_str);
+                away_prompt(side_of(s).map(named).unwrap_or_default(), stands.unwrap_or_default(), said)
             }
             None => side_prompt(None, said, self.now(), Render(&render)),
         };

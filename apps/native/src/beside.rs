@@ -27,6 +27,12 @@ pub fn draft_of(task: &str) -> String {
     format!("side:{task}")
 }
 
+/// The task a discussion not started yet is about, from where its words are kept.
+#[must_use]
+pub fn about(key: &str) -> Option<&str> {
+    key.strip_prefix("side:")
+}
+
 fn settled(t: &Value) -> bool {
     matches!(Section::of(t), Section::Done | Section::Archived)
 }
@@ -125,46 +131,138 @@ impl App {
         tx.focus_when_shown("side-new", false);
     }
 
+    /// Whose words the Side tab's box has: the open discussion's, or the new one's.
+    #[must_use]
+    pub fn side_box(&self) -> Option<String> {
+        match &self.beside {
+            Some(b) if !self.panel.fresh => Some(b.t.task.clone()),
+            _ => self.page_task().map(draft_of),
+        }
+    }
+
+    /// The key of the field you type in, in the box that `key` names.
+    #[must_use]
+    pub fn field_of(&self, key: &str) -> &'static str {
+        match key {
+            _ if about(key).is_some() => "side-new",
+            _ if key != self.draft_key() && self.side_box().as_deref() == Some(key) => "side-prompt",
+            _ => "prompt",
+        }
+    }
+
+    /// The mode a box is set to: a new discussion has its task's until you pick one, and never less than Edits.
+    #[must_use]
+    pub fn mode_of(&self, id: &str) -> String {
+        let Some(lead) = about(id) else { return self.task(id).map_or_else(String::new, |t| s(t, "mode").to_owned()) };
+        let picked = self.runs.get(id).map(|r| r.mode.clone()).filter(|m| !m.is_empty());
+        picked.unwrap_or_else(|| if self.task(lead).is_some_and(|t| s(t, "mode") == "auto") { "auto" } else { "edits" }.to_owned())
+    }
+
     /// Starts one with these words. They're on screen at once; the discussion takes their place when it's there.
     pub fn ask_side(&mut self, words: &str) {
+        self.start_side(words, Vec::new());
+    }
+
+    fn start_side(&mut self, words: &str, files: Vec<crate::compose::File>) {
         let Page::Task(lead) = self.page.clone() else { return };
         self.fresh_side();
         self.panel.asked = Some(words.to_owned());
-        let (of, said) = (lead.clone(), words.to_owned());
-        let made = Then::new(move |me: &mut Self, r: Result<Value, String>| {
-            let here = me.page == Page::Task(of.clone());
-            if here {
-                me.panel.asked = None;
-            }
-            match r {
-                // you went to another task meanwhile: it's in this one's list
-                Ok(v) => {
-                    let id = v.pointer("/session/id").and_then(Value::as_str).unwrap_or_else(|| s(&v, "id")).to_owned();
-                    if here && me.in_sight(Tab::Side) && me.panel.fresh {
-                        me.open_beside(&id);
-                    }
-                }
-                Err(e) => {
-                    let d = me.drafts.entry(draft_of(&of)).or_insert_with(|| TextEdit::new(""));
-                    if d.text.is_empty() {
-                        *d = TextEdit::new(said);
-                    }
-                    me.refused(e);
-                }
-            }
+        let key = draft_of(&lead);
+        self.past.made += 1;
+        let n = self.past.made;
+        self.past.sends(crate::launch::Sent {
+            n,
+            page: self.page.clone(),
+            key: key.clone(),
+            text: words.to_owned(),
+            files: files.clone(),
+            links: Vec::new(),
+            extra: crate::compose::Extra::default(),
+            comments: Vec::new(),
+            to: self.moves.get(&key).cloned(),
+            pins: Vec::new(),
         });
-        self.on(&lead).cmd("runtime.create", json!({ "prompt": words, "parentId": lead }), For::Then(made));
+        let mut args = json!({ "prompt": words, "parentId": lead });
+        // only what you picked: the rest is the task's own
+        if let Some(r) = self.runs.get(&key) {
+            for (k, v) in [("agent", &r.agent), ("model", &r.model), ("effort", &r.effort), ("mode", &r.mode)] {
+                if !v.is_empty() {
+                    args[k] = json!(v);
+                }
+            }
+        }
+        let files: Vec<Value> = files.into_iter().filter_map(|f| f.sent).collect();
+        if self.crosses(&key) {
+            return self.cross_side(&lead, args, files, n);
+        }
+        if !files.is_empty() {
+            args["attachments"] = json!(files);
+        }
+        let made = Self::side_made(&lead, n, None);
+        self.on(&lead).cmd("runtime.create", args, made);
+    }
+
+    /// The new discussion is there, or its words go back in the box. `row`: how it stands until the computer it's on
+    /// says so itself, when that isn't the task's.
+    pub(crate) fn side_made(lead: &str, n: u64, row: Option<Value>) -> For {
+        let of = lead.to_owned();
+        For::Then(Then::new(move |me: &mut Self, r: Result<Value, String>| {
+            let v = match r {
+                Ok(v) => v,
+                Err(e) => return me.sent_back(n, e),
+            };
+            me.past.took(n);
+            let id = v.pointer("/session/id").and_then(Value::as_str).unwrap_or_else(|| s(&v, "id")).to_owned();
+            if let Some(mut row) = row.filter(|_| me.task(&id).is_none()) {
+                row["id"] = json!(id);
+                me.tasks.rows.insert(id.clone(), row);
+                me.arrange();
+            }
+            // you went to another task meanwhile: it's in this one's list
+            if me.page == Page::Task(of) {
+                me.panel.asked = None;
+                if me.in_sight(Tab::Side) && me.panel.fresh {
+                    me.open_beside(&id);
+                }
+            }
+        }))
     }
 
     /// What's in the new discussion's box is asked.
     pub fn send_side(&mut self) {
         let key = draft_of(self.draft_key());
-        let Some(words) = self.drafts.get(&key).map(|d| d.text.trim().to_owned()).filter(|t| !t.is_empty()) else { return };
         if self.panel.asked.is_some() {
             return;
         }
-        self.drafts.insert(key, TextEdit::new(""));
-        self.ask_side(&words);
+        let Some((words, files)) = self.take_box(&key) else { return };
+        self.start_side(&words, files);
+    }
+
+    /// The words and files of the box that `key` names, out of it. None: there's nothing in it, or a file isn't there yet.
+    fn take_box(&mut self, key: &str) -> Option<(String, Vec<crate::compose::File>)> {
+        let words = self.drafts.get(key).map_or_else(String::new, |d| d.text.trim().to_owned());
+        let files = self.files.get(key).cloned().unwrap_or_default();
+        if words.is_empty() && files.is_empty() {
+            return None;
+        }
+        if files.iter().any(|f| f.sent.is_none()) {
+            self.say("Still attaching your files".to_owned());
+            return None;
+        }
+        if self.voice.as_ref().is_some_and(|v| v.key == key) {
+            self.voice = None;
+        }
+        self.drafts.insert(key.to_owned(), TextEdit::new(""));
+        self.files.remove(key);
+        Some((words, files))
+    }
+
+    /// Files picked for the Side tab's box.
+    pub fn attach_beside(&mut self, l: Vec<rune::FileHandle>) {
+        let Some(key) = self.side_box() else { return };
+        for f in l {
+            self.attach_in(&key, f.name().to_owned(), crate::link::Bytes::Picked(f));
+        }
     }
 
     /// Opens a task beside the one on screen. With no task there it opens as the page.
@@ -260,12 +358,12 @@ impl App {
     /// The side box's words go to the task beside, without what the main box adds.
     pub fn send_beside(&mut self) {
         let Some(id) = self.beside.as_ref().map(|b| b.t.task.clone()) else { return };
-        let Some(text) = self.drafts.get(&id).map(|d| d.text.trim().to_owned()).filter(|t| !t.is_empty()) else { return };
+        let Some((text, files)) = self.take_box(&id) else { return };
+        let files: Vec<Value> = files.into_iter().filter_map(|f| f.sent).collect();
         let extra = std::mem::take(&mut self.extra);
         self.past.n = 0;
-        self.send_on(&id, &text, None, &[]);
+        self.send_on(&id, &text, None, &files);
         self.extra = extra;
-        self.drafts.insert(id, TextEdit::new(""));
     }
 }
 
@@ -401,5 +499,95 @@ mod tabs {
         assert!(rt.state.side_news("t") && sees(&mut rt, "helper-canvas"));
         rt.update(|s, _| s.open_sides());
         assert!(!sees(&mut rt, "helper-canvas"), "its own tab says it");
+    }
+
+    /// What `runtime.create` was asked with, and what waits for it.
+    fn made(all: &mut impl FnMut() -> Vec<(String, Value, For)>) -> Option<(Value, For)> {
+        all().into_iter().find(|x| x.0 == "runtime.create").map(|x| (x.1, x.2))
+    }
+
+    #[test]
+    fn a_new_one_runs_on_what_you_picked_for_it_and_else_as_its_task_does() {
+        let mut rt = open(1300.0, "review");
+        let (link, mut all) = Link::caught();
+        rt.update(|s, tx| {
+            s.link = link;
+            let t = s.tasks.rows.get_mut("t").unwrap();
+            (t["agent"], t["model"], t["mode"]) = (json!("claude"), json!("opus"), json!("plan"));
+            s.new_side(tx);
+            s.ask_side("Why?");
+        });
+        assert_eq!(made(&mut all).unwrap().0, json!({ "prompt": "Why?", "parentId": "t" }));
+        let key = draft_of("t");
+        rt.update(|s, _| {
+            s.panel.asked = None;
+            assert_eq!((s.run_of(&key).model.as_str(), s.mode_of(&key).as_str()), ("opus", "edits"), "as the task, never below Edits");
+            s.set_mode(Some(&key), "plan");
+            s.run_on(Some(&key), "codex", "gpt", "");
+            assert_eq!(s.run_of("t").agent, "claude", "the task keeps its own");
+            s.files.insert(key.clone(), vec![crate::compose::File { n: 1, name: "a.png".into(), sent: Some(json!({ "id": "f" })) }]);
+            s.drafts.insert(key.clone(), TextEdit::new("And now?"));
+            s.send_side();
+            assert!(!s.files.contains_key(&key));
+        });
+        let (asked, why) = made(&mut all).unwrap();
+        let want = json!({ "prompt": "And now?", "parentId": "t", "agent": "codex", "model": "gpt", "mode": "plan", "attachments": [{ "id": "f" }] });
+        assert_eq!(asked, want);
+        // refused: the words and the files are back in its box
+        rt.update(|s, _| {
+            s.hear(vec![News::Answer(why, Err("No".to_owned()))]);
+        });
+        assert_eq!((rt.state.drafts[&key].text.as_str(), rt.state.files[&key].len()), ("And now?", 1));
+        assert!(rt.state.panel.asked.is_none() && sees(&mut rt, "side-new"));
+    }
+
+    #[test]
+    fn the_box_of_a_new_one_picks_the_agent_the_mode_and_the_computer() {
+        for wide in [1300.0, 390.0] {
+            let mut rt = open(wide, "review");
+            rt.update(App::new_side);
+            for key in ["side-plus", "side-agent", "side-mode", "side-place", "side-send"] {
+                assert!(sees(&mut rt, key), "{wide}: {key}");
+            }
+            for pop in [crate::state::Pop::Agent, crate::state::Pop::Mode, crate::state::Pop::Place, crate::state::Pop::Plus] {
+                rt.update(|s, tx| s.open_for(crate::goes::Goes::Side, pop, tx));
+                assert!(sees(&mut rt, "pop"), "{wide}: {pop:?}");
+            }
+            assert!(sees(&mut rt, "add-files"));
+        }
+    }
+
+    #[test]
+    fn one_on_another_computer_starts_there_and_stands_beside_its_task() {
+        let mut rt = open(1300.0, "review");
+        let ((here, mut asked_here), (there, mut asked_there)) = (Link::caught(), Link::caught());
+        let key = draft_of("t");
+        rt.update(|s, tx| {
+            s.link = here;
+            s.machines = vec![json!({ "id": "m", "name": "studio", "state": "online" })];
+            s.far.insert("m".to_owned(), crate::far::Far { link: there, tasks: wisp_view::model::Tasks::default() });
+            s.new_side(tx);
+            s.move_to(&key, crate::compose::Place::Far("m".to_owned()));
+            s.drafts.insert(key.clone(), TextEdit::new("Does it build there?"));
+            s.send_side();
+        });
+        let origin = asked_here().into_iter().find(|x| x.0 == "git.origin").unwrap().2;
+        rt.update(|s, _| {
+            s.hear(vec![News::Answer(origin, Ok(json!({ "origin": "git@x:web.git", "root": "/code/web" })))]);
+        });
+        let checkout = asked_there().into_iter().find(|x| x.0 == "git.checkout").unwrap().2;
+        rt.update(|s, _| {
+            s.hear(vec![News::Answer(checkout, Ok(json!({ "dir": "/srv/web" })))]);
+        });
+        let (a, why) = made(&mut asked_there).unwrap();
+        assert_eq!((s(&a, "prompt"), s(&a, "parentId"), s(&a, "cwd")), ("Does it build there?", "t", "/srv/web"));
+        assert_eq!(a.pointer("/ext/wisp.runtime/sideOf/id"), Some(&json!("t")));
+        assert!(asked_here().iter().all(|x| x.0 != "runtime.stop"), "the task goes on");
+        rt.update(|s, _| {
+            s.hear(vec![News::Answer(why, Ok(json!({ "id": "far" })))]);
+        });
+        assert_eq!(rt.state.beside.as_ref().map(|b| b.t.task.as_str()), Some("far"));
+        assert_eq!((rt.state.machine_of("far"), rt.state.sides["t"].len()), (Some("m"), 3));
+        assert!(sees(&mut rt, "side-prompt") && sees(&mut rt, "side-where"), "and says where it is");
     }
 }

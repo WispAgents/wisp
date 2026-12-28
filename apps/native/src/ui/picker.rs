@@ -14,11 +14,11 @@ use crate::state::{Agent, App, Page, Pop};
 use crate::theme;
 
 /// What the list is for: the open task, or something new.
-fn on(app: &App) -> Option<&str> {
+fn on(app: &App) -> Option<String> {
     match &app.page {
-        _ if app.pop_for == Goes::Side => app.beside.as_ref().map(|b| b.t.task.as_str()),
+        _ if app.pop_for == Goes::Side => app.side_box(),
         _ if app.pop_for != Goes::Box => None,
-        Page::Task(id) => Some(id),
+        Page::Task(id) => Some(id.clone()),
         _ => None,
     }
 }
@@ -47,6 +47,7 @@ const fn called(pop: Pop) -> &'static str {
 /// The open list, where it belongs. `lift`: how far the box reaches over the pickers in it.
 pub fn view(app: &App, pop: Pop, lift: Option<f32>, l: &Look) -> El {
     let id = on(app);
+    let id = id.as_deref();
     let its = match &app.pop_for {
         Goes::Field(id) => format!("set-f-{id}"),
         Goes::Cleans => "set-cleans".to_owned(),
@@ -101,6 +102,12 @@ pub fn view(app: &App, pop: Pop, lift: Option<f32>, l: &Look) -> El {
     }
     // over the box beside, whole: its panel is narrow
     if app.pop_for == Goes::Side {
+        if pop == Pop::Place {
+            return menu.anchored_fit("side-place", Side::Top, Align::Start, 6.0).anchored_margin(12.0);
+        }
+        if pop == Pop::Plus {
+            return menu.anchored_fit("side-box", Side::Top, Align::Start, 6.0).anchored_margin(12.0);
+        }
         return menu.anchored_fit("side-box", Side::Top, Align::End, 6.0).anchored_margin(12.0);
     }
     // the plus stands at the box's own edge, so what it opens can sit right on the box
@@ -227,7 +234,7 @@ impl App {
         self.pop_for = if pop == Pop::Also { Goes::Also } else { Goes::Box };
         self.pop_q = rune::TextEdit::new("");
         self.pop_more = false;
-        let id = on(self).map(str::to_owned);
+        let id = on(self);
         match pop {
             Pop::Agent | Pop::Also => {
                 self.pop_agent = id.map_or_else(|| self.pick.agent.clone(), |id| self.run_of(&id).agent);
@@ -270,7 +277,7 @@ impl App {
             return;
         }
         let cwd = match on(self) {
-            Some(id) => self.task(id).map_or("", |t| s(t, "cwd")).to_owned(),
+            Some(id) => self.task(crate::beside::about(&id).unwrap_or(&id)).map_or("", |t| s(t, "cwd")).to_owned(),
             None => self.projects().list.iter().find(|p| p.id == self.pick.project).map_or_else(String::new, |p| p.path.clone()),
         };
         let mut args = json!({ "agent": agent });
@@ -315,7 +322,7 @@ impl App {
             self.give_run(agent, model, &effort);
             return self.picked_before(agent, model);
         }
-        let id = on(self).map(str::to_owned);
+        let id = on(self);
         let effort = id.as_deref().map_or_else(|| self.pick.effort.clone(), |id| self.run_of(id).effort);
         self.run_on(id.as_deref(), agent, model, &effort);
         self.picked_before(agent, model);
@@ -676,10 +683,11 @@ pub fn foot(key: &str, i: &'static Icon, name: &str, l: &Look) -> El {
 
 fn modes(app: &App, id: Option<&str>, l: &Look) -> El {
     let field = app.field_for();
+    let own = id.map(|id| app.mode_of(id));
     let usual = field.map(|f| &f.kind).and_then(|k| if let Kind::Mode(x) = k { Some(x.as_str()) } else { None }).filter(|x| !x.is_empty());
     let now = match field {
         Some(f) => f.text.text.as_str(),
-        None => id.and_then(|id| app.task(id)).map_or(app.pick.mode.as_str(), |t| s(t, "mode")),
+        None => own.as_deref().unwrap_or(&app.pick.mode),
     };
     let now = if now.is_empty() && usual.is_none() { "auto" } else { now };
     let rows = MODES.iter().map(|(m, name, says)| {
@@ -839,20 +847,25 @@ fn shown_issues<'a>(app: &'a App, q: &'a str) -> impl Iterator<Item = (usize, &'
 /// Where an open task's next message goes.
 fn goes_on(app: &App, id: &str, l: &Look) -> El {
     let (now, on) = (app.place_of(id), app.goes_on(id));
-    let mut rows = vec![head("Continue on", l)];
+    let new = crate::beside::about(id).is_some();
+    let mut rows = vec![head(if new { "Runs on" } else { "Continue on" }, l)];
     let to = |r: El, p: Place| {
         let me = id.to_owned();
         r.on_press(move |s: &mut App| s.move_to(&me, p.clone()))
     };
     // the one it's on says so; the others how busy they are, as for a new task
-    let here = |p: &Place| (*p == now).then_some("It's here now");
+    let here = |p: &Place| (*p == now).then_some(if new { "In the task's own folder" } else { "It's here now" });
     rows.push(to(home_row(app, here(&Place::Here), on == Place::Here, l), Place::Here));
     for m in app.machines.iter().filter(|m| !crate::boxes::is_box(m)) {
         let p = Place::Far(s(m, "id").to_owned());
         rows.push(to(computer_row(m, "Asleep, picking it wakes it", here(&p), on == p, l), p));
     }
     if rows.len() > 2 {
-        let says = "It starts from what's pushed, and is told what was said here.";
+        let says = if new {
+            "On another computer it starts from what's pushed, and is told how the task stands."
+        } else {
+            "It starts from what's pushed, and is told what was said here."
+        };
         rows.push(words("goes-says", says, theme::small(), l.t.mut_).px(12.0).py(8.0));
     }
     col().w_full().child(lines(rows)).child(rule(l)).child(
@@ -973,8 +986,9 @@ fn places(app: &App, l: &Look) -> El {
 }
 
 /// A phone's three ways to a picture or a file, side by side.
-fn shots(l: &Look) -> El {
-    let one = |i: &'static Icon, key: &'static str, name: &'static str, does: fn(&mut App, &mut rune::Tx)| {
+fn shots(side: bool, l: &Look) -> El {
+    let to: fn(&mut App, Vec<rune::FileHandle>) = if side { App::attach_beside } else { App::attach_picked };
+    let one = |i: &'static Icon, key: &'static str, name: &'static str| {
         col()
             .key(key)
             .role("menuitem")
@@ -989,10 +1003,6 @@ fn shots(l: &Look) -> El {
             .fill(l.t.hov)
             .child(ic(i, 20.0, l.t.ink))
             .child(text(name).font(theme::small()).color(l.t.ink).nowrap())
-            .on_press(move |s: &mut App, tx: &mut rune::Tx| {
-                s.pop = None;
-                does(s, tx);
-            })
     };
     row()
         .key("shots")
@@ -1000,32 +1010,43 @@ fn shots(l: &Look) -> El {
         .gap(8.0)
         .px(8.0)
         .py(8.0)
-        .child(one(&icons::PHOTO, "add-photos", "Photos", |_, tx| crate::pick::photos(tx)))
-        .child(one(&icons::CAMERA, "add-camera", "Camera", |s, _| s.take_picture()))
-        .child(one(&icons::CLIP, "add-files", "Files", |_, tx| {
-            crate::pick::files(tx, rune::FileDialogOptions::default(), |s, l, _| s.attach_picked(l));
+        .child(one(&icons::PHOTO, "add-photos", "Photos").on_press(move |s: &mut App, tx: &mut rune::Tx| {
+            s.pop = None;
+            crate::pick::photos(tx, to);
+        }))
+        .child(one(&icons::CAMERA, "add-camera", "Camera").on_press(move |s: &mut App| {
+            s.pop = None;
+            s.take_picture(to);
+        }))
+        .child(one(&icons::CLIP, "add-files", "Files").on_press(move |s: &mut App, tx: &mut rune::Tx| {
+            s.pop = None;
+            crate::pick::files(tx, rune::FileDialogOptions::default(), move |s, l, _| to(s, l));
         }))
 }
 
 /// What can go with a prompt.
 fn pluses(app: &App, id: Option<&str>, l: &Look) -> El {
-    // the box beside has its own + for what it has no room for, and nothing else
     let side = app.pop_for == Goes::Side;
-    if side {
-        return lines(super::in_box::rows(app, true, l));
-    }
     let x = &app.extra;
     let one =
         |i: &'static Icon, key: &str, name: &str, says: &str, on: bool| with_icon((i, l.t.mut_), option(key, name, Some(says), on, l));
     let files = if crate::native::here() {
-        shots(l)
+        shots(side, l)
     } else {
-        let says = if l.phone { "Pictures, or anything it should read" } else { "Or drop them on the window" };
+        let drop = if side { "Or drop them on the box" } else { "Or drop them on the window" };
+        let says = if l.phone { "Pictures, or anything it should read" } else { drop };
         one(&icons::CLIP, "add-files", "Attach files", says, false).on_press(|s: &mut App, tx: &mut rune::Tx| {
             s.pop = None;
+            if s.pop_for == Goes::Side {
+                return crate::pick::files(tx, rune::FileDialogOptions::default(), |s, l, _| s.attach_beside(l));
+            }
             pick_files(tx);
         })
     };
+    // the box beside takes files, and has what plugins put in it that it has no room for
+    if side {
+        return lines(std::iter::once(files).chain(super::in_box::rows(app, true, l)).collect());
+    }
     if matches!(app.page, Page::Member(_)) {
         return lines(std::iter::once(files).chain(super::in_box::rows(app, false, l)).collect());
     }

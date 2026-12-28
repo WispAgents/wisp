@@ -44,7 +44,7 @@ fn plan_on_a_task_of_your_own_and_any_side_discussion_runs_commands_v1_794() {
 #[test]
 fn a_side_discussion_is_told_it_can_do_anything_a_task_can() {
     use wisp_runtime_core::prompt::side::{SideOf, side_note};
-    let n = side_note(SideOf { id: "t1", title: "Fix login" }, "mcp__wisp__wisp_session");
+    let n = side_note(SideOf { id: "t1", title: "Fix login", on: "" }, "mcp__wisp__wisp_session");
     for can in ["You can do anything a task of the user's own can", "commit, push and open pull requests", "message or steer other tasks"] {
         assert!(n.contains(can), "{can}: {n}");
     }

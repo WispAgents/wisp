@@ -252,7 +252,10 @@ impl App {
     }
 
     pub fn set_mode(&mut self, id: Option<&str>, mode: &str) {
-        if let Some(id) = id {
+        if let Some(id) = id.filter(|id| crate::beside::about(id).is_some()) {
+            let run = self.run_of(id);
+            self.runs.insert(id.to_owned(), crate::state::Pick { mode: mode.to_owned(), ..run });
+        } else if let Some(id) = id {
             self.on(id).cmd("runtime.setMode", json!({ "id": id, "mode": mode }), For::Other);
         } else {
             mode.clone_into(&mut self.pick.mode);
