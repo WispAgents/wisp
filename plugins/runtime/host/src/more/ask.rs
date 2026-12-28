@@ -591,13 +591,13 @@ impl Runtime {
     pub async fn approval(self: &Arc<Self>, a: wisp_runtime_api::commands::ApprovalArgs) -> Result<Value> {
         let s = self.repo.session(a.id.as_str()).await?;
         let h = self.harness(&s.agent)?;
-        // a harness that can't say what the call does: the grant covers only this exact input
         let last = self.last_turn(a.id.as_str()).await?;
         let shown = self.as_called(&a, last.as_ref()).await?;
+        // a harness that can't say what the call does: the grant covers only this exact input
         let p = h.permission(&a.tool, &shown, &s.cwd).unwrap_or_else(|| PermissionAsk {
             tool: a.tool.clone(),
             action: format!("use {}", a.tool),
-            detail: a.input.to_string(),
+            detail: shown.to_string(),
             why: None,
         });
         // a side discussion does what it wants: no card for its commands or its writes (ADR-0239). A call about a
