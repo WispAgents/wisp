@@ -10,8 +10,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **⇧⌘C opens Calls**, while you type too, and **⇧C** while you don't. The sidebar shows it beside Calls, and ⇧C is yours to change in
   Settings.
 
+### Changed
+
+- **A goal is a line in the box, not a form.** Press *Goal*, in a new task or a follow-up, and write what has to hold after
+  *Until*: it goes with your message when you send. It stays until you send it or press its ×; the form it replaces closed when you
+  pressed or typed elsewhere, and in a follow-up it started work without your message. Who checks it is at the end of the
+  line, one row for each agent with its model beside it. Changing a goal opens it in the same line.
+- A goal with one judge says each round's verdict once, not again under the judge.
+
 ### Fixed
 
+- **A task sent back by its goal is told the goal.** A goal set on its own between turns was checked, and the agent only heard
+  that it wasn't met. A judge's reason is no longer cut at its first quote or backtick.
+- A goal set on its own on a task you stopped sets it going again; the app said it worked and nothing ran.
+- A goal goes along with `/wisp …`, `/draft …` and a follow-up moved to another computer, where it was dropped.
+- A judge on a model with a `/` in its name (`opencode/zai/glm`) runs on that model.
 - **The picture on a choice opens whole.** When an agent asks you to pick between pictures, pressing one shows it over the window,
   where you can zoom, go on to the next and press *Pick this one*; it used to send that choice as your answer. Pressing a choice's
   words picks it. A long name stays in its own column, and what's said under it is no longer cut off in the conversation. In the app

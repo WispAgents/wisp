@@ -235,7 +235,10 @@ fn goal_open(app: &App, id: &str, g: &Value, l: &Look) -> El {
     }
     let round = g.get("round").and_then(Value::as_i64).unwrap_or(0);
     let votes = g.pointer("/last/votes").and_then(Value::as_array).cloned().unwrap_or_default();
-    for (i, j) in list("judges").iter().enumerate() {
+    let judges = list("judges");
+    // one judge's word is its round's, said above already
+    let told = judges.len() == 1 && !list("checks").is_empty() && s(g, "status") != "checking";
+    for (i, j) in judges.iter().enumerate().filter(|_| !told) {
         let (agent, model) = app.named(s(j, "agent"), s(j, "model"));
         let name = if s(j, "crew").is_empty() { if model.is_empty() { agent } else { model } } else { s(j, "name").to_owned() };
         let vote = votes.get(i);

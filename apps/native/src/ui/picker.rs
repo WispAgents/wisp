@@ -10,12 +10,8 @@ use crate::compose::Place;
 use crate::desk::Kind;
 use crate::goes::{Goes, Places};
 use crate::icons;
-use crate::link::For;
 use crate::state::{Agent, App, Page, Pop};
 use crate::theme;
-
-/// The most judges a goal can have, as the wisp has it.
-const JUDGES: usize = 5;
 
 /// What the list is for: the open task, or something new.
 fn on(app: &App) -> Option<&str> {
@@ -42,7 +38,8 @@ const fn called(pop: Pop) -> &'static str {
         Pop::Recipes => "Recipes",
         Pop::When => "When",
         Pop::Issue => "Issues",
-        Pop::Goal | Pop::Aim => "Goal",
+        Pop::Goal => "Who checks it",
+        Pop::Aim => "Goal",
         Pop::Ships => "Pull requests and runs",
     }
 }
@@ -62,7 +59,8 @@ pub fn view(app: &App, pop: Pop, lift: Option<f32>, l: &Look) -> El {
         Pop::Project => ("pick-project", 340.0),
         Pop::Place => ("pick-place", 360.0),
         Pop::Team | Pop::Folders | Pop::Recipes => ("plus", 380.0),
-        Pop::Goal | Pop::Issue | Pop::Ways => ("plus", 460.0),
+        Pop::Issue | Pop::Ways => ("plus", 460.0),
+        Pop::Goal => ("goal-who", 380.0),
         Pop::Plus | Pop::When => ("plus", 330.0),
         Pop::Aim => ("goal-chip", 520.0),
         Pop::Helpers => ("helpers-all", 560.0),
@@ -81,7 +79,7 @@ pub fn view(app: &App, pop: Pop, lift: Option<f32>, l: &Look) -> El {
         Pop::Recipes => super::autos::kept(app, l),
         Pop::When => whens(app, l),
         Pop::Issue => issues(app, l),
-        Pop::Goal => goal(app, id, l),
+        Pop::Goal => super::goal::checkers(app, l),
         Pop::Aim => id.map_or_else(el, |id| super::work::goal_list(app, id, l)),
         Pop::Helpers => id.map_or_else(el, |id| super::work::helpers_list(app, id, l)),
         Pop::Ships => id.map_or_else(el, |id| super::work::ship_list(app, id, l)),
@@ -112,6 +110,9 @@ pub fn view(app: &App, pop: Pop, lift: Option<f32>, l: &Look) -> El {
     // these stand over the box, so nothing typed comes between them and what they open
     if matches!(key, "pick-project" | "pick-place" | "goal-chip" | "helpers-all" | "ship-0") {
         return menu.anchored_fit(key, Side::Top, Align::Start, 6.0).anchored_margin(12.0);
+    }
+    if key == "goal-who" {
+        return menu.anchored_fit(key, Side::Top, Align::End, 6.0).anchored_margin(12.0);
     }
     // over the box, not over what's written in it: as far up as the box, however tall it is, reaches over what opened it
     menu.anchored_fit(key, Side::Top, Align::Start, lift.unwrap_or(40.0) + 6.0).anchored_margin(12.0)
@@ -241,42 +242,19 @@ impl App {
             Pop::Place => self.read("dests", "sandbox.dest.list", json!({})),
             Pop::Issue => self.read_issues(),
             Pop::Recipes => self.read_recipes(),
-            Pop::Goal if self.extra.goal.is_none() => {
-                let had = id.and_then(|id| self.goal_of(&id));
-                self.extra.judged = had.is_some();
-                let (words, judges, vote) = had.unwrap_or_default();
-                self.extra.goal = Some(rune::TextEdit::new(words));
-                (self.extra.judges, self.extra.vote) = (judges, vote);
-                self.ask_judges();
-            }
             _ => {}
         }
         match pop {
             Pop::Agent | Pop::Also | Pop::Project => tx.focus_when_shown("pop-q", true),
-            Pop::Goal => tx.focus_when_shown("goal-in", false),
             _ => {}
         }
     }
 
-    /// A list closed without picking: a goal nobody wrote isn't one.
     pub fn close_pop(&mut self) {
-        if self.extra.goal.as_ref().is_some_and(|g| g.text.trim().is_empty()) {
-            self.drop_goal();
+        if self.pop == Some(Pop::Goal) && self.extra.goal.is_some() {
+            self.focus = Some("goal-in");
         }
         self.pop = None;
-    }
-
-    pub fn drop_goal(&mut self) {
-        self.extra.goal = None;
-        self.extra.judges.clear();
-        self.extra.vote.clear();
-        self.extra.judged = false;
-    }
-
-    /// The open task's goal: its words, who judges it, and how they vote.
-    fn goal_of(&self, id: &str) -> Option<(String, Vec<String>, String)> {
-        let g = self.task(id)?.get("goal").filter(|g| g.is_object())?;
-        Some((s(g, "text").to_owned(), crate::compose::judges_in(g), s(g, "vote").to_owned()))
     }
 
     pub fn preview_auto(&mut self) {
@@ -1054,12 +1032,16 @@ fn pluses(app: &App, id: Option<&str>, l: &Look) -> El {
     // yours first: with little room this is the only place they are
     let mut rows = vec![files];
     rows.extend(super::in_box::rows(app, false, l));
-    rows.extend([
-        one(&icons::GOAL, "add-goal", "Set a goal", "Keeps going until it holds", x.goal.is_some())
-            .on_press(|s: &mut App, tx: &mut rune::Tx| s.open_pop(Pop::Goal, tx)),
-        one(&icons::HAND, "add-team", "Let others help", "It may hand parts to other agents", !app.team().is_empty())
-            .on_press(|s: &mut App, tx: &mut rune::Tx| s.open_pop(Pop::Team, tx)),
-    ]);
+    rows.extend([one(&icons::HAND, "add-team", "Let others help", "It may hand parts to other agents", !app.team().is_empty())
+        .on_press(|s: &mut App, tx: &mut rune::Tx| s.open_pop(Pop::Team, tx))]);
+    if super::prompt::goal_in_plus(app, id, l) {
+        rows.push(one(&icons::GOAL, "add-goal", "Set a goal", "Keeps going until it holds", x.goal.is_some()).on_press(
+            |s: &mut App, tx: &mut rune::Tx| {
+                s.pop = None;
+                s.write_goal(tx);
+            },
+        ));
+    }
     if id.is_none() {
         rows.insert(
             1,
@@ -1096,168 +1078,6 @@ fn pluses(app: &App, id: Option<&str>, l: &Look) -> El {
         );
     }
     lines(rows).max_h(660.0)
-}
-
-/// A judge as people read it: "Claude Code, Opus, high", or a crew member's name.
-pub fn judge_name(app: &App, j: &str) -> String {
-    if let Some(m) = app.member(j) {
-        return s(m, "name").to_owned();
-    }
-    let mut at = j.split('/');
-    let (agent, model, effort) = (at.next().unwrap_or_default(), at.next().unwrap_or_default(), at.next().unwrap_or_default());
-    let (a, m) = app.named(agent, model);
-    let mut name = if a.is_empty() { agent.to_owned() } else { a };
-    for part in [m, if effort.is_empty() { String::new() } else { effort_name(effort).to_lowercase() }] {
-        if !part.is_empty() && part != "Default" {
-            name = format!("{name}, {part}");
-        }
-    }
-    name
-}
-
-/// How many of those who check have to agree.
-fn votes(x: &crate::compose::Extra, l: &Look) -> El {
-    let n = x.judges.len();
-    let now = if x.vote.is_empty() { "majority" } else { &x.vote };
-    let mut r = row().key("vote").gap(4.0);
-    let most = ("majority", format!("{} of {n}", n / 2 + 1));
-    let (all, any) = if n == 2 { ("Both", "Either") } else { ("All", "Any one") };
-    for (v, name) in [most, ("all", all.to_owned()), ("any", any.to_owned())] {
-        // most of two is both of them
-        if n == 2 && v == "majority" {
-            continue;
-        }
-        let on = now == v || (n == 2 && v == "all" && now == "majority");
-        r = r.child(
-            text(name)
-                .key(format!("vote-{v}"))
-                .role("radio")
-                .checked(on)
-                .focusable(true)
-                .font(theme::small_b())
-                .color(if on { l.t.bg } else { l.t.mut_ })
-                .px(12.0)
-                .py(4.0)
-                .radius(theme::round(8.0))
-                .fill(if on { l.t.ink } else { l.t.up })
-                .on_press(move |s: &mut App| v.clone_into(&mut s.extra.vote)),
-        );
-    }
-    row().w_full().gap(8.0).center_y().mt(4.0).child(text("Enough to agree").font(theme::row()).color(l.t.mut_)).child(r)
-}
-
-/// When it's done, who says so, and how many of them have to agree.
-fn goal(app: &App, id: Option<&str>, l: &Look) -> El {
-    let Some(g) = &app.extra.goal else { return el() };
-    let x = &app.extra;
-    let mut c = col()
-        .w_full()
-        .padding(16.0)
-        .gap(12.0)
-        .child(text("Work until").font(theme::head()).color(l.t.ink))
-        .child(
-            el().w_full().px(12.0).py(8.0).radius(theme::round(8.0)).fill(l.t.up).child(super::tall(
-                "goal-box",
-                160.0,
-                text_input(g, theme::row())
-                    .key("goal-in")
-                    .label("Work until")
-                    .placeholder("all tests pass and it works on a phone", l.t.mut_)
-                    .color(l.t.ink)
-                    .w_full()
-                    .wrap()
-                    .min_h(60.0)
-                    .on_edit_opt(|s: &mut App| s.extra.goal.as_mut()),
-            )),
-        )
-        .child(words(
-            "goal-says",
-            "It's checked after every round. While it doesn't hold, the task goes back with what's missing.",
-            theme::small(),
-            l.t.mut_,
-        ));
-    let mut who = col().key("judges").w_full().gap(2.0);
-    who = who.child(text("Who checks it").font(theme::small_b()).color(l.t.mut_).mb(2.0));
-    if x.judges.is_empty() {
-        who = who.child(words("no-judge", "wisp's own quick check", theme::row(), l.t.ink).py(4.0));
-    }
-    for (i, j) in x.judges.iter().enumerate() {
-        let logo = crate::logos::of(j.split('/').next().unwrap_or_default(), &l.t).unwrap_or((&icons::CREW, l.t.mut_));
-        who = who.child(
-            row()
-                .key(format!("judge-{i}"))
-                .w_full()
-                .h(32.0)
-                .gap(8.0)
-                .center_y()
-                .child(app.member(j).map_or_else(|| ic(logo.0, 16.0, logo.1), |m| super::crew::face(m, 18.0)))
-                .child(text(judge_name(app, j)).font(theme::row()).color(l.t.ink).grow(1.0).truncate())
-                .child(
-                    super::icon_button("judge-off", &icons::X, "Remove", l)
-                        .size(l.tall(28.0), l.tall(28.0))
-                        .on_press(move |s: &mut App| drop(s.extra.judges.remove(i))),
-                ),
-        );
-    }
-    if x.judges.len() > 1 {
-        who = who.child(votes(x, l));
-    }
-    if app.pop_more {
-        let mut list = col().key("judge-list").w_full().max_h(204.0).mx(-12.0).mt(2.0);
-        list = list.scroll(rune::ScrollSpec::default());
-        for m in &app.crew {
-            let id = s(m, "id").to_owned();
-            list = list.child(
-                marked(super::crew::face(m, 18.0), option(&format!("add-{id}"), s(m, "name"), None, x.judges.contains(&id), l))
-                    .on_press(move |s: &mut App| s.add_judge(&id)),
-            );
-        }
-        for a in &app.agents {
-            let logo = crate::logos::of(&a.id, &l.t).unwrap_or((&icons::CREW, l.t.mut_));
-            for (m, name) in &a.models {
-                let j = if m.is_empty() { a.id.clone() } else { format!("{}/{m}", a.id) };
-                let label = if m.is_empty() { a.name.clone() } else { format!("{}, {name}", a.name) };
-                list = list.child(
-                    with_icon(logo, option(&format!("add-{j}"), &label, None, x.judges.contains(&j), l))
-                        .on_press(move |s: &mut App| s.add_judge(&j)),
-                );
-            }
-        }
-        who = who.child(list);
-    } else if x.judges.len() < JUDGES {
-        let mut acts =
-            row().ml(-8.0).child(super::desk::act("judge-more", "Add someone to check", l).on_press(|s: &mut App| s.pop_more = true));
-        if x.judged && !app.judges.is_null() && !app.usual_judges() {
-            acts = acts.child(super::desk::act("judge-always", "Always check like this", l).on_press(|s: &mut App| s.always_judge()));
-        }
-        who = who.child(acts);
-    }
-    c = c.child(who);
-    c.child(goal_foot(app, id, l))
-}
-
-fn goal_foot(app: &App, id: Option<&str>, l: &Look) -> El {
-    let had = id.and_then(|id| app.task(id)).is_some_and(|t| t.get("goal").is_some_and(Value::is_object));
-    let ready = app.extra.goal.as_ref().is_some_and(|g| !g.text.trim().is_empty());
-    let of = id.map(str::to_owned);
-    let mut foot = row().w_full().gap(8.0).mt(4.0).justify_end();
-    if had || id.is_none() {
-        let of = of.clone();
-        foot = foot.child(super::button("goal-none", "No goal", false, l).on_press(move |s: &mut App| {
-            if let Some(id) = of.as_ref().filter(|_| had) {
-                s.on(id).cmd("goal.drop", json!({ "id": id }), For::Other);
-            }
-            s.drop_goal();
-            s.pop = None;
-        }));
-    }
-    let name = if id.is_some() { "Set the goal" } else { "Done" };
-    foot = foot.child(super::button("goal-set", name, ready, l).on_press(move |s: &mut App, tx: &mut rune::Tx| {
-        if ready {
-            s.set_goal(of.as_deref(), tx);
-        }
-    }));
-    foot
 }
 
 /// An option with its mark in front.

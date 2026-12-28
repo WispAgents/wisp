@@ -17,10 +17,10 @@ Write what *done* means, in one line you could check yourself: "all tests pass a
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-- **New task** (**N**): type `/goal all tests pass` in the box and press **Enter**. An *Until* line holds the
-  goal; the task keeps going until it holds.
-- **A task that is already running:** type `/goal all tests pass` in its reply box, or press **+**
-  → **Set a goal**.
+- **New task** (**N**): say what to do, press **Goal** in the box, and write what has to hold in the *Until* line.
+  Both go when you send.
+- **A task that is already there:** the same, in its reply box. With no message, sending sets the goal alone.
+- The *Until* line stays until you send it or press its **×**. `/goal all tests pass` works in both boxes too.
 - The **Goal** line above the reply box says how it stands. Click it for each round, each judge's vote and why.
 
 In the browser (`wisp --browser`, or your cloud Wisp Agents) it's the same window, menus and keys.
@@ -28,8 +28,8 @@ In the browser (`wisp --browser`, or your cloud Wisp Agents) it's the same windo
 <Shot name="task-menu" alt="The task's ⋯ menu open at its top right: Settle, For later, Run again, Fork, Show, Copy, Go on in a terminal and more" />
 </TabItem>
 <TabItem label="Phone app">
-- **A new task:** in **New task**, write `/goal all tests pass`, and send.
-- **A running task:** open it and type `/goal all tests pass` in the reply box, or tap **+** → **Set a goal**.
+- **A new task:** in **New task**, tap the goal's mark in the box, write what has to hold after *Until*, and send.
+- **A running task:** the same, in its reply box. On a very narrow screen it's in **+** → **Set a goal**.
 </TabItem>
 <TabItem label="TUI">
 Run `wisp tui`, open the task (**Enter**), press **i** to write, and send `/goal set --text "all tests pass"`.
@@ -57,12 +57,11 @@ How their votes count:
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-In New task or a task's reply box, **+** → **Set a goal**. Under **Who checks it**, press **Add someone to check**, and
-pick how many are **Enough to agree**. **Always check like this** keeps your choice for your next goals.
+At the end of the *Until* line, press **Checks itself**. Pick one agent or several, each with its model on the right, and
+how many are **Enough to agree**. **Check every goal like this** keeps your choice for your next goals.
 </TabItem>
 <TabItem label="Phone app">
-In New task or a task's reply box, **+** → **Set a goal**. Under **Who checks it**, tap **Add someone to check**, and pick
-how many are **Enough to agree**.
+At the end of the *Until* line, tap the agent's mark. Pick one agent or several, and how many are **Enough to agree**.
 </TabItem>
 <TabItem label="TUI">
 With the task open, press **i** and send:

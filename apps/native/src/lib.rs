@@ -278,7 +278,8 @@ pub(crate) fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
         }
         return true;
     }
-    if let Some(x) = &s.suggest {
+    // it's for the box's words, not for the goal's
+    if let Some(x) = s.suggest.as_ref().filter(|_| tx.focused() != Some("goal-in")) {
         let at = x.at;
         return on_offer(s, at, e, tx);
     }
@@ -410,6 +411,8 @@ fn loose_key(s: &mut App, e: &KeyEvent, typing: bool, tx: &mut Tx) -> bool {
         return true;
     }
     match &e.key {
+        // the goal's line puts itself away
+        Key::Escape if s.pop.is_none() && !s.drawer && tx.focused() == Some("goal-in") => false,
         Key::Escape => {
             // a list closed: you were writing
             if s.pop.is_some() {

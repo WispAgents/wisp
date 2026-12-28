@@ -4149,6 +4149,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "wisp-goal-api"
+version = "1.0.0-alpha.53"
+dependencies = [
+ "serde",
+ "serde_json",
+ "ts-rs",
+ "wisp-kernel",
+]
+
+[[package]]
 name = "wisp-kernel"
 version = "1.0.0-alpha.53"
 dependencies = [
@@ -4195,6 +4205,7 @@ dependencies = [
  "wisp-envmask",
  "wisp-git-api",
  "wisp-git-core",
+ "wisp-goal-api",
  "wisp-mac",
  "wisp-pad-api",
  "wisp-pad-core",
