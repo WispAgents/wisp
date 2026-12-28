@@ -3,4 +3,4 @@
 /**
  * What an agent is asked about words of a line. It reads the project and changes nothing.
  */
-export type Question = "ask" | "split" | "clear" | "done" | "touch";
+export type Question = "ask" | "split" | "clear" | "done" | "touch" | "message";

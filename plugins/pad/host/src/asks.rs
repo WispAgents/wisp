@@ -8,7 +8,7 @@ use wisp_pad_core::{stand, words};
 use wisp_runtime_api::commands::{List, ListArgs, Quick, QuickArgs, QuickResult, RunPick};
 use wisp_store::Store;
 
-use crate::{among, tool};
+use crate::{among, hear, tool};
 
 /// An agent that reads a big project before it answers.
 const TIMEOUT_MS: u64 = 240_000;
@@ -16,14 +16,25 @@ const TIMEOUT_MS: u64 = 240_000;
 const TASKS: usize = 40;
 const LINES: usize = 100;
 
-async fn quick(ctx: &Ctx, call: &Call, cwd: String, prompt: String, json: bool, pick: Pick, run_id: Option<String>) -> Result<QuickResult> {
+pub async fn quick(
+    ctx: &Ctx,
+    call: &Call,
+    cwd: String,
+    prompt: String,
+    json: bool,
+    pick: Pick,
+    run_id: Option<String>,
+) -> Result<QuickResult> {
     let pick = pick.agent.is_some().then_some(RunPick { agent: pick.agent, model: pick.model, effort: pick.effort });
     // no project: nowhere in particular, so there's nothing there to read
     let cwd = if cwd.is_empty() { std::env::temp_dir().to_string_lossy().into_owned() } else { cwd };
     ctx.run::<Quick>(call, QuickArgs { prompt, cwd, pick, timeout_ms: Some(TIMEOUT_MS), json, run_id }).await
 }
 
-pub async fn ask(ctx: &Ctx, call: &Call, a: AskArgs) -> Result<Answer> {
+pub async fn ask(ctx: &Ctx, call: &Call, st: &Store, mut a: AskArgs) -> Result<Answer> {
+    if let Some(id) = &a.note {
+        a.text = hear::along(st, id).await?;
+    }
     if a.text.trim().is_empty() {
         return Err(WireError::invalid("There are no words there to ask about."));
     }

@@ -146,7 +146,7 @@ fn asked(app: &App, l: &Look) -> Option<El> {
     let mut c = col()
         .key("pad-asked")
         .role("dialog")
-        .label("Ask an agent about these words")
+        .label(if a.note.is_some() { "Ask an agent about this note" } else { "Ask an agent about these words" })
         .padding(16.0)
         .gap(8.0)
         .hit()
@@ -161,12 +161,13 @@ fn asked(app: &App, l: &Look) -> Option<El> {
         );
     match a.what {
         Question::Done => c = c.child(text("Is this already done?").font(theme::row_b()).color(l.t.ink)),
+        Question::Message => c = c.child(text("The follow-up message").font(theme::row_b()).color(l.t.ink)),
         Question::Touch => c = c.child(text("What would it touch?").font(theme::row_b()).color(l.t.ink)),
         _ => {}
     }
     if a.busy {
         c = c.child(row().w_full().gap(8.0).center_y().child(super::at_work(14.0, l)).child(super::shine(
-            "Reading the project",
+            if a.note.is_some() { "Reading what was said" } else { "Reading the project" },
             theme::row(),
             l,
         )));
@@ -177,6 +178,10 @@ fn asked(app: &App, l: &Look) -> Option<El> {
             row()
                 .gap(8.0)
                 .flex_wrap()
+                .child(button("pad-answer-copy", "Copy", false, l).on_press(|s: &mut App, tx: &mut rune::Tx| {
+                    let said = s.pad.asked.as_ref().map_or_default(|a| a.answer.clone());
+                    s.copied(said, "the answer", tx);
+                }))
                 .child(button("pad-answer-keep", "Add under the line", false, l).on_press(App::pad_keep_answer))
                 .child(button("pad-answer-run", "Run as a task", false, l).on_press(|s: &mut App, tx: &mut rune::Tx| s.pad_run_answer(tx))),
         );
@@ -197,7 +202,16 @@ fn asked(app: &App, l: &Look) -> Option<El> {
     let field = text_input(&a.q, theme::body())
         .key("pad-q")
         .label("Your question")
-        .placeholder(if a.answer.is_empty() { "Ask about these words" } else { "Ask more" }, l.t.mut_)
+        .placeholder(
+            if a.note.is_some() && a.answer.is_empty() {
+                "Ask about this note"
+            } else if a.answer.is_empty() {
+                "Ask about these words"
+            } else {
+                "Ask more"
+            },
+            l.t.mut_,
+        )
         .color(l.t.ink)
         .w_full()
         .wrap()
@@ -265,21 +279,36 @@ pub fn bottom(app: &App, l: &Look) -> Option<El> {
     if app.pad.sorting.is_some() {
         return None;
     }
+    if let Some(live) = super::listen::live_small(app, l) {
+        return Some(live);
+    }
+    if app.pad.reading.is_some() {
+        return None;
+    }
     Some(
-        row().w_full().px(12.0).pt(8.0).pb(l.bottom.max(12.0)).shrink_by(0.0).child(
-            row()
-                .key("pad-add")
-                .role("button")
-                .label("Add a line")
-                .focusable(true)
-                .w_full()
-                .h(44.0)
-                .px(16.0)
-                .center_y()
-                .radius(theme::round(12.0))
-                .fill(l.t.up)
-                .child(text("Add a line").font(theme::body()).color(l.t.mut_))
-                .on_press(|s: &mut App, tx: &mut rune::Tx| s.pad_add(tx)),
-        ),
+        row()
+            .w_full()
+            .px(12.0)
+            .pt(8.0)
+            .gap(8.0)
+            .pb(l.bottom.max(12.0))
+            .shrink_by(0.0)
+            .child(
+                row()
+                    .key("pad-add")
+                    .role("button")
+                    .label("Add a line")
+                    .focusable(true)
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .h(44.0)
+                    .px(16.0)
+                    .center_y()
+                    .radius(theme::round(12.0))
+                    .fill(l.t.up)
+                    .child(text("Add a line").font(theme::body()).color(l.t.mut_))
+                    .on_press(|s: &mut App, tx: &mut rune::Tx| s.pad_add(tx)),
+            )
+            .children(super::listen::begin_small(app, l)),
     )
 }

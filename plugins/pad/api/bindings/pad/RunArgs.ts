@@ -5,4 +5,8 @@ export type RunArgs = { ids: Array<string>,
 /**
  * one task for all of them, instead of one each
  */
-together?: boolean, pick: Pick, };
+together?: boolean, 
+/**
+ * a note that was heard, as one task of its own with all that was said; without it only its parts run
+ */
+whole?: boolean, pick: Pick, };

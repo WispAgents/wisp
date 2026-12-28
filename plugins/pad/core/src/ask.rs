@@ -1,9 +1,12 @@
 //! What an agent is asked about a line, and what is read back. The line's words are data in every question: they're
 //! set apart, and an answer that isn't in the asked shape is none.
 
+use std::fmt::Write as _;
+
 use serde_json::Value;
 use wisp_pad_api::{Goes, Line, Question, Sorted};
 
+use crate::heard;
 use crate::outline::{block, heading, parent};
 use crate::words::{Kind, bare, kind, title};
 
@@ -28,7 +31,17 @@ pub fn prompt(lines: &[Line], i: usize) -> String {
             out.push_str(n);
         }
     }
-    if let Some(p) = parent(lines, i) {
+    if let Some((p, h)) = parent(lines, i).and_then(|p| Some((p, lines[p].heard.as_ref()?))) {
+        let _ = write!(out, "\n\nIt was said in {}: {}", heard::name(h.hears).1, bare(&lines[p].text));
+        if !h.about.is_empty() {
+            let _ = write!(out, "\n{}", h.about);
+        }
+        let _ = write!(
+            out,
+            "\nWhat else is to do from it are separate tasks: do only this one. If you need what was said, wisp_pad reads it with note \"{}\".",
+            lines[p].id
+        );
+    } else if let Some(p) = parent(lines, i) {
         out.push_str("\n\nIt is one part of: ");
         out.push_str(bare(&lines[p].text));
         out.push_str("\nThe other parts are separate tasks: do only this one.");
@@ -64,6 +77,11 @@ pub fn question(what: Question, text: &str, q: &str) -> String {
         }
         Question::Touch => {
             "Which files would this change, and what else could it break? Name the files, the most important first.".to_owned()
+        }
+        Question::Message => {
+            return format!(
+                "The user was in this meeting:\n\n{line}\n\n{READ_ONLY} Write the message they send to everyone who was there: what was decided, and who does what. Short and plain, in the language that was spoken, with no names nobody said. Answer with the message only."
+            );
         }
         Question::Split => {
             return format!(

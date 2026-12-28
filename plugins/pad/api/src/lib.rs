@@ -18,6 +18,16 @@ pub const KIND: &str = "pad_line";
 /// Shows the Pad in the sidebar.
 pub const SETTING_SHOW: &str = "pad.show";
 
+/// Puts Listen on the Pad (ADR-0299).
+pub const SETTING_LISTEN: &str = "pad.listen";
+/// Offers to listen when another app is on a call.
+pub const SETTING_OFFER: &str = "pad.offer";
+
+/// The most `pad.hear` takes at once, how long one note listens, and the most one thing said holds, in characters.
+pub const HEAR_MAX: usize = 500;
+pub const LISTEN_MAX_MS: i64 = 12 * 3_600_000;
+pub const SAID_TEXT_MAX: usize = 8_000;
+
 /// How far a line can be indented.
 pub const DEPTH: u8 = 3;
 /// The most one line holds, in characters.
@@ -63,10 +73,144 @@ pub struct Line {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(as = "Option<Vec<File>>", optional)]
     pub files: Vec<File>,
+    /// it was spoken, not typed: a voice note or a meeting note. Only the wisp writes it
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub heard: Option<Heard>,
     /// when it was written
     #[serde(default)]
     #[ts(type = "number")]
     pub at: i64,
+}
+
+/// What a note listens to.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export, export_to = "pad/")]
+pub enum Hears {
+    /// your microphone
+    #[default]
+    Voice,
+    /// your microphone and what the computer plays: a call in any app
+    Meeting,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export, export_to = "pad/")]
+pub enum Stage {
+    #[default]
+    Listening,
+    /// an agent reads what was said
+    Reading,
+    Ready,
+    /// it couldn't be read (`why`): what was said is kept
+    Unread,
+}
+
+/// Who said it: the microphone's side, or the call's.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export, export_to = "pad/")]
+pub enum Who {
+    #[default]
+    You,
+    Them,
+}
+
+/// A line that was spoken: what an agent made of it. What was said is read with `pad.said`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "pad/")]
+pub struct Heard {
+    pub hears: Hears,
+    pub stage: Stage,
+    /// how long it listened, in ms
+    #[serde(default)]
+    #[ts(type = "number")]
+    pub ms: i64,
+    /// what it came to, in a sentence or two
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[ts(as = "Option<String>", optional)]
+    pub about: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<String>>", optional)]
+    pub decided: Vec<String>,
+    /// what was said is to do. Nothing of it runs or is a line before you say so
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<Todo>>", optional)]
+    pub todo: Vec<Todo>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[ts(as = "Option<String>", optional)]
+    pub why: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "pad/")]
+pub struct Todo {
+    pub text: String,
+    pub who: Who,
+    /// when it was said, in ms from the note's start
+    #[ts(type = "number")]
+    pub at: i64,
+    /// you kept it as a line, or dropped it: the one thing here a client may change
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub taken: bool,
+}
+
+/// One thing that was said, `at` to `to` in ms from the note's start.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "pad/")]
+pub struct Said {
+    #[ts(type = "number")]
+    pub at: i64,
+    #[ts(type = "number")]
+    pub to: i64,
+    pub who: Who,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "pad/")]
+pub struct ListenArgs {
+    /// the new line's id
+    pub id: String,
+    #[serde(default)]
+    pub project: String,
+    pub hears: Hears,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "pad/")]
+pub struct HearArgs {
+    pub id: String,
+    /// what was said since the last time; nothing says only that it still listens
+    #[serde(default)]
+    pub said: Vec<Said>,
+    /// how long it has listened, in ms
+    #[ts(type = "number")]
+    pub ms: i64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "pad/")]
+pub struct HeardArgs {
+    pub id: String,
+    #[serde(default)]
+    pub pick: Pick,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "pad/")]
+pub struct SaidArgs {
+    pub id: String,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -169,6 +313,10 @@ pub struct RunArgs {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(as = "Option<bool>", optional)]
     pub together: bool,
+    /// a note that was heard, as one task of its own with all that was said; without it only its parts run
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub whole: bool,
     #[serde(default)]
     pub pick: Pick,
 }
@@ -207,6 +355,8 @@ pub enum Question {
     Done,
     /// which files would it change?
     Touch,
+    /// the message to send everyone who was there, from a note that was heard
+    Message,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -217,6 +367,10 @@ pub struct AskArgs {
     /// the words it's about
     pub text: String,
     pub what: Question,
+    /// the note it's about, by its line: what was said there goes along
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub note: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub q: Option<String>,
@@ -321,4 +475,8 @@ command!(RunCmd, "pad.run", PERM_WRITE, false, RunArgs, Vec<Ran>);
 command!(SendCmd, "pad.send", PERM_WRITE, false, SendArgs, Ran);
 command!(AskCmd, "pad.ask", PERM_WRITE, false, AskArgs, Answer);
 command!(SortCmd, "pad.sort", PERM_WRITE, false, SortArgs, Vec<Sorted>);
+command!(ListenCmd, "pad.listen", PERM_WRITE, false, ListenArgs, Line);
+command!(HearCmd, "pad.hear", PERM_WRITE, false, HearArgs, Ack);
+command!(HeardCmd, "pad.heard", PERM_WRITE, false, HeardArgs, Ack);
+command!(SaidCmd, "pad.said", PERM_READ, true, SaidArgs, Vec<Said>);
 command!(SuggestCmd, "pad.suggest", PERM_SUGGEST, false, SuggestArgs, Vec<Line>);

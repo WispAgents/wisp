@@ -3,6 +3,8 @@
 #[cfg(target_os = "macos")]
 pub mod front;
 #[cfg(target_os = "macos")]
+pub mod hears;
+#[cfg(target_os = "macos")]
 pub mod hotkey;
 #[cfg(target_os = "macos")]
 pub mod status;

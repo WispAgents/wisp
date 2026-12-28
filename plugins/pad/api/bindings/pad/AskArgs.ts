@@ -6,7 +6,11 @@ export type AskArgs = { project: string,
 /**
  * the words it's about
  */
-text: string, what: Question, q?: string, pick: Pick, 
+text: string, what: Question, 
+/**
+ * the note it's about, by its line: what was said there goes along
+ */
+note?: string, q?: string, pick: Pick, 
 /**
  * your own id for it: `runtime.quickCancel` with it stops it
  */

@@ -23,6 +23,8 @@ fn cards(app: &App, lines: &[Line]) -> Vec<(usize, Where)> {
     let writes = |l: &Line| app.pad.edit.as_ref().is_some_and(|e| e.0 == l.id);
     let is = |i: &usize| match kind(&lines[*i]) {
         Kind::Heading | Kind::Blank => writes(&lines[*i]),
+        // what's to do from it is a card, not that it was said
+        Kind::Heard => false,
         Kind::Note | Kind::Do => lines[*i].task.is_some() || outline::parts(lines, *i).is_empty(),
     };
     (0..lines.len()).filter(is).map(|i| (i, app.pad_stand(&lines[i]))).collect()

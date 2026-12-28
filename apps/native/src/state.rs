@@ -595,6 +595,9 @@ pub struct App {
     pub page_asks: std::collections::BTreeMap<String, u64>,
     /// a dictation going on
     pub voice: Option<crate::voice::Voice>,
+    /// a note on the Pad that listens now
+    pub listen: Option<crate::listen::Listen>,
+    pub oncall: crate::oncall::OnCall,
     /// what you cancelled can come back
     pub took: Option<crate::voice::Took>,
     /// a call's voice being heard before it's picked
@@ -1005,6 +1008,8 @@ impl App {
             cleans: String::new(),
             no_tips: false,
             voice: None,
+            listen: None,
+            oncall: crate::oncall::OnCall::default(),
             took: None,
             sampling: None,
             call: None,
@@ -1325,6 +1330,8 @@ impl App {
         let carded = self.card_due();
         self.lens_due();
         self.pad_due();
+        self.listen_due();
+        self.oncall_due();
         // "12 min ago" is true for a minute
         let minute = now_ms() / 60_000;
         let old = std::mem::replace(&mut self.minute, minute) != minute;
@@ -1433,7 +1440,8 @@ impl App {
                 }
                 News::Plugins => self.plugins_changed(),
                 News::Told(v) => self.told(&v),
-                News::Heard(n, h) => self.dictated(n, h),
+                News::Heard(n, h) => self.words_came(n, h),
+                News::Ear(run, who, says) => self.listen_says(run, who, says),
                 News::Call(n, said) => self.called(n, *said),
                 News::Answer(why, r) => self.answered(why, r),
                 News::Term(key, said) => self.term_said(key, &said),
@@ -1469,6 +1477,13 @@ impl App {
         self.check_tiles();
         self.read_panel();
         self.cut_gone() | self.old_toasts() || drew
+    }
+
+    /// Words are the note's that listens, or what you dictate.
+    fn words_came(&mut self, n: u64, h: crate::voice::Heard) {
+        if let Some(h) = self.listen_heard(n, h) {
+            self.dictated(n, h);
+        }
     }
 
     /// A new task starts in the project you were last in, until you pick another.

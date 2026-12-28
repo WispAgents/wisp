@@ -8,7 +8,7 @@ use wisp_runtime_api::model::{Attachment, Mode};
 use wisp_ship_api::PrRef;
 use wisp_store::{Query, Store};
 
-use crate::{among, db, now, store};
+use crate::{among, db, hear, now, store};
 
 fn files(l: &Line) -> Vec<Attachment> {
     l.files.iter().map(|f| Attachment { id: f.id.clone(), name: f.name.clone(), mime: f.mime.clone(), size: f.size, path: None }).collect()
@@ -18,13 +18,18 @@ fn runs(l: &Line) -> bool {
     l.task.is_none() && l.done.is_none() && l.from.is_none() && words::kind(l) == words::Kind::Do
 }
 
+/// A note that was heard, itself: a thing to do only when you ask for that.
+fn whole(l: &Line) -> bool {
+    l.heard.is_some() && l.task.is_none() && l.done.is_none()
+}
+
 /// Gives these lines this task, if none of them has one yet.
 async fn claim(st: &Store, ids: Vec<String>, task: String) -> Result<bool> {
     st.write(move |w| {
         let mut mine = Vec::new();
         for id in &ids {
             match store::get(w, id)? {
-                Some(l) if runs(&l) => mine.push(l),
+                Some(l) if runs(&l) || whole(&l) => mine.push(l),
                 _ => return Ok(false),
             }
         }
@@ -40,6 +45,11 @@ async fn claim(st: &Store, ids: Vec<String>, task: String) -> Result<bool> {
 
 /// One task for these lines.
 async fn one(ctx: &Ctx, call: &Call, st: &Store, lines: &[Line], at: &[usize], a: &RunArgs) -> Result<Vec<Ran>> {
+    let prompt = match at {
+        [i] if a.whole => format!("{}\n\nDo what is to do from it.", hear::along(st, &lines[*i].id).await?),
+        [i] => ask::prompt(lines, *i),
+        _ => ask::together(lines, at),
+    };
     let task = wisp_kernel::ids::uuid7().replace('-', "");
     let ids: Vec<String> = at.iter().map(|i| lines[*i].id.clone()).collect();
     if !claim(st, ids.clone(), task.clone()).await? {
@@ -49,7 +59,7 @@ async fn one(ctx: &Ctx, call: &Call, st: &Store, lines: &[Line], at: &[usize], a
     let mode = a.pick.mode.as_deref().and_then(|m| serde_json::from_value::<Mode>(m.into()).ok());
     let args = StartArgs {
         id: Some(task.as_str().into()),
-        prompt: if let [i] = at { ask::prompt(lines, *i) } else { ask::together(lines, at) },
+        prompt,
         agent: a.pick.agent.clone(),
         model: a.pick.model.clone(),
         effort: a.pick.effort.clone(),
@@ -69,13 +79,17 @@ async fn one(ctx: &Ctx, call: &Call, st: &Store, lines: &[Line], at: &[usize], a
 pub async fn start(ctx: &Ctx, call: &Call, st: &Store, a: RunArgs) -> Result<Vec<Ran>> {
     let (lines, at) = among(st, &a.ids).await?;
     // a line that was broken into parts runs as its parts
-    let mut todo: Vec<usize> = at.iter().flat_map(|i| outline::leaves(&lines, *i)).filter(|i| runs(&lines[*i])).collect();
+    let mut todo: Vec<usize> = if a.whole {
+        at.into_iter().filter(|i| whole(&lines[*i])).collect()
+    } else {
+        at.iter().flat_map(|i| outline::leaves(&lines, *i)).filter(|i| runs(&lines[*i])).collect()
+    };
     todo.sort_unstable();
     todo.dedup();
     if todo.is_empty() {
         return Err(WireError::invalid("There's nothing to run there: it runs already, it's done, or it's only a note."));
     }
-    if a.together {
+    if a.together && !a.whole {
         return one(ctx, call, st, &lines, &todo, &a).await;
     }
     let mut out = Vec::new();
@@ -95,6 +109,12 @@ pub async fn start(ctx: &Ctx, call: &Call, st: &Store, a: RunArgs) -> Result<Vec
 
 pub async fn send(ctx: &Ctx, call: &Call, st: &Store, a: SendArgs) -> Result<Ran> {
     let (lines, at) = among(st, std::slice::from_ref(&a.id)).await?;
+    if let Some(l) = at.first().map(|i| &lines[*i]).filter(|l| l.heard.is_some()) {
+        // it goes along as something to know: the note stays as it is, and can go to another task too
+        let text = hear::along(st, &l.id).await?;
+        ctx.run::<FollowUp>(call, FollowUpArgs { id: a.to.as_str().into(), text, queue: Some(true), ..FollowUpArgs::default() }).await?;
+        return Ok(Ran { line: a.id, task: a.to });
+    }
     let Some(i) = at.first().copied().filter(|i| runs(&lines[*i])) else {
         return Err(WireError::invalid("That line runs already, or it's done."));
     };

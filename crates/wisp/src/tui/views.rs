@@ -45,6 +45,7 @@ pub fn registry() -> Registry {
         Table::new("pad", "Pad", cmd("pad.list"))
             .goto('p')
             .col("Line", "/text", 60)
+            .col("Note", "/heard/hears", 8)
             .col("Done", "/done/by", 8)
             .col("Task", "/task", 14)
             .col("Project", "/project", 0)

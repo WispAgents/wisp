@@ -1,13 +1,13 @@
-//! `wisp pad [add <text> | run|done|open <number>] [--json]` (ADR-0278): this folder's Pad from a terminal. The numbers
-//! are the ones the list shows.
+//! `wisp pad [add <text> | run|done|open|said <number>] [--json]` (ADR-0278): this folder's Pad from a terminal. The
+//! numbers are the ones the list shows. `said` prints a voice or meeting note whole (ADR-0299).
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::Path;
 
 use serde_json::{Value, json};
-use wisp_pad_api::{By, Done, Line};
+use wisp_pad_api::{By, Done, Line, Said, Stage};
 use wisp_pad_core::words::{self, Kind, kind};
-use wisp_pad_core::{outline, stand};
+use wisp_pad_core::{heard, outline, stand};
 
 use crate::client::{CliError, Client, Result};
 use crate::scripted::say;
@@ -17,7 +17,7 @@ pub fn is(words: &[String]) -> bool {
     match words.first().map(String::as_str) {
         None => true,
         Some("add") => words.len() > 1,
-        Some("run" | "done" | "open") => words.len() == 2 && words[1].parse::<usize>().is_ok(),
+        Some("run" | "done" | "open" | "said") => words.len() == 2 && words[1].parse::<usize>().is_ok(),
         _ => false,
     }
 }
@@ -32,6 +32,19 @@ pub fn render(lines: &[Line], tasks: &BTreeMap<String, Value>) -> String {
         let _ = match kind(l) {
             Kind::Blank => Ok(()),
             Kind::Heading => writeln!(out, "{}{text}", if i > 0 { "\n" } else { "" }),
+            Kind::Heard => l.heard.as_ref().map_or(Ok(()), |h| {
+                let what = match h.stage {
+                    Stage::Listening => "listening".to_owned(),
+                    Stage::Reading => "being read".to_owned(),
+                    Stage::Ready | Stage::Unread => heard::says(h),
+                };
+                let name = if text.trim().is_empty() { heard::name(h.hears).0 } else { &text };
+                writeln!(out, "{n:>3}  {pad}▸ {name}  ({what})")?;
+                if !h.about.is_empty() {
+                    writeln!(out, "       {pad}{}", h.about.replace('\n', &format!("\n       {pad}")))?;
+                }
+                heard::open(h).try_for_each(|(_, t)| writeln!(out, "       {pad}○ {}", t.text))
+            }),
             Kind::Note => writeln!(out, "{n:>3}  {pad}  {text}"),
             Kind::Do => {
                 let mark = match at.stand {
@@ -89,6 +102,14 @@ pub async fn run(c: &Client, words: &[String], json_out: bool) -> Result<i32> {
             let ran = c.cmd("pad.run", json!({ "ids": [l.id] })).await?;
             say(&if json_out { ran.to_string() } else { started(&ran) });
         }
+        "said" => {
+            let Some(h) = &l.heard else {
+                return Err(CliError::Usage(format!("line {n} was written, not spoken (wisp pad lists the notes with ▸)")));
+            };
+            let got = c.cmd("pad.said", json!({ "id": l.id })).await?;
+            let said: Vec<Said> = serde_json::from_value(got.clone()).map_err(|e| CliError::Usage(format!("pad: {e}")))?;
+            say(&if json_out { got.to_string() } else { heard::markdown(&l.text, h, &said).trim_end().to_owned() });
+        }
         "done" => {
             c.cmd("pad.put", json!({ "lines": [Line { done: Some(Done { by: By::You, at: 0, pr: None }), ..l.clone() }] })).await?;
             say(&format!("Done: {}", words::title(&l.text)));
@@ -113,10 +134,10 @@ mod tests {
 
     #[test]
     fn pad_is_a_command_only_when_its_words_are() {
-        for yes in ["", "add fix the build", "run 3", "done 12", "open 1"] {
+        for yes in ["", "add fix the build", "run 3", "done 12", "open 1", "said 2"] {
             assert!(is(&w(yes)), "{yes}");
         }
-        for no in ["the numbers with zeros", "run the tests", "add", "run 3 times"] {
+        for no in ["the numbers with zeros", "run the tests", "add", "run 3 times", "said it loops"] {
             assert!(!is(&w(no)), "{no}");
         }
     }
@@ -126,6 +147,18 @@ mod tests {
         let l = |p: &str| Line { project: p.into(), ..Line::default() };
         assert_eq!(here(&[l("/code"), l("/code/app")], Path::new("/code/app/src")), "/code/app");
         assert_eq!(here(&[l("/code/app")], Path::new("/code/apple")), "/code/apple");
+    }
+
+    #[test]
+    fn a_spoken_note_shows_what_it_came_to_and_what_is_left() {
+        let todo = |text: &str, taken| json!({ "text": text, "who": "you", "at": 0, "taken": taken });
+        let l: Line = serde_json::from_value(json!({ "id": "n", "project": "/p", "text": "Sign-in loops", "heard": {
+            "hears": "meeting", "stage": "ready", "ms": 1_920_000, "about": "It loops on iPhone.",
+            "todo": [todo("Fix the redirect", false), todo("Write a test", true)],
+        }}))
+        .unwrap();
+        let out = render(&[l], &BTreeMap::new());
+        assert_eq!(out, "  1  ▸ Sign-in loops  (Meeting note, 32 min)\n       It loops on iPhone.\n       ○ Fix the redirect");
     }
 
     #[test]

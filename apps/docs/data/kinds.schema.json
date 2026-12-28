@@ -1654,6 +1654,14 @@
           ],
           "type": "string"
         },
+        "pad.listen": {
+          "description": "Listen on the Pad: a voice note from your microphone, or a meeting note from a call in any app. An agent reads what was said, for what it came to and what is to do. The sound isn't kept",
+          "type": "boolean"
+        },
+        "pad.offer": {
+          "description": "Offer to listen when another app on this computer is on a call. It never starts by itself",
+          "type": "boolean"
+        },
         "pad.show": {
           "description": "Show the Pad: a page for what you'd write in a notes app, whose lines run as tasks",
           "type": "boolean"

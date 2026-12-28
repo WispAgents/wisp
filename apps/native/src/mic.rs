@@ -190,7 +190,29 @@ pub fn open(to: Sender<Vec<i16>>) -> Result<Box<dyn std::any::Any>, String> {
     if let Some(p) = std::env::var_os("WISP_NATIVE_MIC") {
         return recording(&p, to);
     }
-    device(to)
+    device(false, to)
+}
+
+/// The same for what this computer plays: the others on a call, whatever app it's in (ADR-0299).
+#[cfg(not(any(phone, target_arch = "wasm32")))]
+pub fn open_call(to: Sender<Vec<i16>>) -> Result<Box<dyn std::any::Any>, String> {
+    if let Some(p) = std::env::var_os("WISP_NATIVE_CALL") {
+        return recording(&p, to);
+    }
+    device(true, to)
+}
+
+/// The device either of them would open now: a headset put in is another one.
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+pub fn which(call: bool) -> Option<String> {
+    use cpal::traits::DeviceTrait;
+    usual(call)?.id().ok().map(|id| id.to_string())
+}
+
+/// Its sound server moves a program that records to the new one by itself.
+#[cfg(not(any(target_os = "macos", target_os = "windows", target_arch = "wasm32")))]
+pub fn which(_: bool) -> Option<String> {
+    None
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -209,12 +231,26 @@ fn recording(p: &std::ffi::OsStr, to: Sender<Vec<i16>>) -> Result<Box<dyn std::a
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
-fn device(to: Sender<Vec<i16>>) -> Result<Box<dyn std::any::Any>, String> {
+fn usual(call: bool) -> Option<cpal::Device> {
+    use cpal::traits::HostTrait;
+    let host = cpal::default_host();
+    if call { host.default_output_device() } else { host.default_input_device() }
+}
+
+/// `call`: what the computer plays, which both systems give for a speaker that is listened to.
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+fn device(call: bool, to: Sender<Vec<i16>>) -> Result<Box<dyn std::any::Any>, String> {
     use cpal::SampleFormat;
-    use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-    const NONE: &str = "No microphone could be used. Check that one is plugged in and allowed.";
-    let dev = cpal::default_host().default_input_device().ok_or(NONE)?;
-    let conf = dev.default_input_config().map_err(|_| NONE)?;
+    use cpal::traits::{DeviceTrait, StreamTrait};
+    let none = match () {
+        () if !call => "No microphone could be used. Check that one is plugged in and allowed.",
+        () if cfg!(target_os = "macos") => {
+            "The call's sound can't be heard. It needs macOS 14.6, and wisp allowed in System Settings, Privacy & Security, Screen & System Audio Recording."
+        }
+        () => "The call's sound can't be heard on this computer.",
+    };
+    let dev = usual(call).ok_or(none)?;
+    let conf = if call { dev.default_output_config() } else { dev.default_input_config() }.map_err(|_| none)?;
     let mut down = Down::new(conf.sample_rate(), conf.channels());
     let format = conf.sample_format();
     // a device that goes ends its stream: the words so far stay
@@ -234,14 +270,14 @@ fn device(to: Sender<Vec<i16>>) -> Result<Box<dyn std::any::Any>, String> {
         };
         dev.build_input_stream(conf.into(), hear, lost, None)
     };
-    let stream = made.map_err(|_| NONE)?;
-    stream.play().map_err(|_| NONE)?;
+    let stream = made.map_err(|_| none)?;
+    stream.play().map_err(|_| none)?;
     Ok(Box::new(stream))
 }
 
 /// A phone's own side hears, and says whether it may.
 #[cfg(phone)]
-fn device(to: Sender<Vec<i16>>) -> Result<Box<dyn std::any::Any>, String> {
+fn device(_: bool, to: Sender<Vec<i16>>) -> Result<Box<dyn std::any::Any>, String> {
     crate::native::hear(to)
 }
 
@@ -259,7 +295,7 @@ pub(crate) fn raw(program: &str) -> &'static [&'static str] {
 
 /// On Linux a program records: `PipeWire`'s own, `PulseAudio`'s, then ALSA's.
 #[cfg(not(any(target_os = "macos", target_os = "windows", phone, target_arch = "wasm32")))]
-fn device(to: Sender<Vec<i16>>) -> Result<Box<dyn std::any::Any>, String> {
+fn device(call: bool, to: Sender<Vec<i16>>) -> Result<Box<dyn std::any::Any>, String> {
     use std::io::Read;
     use std::process::{Command, Stdio};
     struct Gone(std::process::Child);
@@ -274,9 +310,14 @@ fn device(to: Sender<Vec<i16>>) -> Result<Box<dyn std::any::Any>, String> {
         ("parec", &["--rate=16000", "--channels=1", "--format=s16le", "--latency-msec=50"]),
         ("arecord", &["-q", "-t", "raw", "-r", "16000", "-c", "1", "-f", "S16_LE"]),
     ];
-    for (program, args) in ways {
+    // what's played is recorded from where it goes out; ALSA alone has no such place
+    let out: [(&str, &[&str]); 2] = [
+        ("pw-record", &["-P", "{ stream.capture.sink=true }", "--rate", "16000", "--channels", "1", "--format", "s16", "-"]),
+        ("parec", &["-d", "@DEFAULT_MONITOR@", "--rate=16000", "--channels=1", "--format=s16le", "--latency-msec=50"]),
+    ];
+    for (program, args) in if call { &out[..] } else { &ways[..] } {
         let Ok(mut c) =
-            Command::new(program).args(raw(program)).args(args).stdin(Stdio::null()).stderr(Stdio::null()).stdout(Stdio::piped()).spawn()
+            Command::new(program).args(raw(program)).args(*args).stdin(Stdio::null()).stderr(Stdio::null()).stdout(Stdio::piped()).spawn()
         else {
             continue;
         };
@@ -296,7 +337,8 @@ fn device(to: Sender<Vec<i16>>) -> Result<Box<dyn std::any::Any>, String> {
         });
         return Ok(Box::new(Gone(c)));
     }
-    Err("Dictating needs pw-record, parec or arecord on this computer.".to_owned())
+    let why = if call { "The call's sound needs pw-record or parec" } else { "The microphone needs pw-record, parec or arecord" };
+    Err(format!("{why} on this computer."))
 }
 
 #[cfg(test)]

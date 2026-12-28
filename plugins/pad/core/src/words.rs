@@ -9,6 +9,8 @@ pub enum Kind {
     Heading,
     /// only a thought
     Note,
+    /// it was spoken: a voice note or a meeting note, whose parts can run
+    Heard,
     /// something to do
     Do,
 }
@@ -25,6 +27,8 @@ pub fn heading(text: &str) -> Option<&str> {
 pub fn kind(l: &Line) -> Kind {
     if l.task.is_some() || l.done.is_some() {
         Kind::Do
+    } else if l.heard.is_some() {
+        Kind::Heard
     } else if l.text.trim().is_empty() && l.files.is_empty() {
         Kind::Blank
     } else if heading(&l.text).is_some() {

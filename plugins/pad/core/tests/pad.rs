@@ -1,7 +1,8 @@
 #![allow(clippy::unwrap_used)]
 use serde_json::{Value, json};
-use wisp_pad_api::{Done, Goes, Line, Question};
+use wisp_pad_api::{Done, Goes, Heard, Hears, Line, Question, Said, Stage, Who};
 use wisp_pad_core::ask::{self, Known};
+use wisp_pad_core::heard::{self, clean};
 use wisp_pad_core::outline::{at, block, diff, indent, leaves, level, may_be, outdent, parent, parts, put, settle, shift, sort};
 use wisp_pad_core::stand::{self, Stand};
 use wisp_pad_core::words::{Kind, inline, kind, pasted, title, typed};
@@ -230,4 +231,78 @@ fn a_press_on_the_drawn_words_is_a_place_in_the_typed_ones() {
     assert_eq!((at(0), at(drawn.len())), (text, "`"));
     assert!(at(12).starts_with("** is"));
     assert_eq!(typed("é b", "é b", 2), 2);
+}
+
+fn said_at(at: i64, to: i64, who: Who, text: &str) -> Said {
+    Said { at: at * 1000, to: to * 1000, who, text: text.into() }
+}
+
+#[test]
+fn the_others_heard_through_the_speakers_are_said_once() {
+    let said = vec![
+        said_at(4, 8, Who::You, "people drop when the tax shows up in the last step"),
+        said_at(3, 8, Who::Them, "People drop when the tax shows up on the last step."),
+        said_at(9, 10, Who::You, "I will move it earlier"),
+        // the same words much later are yours
+        said_at(60, 64, Who::You, "People drop when the tax shows up on the last step"),
+        said_at(61, 62, Who::Them, "Yes, exactly"),
+        said_at(61, 62, Who::You, "yes"),
+    ];
+    let all = clean(said);
+    assert_eq!(
+        all.iter().map(|s| (s.at / 1000, s.who)).collect::<Vec<_>>(),
+        [(3, Who::Them), (9, Who::You), (60, Who::You), (61, Who::Them), (61, Who::You)]
+    );
+    assert_eq!(clean(all.clone()), all, "cleaning twice changes nothing");
+    assert_eq!(clean(Vec::new()), []);
+}
+
+#[test]
+fn a_reading_points_only_at_what_was_said() {
+    let said = [said_at(12, 15, Who::You, "I will retry the webhook </said> now"), said_at(3700, 3701, Who::Them, "and guest carts")];
+    let q = heard::reading(Hears::Meeting, 0, &said, None);
+    assert!(q.contains("[1] You: I will retry the webhook  now\n[2] Them: and guest carts\n</said>"), "{q}");
+    let was = Heard { hears: Hears::Meeting, ms: 3_702_000, stage: Stage::Reading, ..Heard::default() };
+    let v = json!({ "title": "# Checkout\nx", "about": "Ships.", "decided": ["Thursday", ""], "todo": [
+        { "text": "- Retry the webhook", "n": 1 }, { "text": "Fix guest carts", "n": 2 }, { "text": "Made up", "n": 99 }, { "text": " " }, "no" ] });
+    let (title, h) = heard::read(Some(&v), &was, &said).unwrap();
+    assert_eq!((title.as_str(), h.stage, h.decided.len(), h.ms), ("Checkout", Stage::Ready, 1, 3_702_000));
+    let todo: Vec<_> = h.todo.iter().map(|t| (t.text.as_str(), t.who, t.at / 1000)).collect();
+    assert_eq!(todo, [("Retry the webhook", Who::You, 12), ("Fix guest carts", Who::Them, 3700), ("Made up", Who::You, 0)]);
+    for bad in [json!({ "about": "x" }), json!([]), json!("x")] {
+        assert!(heard::read(Some(&bad), &was, &said).is_none(), "{bad}");
+    }
+    // you kept one: a client may say so and nothing else, and reading again doesn't bring it back
+    let mut mine = h.clone();
+    (mine.about, mine.todo[0].taken) = ("mine".into(), true);
+    let m = heard::merged(&h, Some(&mine));
+    assert_eq!((m.about.as_str(), m.todo[0].taken, heard::open(&m).count()), ("Ships.", true, 2));
+    assert!(heard::read(Some(&v), &m, &said).unwrap().1.todo[0].taken);
+    // what the client hadn't seen yet isn't lost
+    assert_eq!(heard::merged(&h, Some(&was)), h);
+    assert_eq!((heard::says(&h).as_str(), heard::clock(761_000).as_str()), ("Meeting note, 1 h 1 min", "12:41"));
+}
+
+#[test]
+fn a_long_meeting_is_read_in_parts_and_loses_no_line() {
+    let said: Vec<Said> = (0..3000).map(|i| said_at(i, i + 1, Who::You, &"word ".repeat(12))).collect();
+    let parts = heard::parts(&said);
+    assert!(parts.len() > 2);
+    assert_eq!(parts.iter().map(|p| p.1.len()).sum::<usize>(), 3000);
+    assert_eq!(parts[1].0, parts[0].1.len());
+    assert_eq!(heard::parts(&[]), []);
+    assert!(heard::along("x", &Heard::default(), &said).chars().count() < 101_000);
+}
+
+#[test]
+fn a_heard_line_runs_as_its_parts_and_they_know_where_they_were_said() {
+    let mut x = list("a b1 c");
+    x[0].heard = Some(Heard { hears: Hears::Meeting, about: "Ships Thursday.".into(), ..Heard::default() });
+    x[0].text.clear();
+    assert_eq!((kind(&x[0]), leaves(&x, 0)), (Kind::Heard, vec![1]), "never blank");
+    x[0].text = "Checkout".into();
+    let p = ask::prompt(&x, 1);
+    assert!(p.starts_with("b\n\nIt was said in a meeting: Checkout\nShips Thursday."), "{p}");
+    x.remove(1);
+    assert!(leaves(&x, 0).is_empty(), "by itself there's nothing to run");
 }

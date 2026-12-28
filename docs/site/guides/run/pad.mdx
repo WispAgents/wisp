@@ -47,6 +47,44 @@ Select words in a line:
 - **Make it clearer** says the line so an agent can work from it.
 - **⋯** has *Is this already done?*, *What would it touch?*, and *Send to* a task you have.
 
+## Listen
+
+Say it instead, or have wisp keep a note of a call. Switch on **Settings → Tasks → Listen on the Pad**, then press **Listen** at
+the top of the Pad:
+
+- **Voice note** hears your microphone.
+- **Meeting note** hears your microphone and what your computer plays, so it works with Google Meet, Zoom, Teams, Slack or any
+  other call. Nobody joins the call.
+
+While it listens, one row on top of the Pad shows the last words, the time, **Pause** and **Stop**. When you stop, an agent reads
+what was said, and the note becomes a line with a title, what it was about, and what there is to do. Nothing runs until you press
+it.
+
+Press the note to read what was said, with who said it. Right-click it (hold it, on a phone) to:
+
+- run what's to do, as one task or one each
+- keep what's to do as lines of the Pad
+- make a plan of it, or ask about it
+- write the message to send afterwards
+- send it to a task you have, or copy it as Markdown
+
+When you're on a call in another app, wisp offers to listen. It never starts by itself. Switch that off with **Offer to
+listen on a call**.
+
+:::caution[Tell the others]
+In many places you need everyone's consent to record a call or keep a note of what they say. wisp reminds you, and can't ask them for you.
+:::
+
+What to know:
+
+- The sound isn't kept, only its words. They're made on your computer, unless you picked a service in **Settings → Calls → What
+  hears you**: then the sound goes to that service.
+- A meeting note says *You* and *Them*. It can't tell the others apart, and other sound your computer plays is heard too.
+- Wear headphones if you can: without them your microphone hears the others as well. wisp drops what it hears twice, but not always
+  all of it.
+- The first time, macOS asks for the microphone and for **System Audio Recording**. Meeting notes need macOS 14.6 or later, and
+  PulseAudio or PipeWire on Linux. A phone or a browser takes voice notes only.
+
 ## Paste a list
 
 Paste three lines or more and the Pad shows where each would go: a new task, a follow-up to a task you have, the same as a line
@@ -63,6 +101,7 @@ you have, or already merged. Change any of them. Nothing runs until you say so.
 wisp pad                        # this project's lines, numbered
 wisp pad add "the login loops on iPhone"
 wisp pad run 3                  # done 3, open 3
+wisp pad said 4                 # a voice or meeting note, whole
 ```
 </TabItem>
 <TabItem label="TUI">
@@ -70,6 +109,6 @@ wisp pad run 3                  # done 3, open 3
 </TabItem>
 <TabItem label="Your agent">
 Agents read the Pad with `wisp_pad`, and suggest lines for what they notice outside their task. Those wait under **Agents
-noticed** until you press **Keep**.
+noticed** until you press **Keep**. With `note` they read what was said in one.
 </TabItem>
 </Tabs>
