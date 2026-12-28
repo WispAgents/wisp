@@ -36,6 +36,33 @@ pub fn merged(v: &Value) -> Value {
     Value::Object(out)
 }
 
+/// Whether a turn's words came from someone, so they answer what was asked before them: a check-in, a goal or checks
+/// that ended only wake the agent.
+#[must_use]
+pub fn replies(by: &str) -> bool {
+    matches!(by, "" | "user" | "you" | "step" | "crew" | "lead" | "agent") || by.starts_with("task:") || by.starts_with("channel:")
+}
+
+/// Whether question block `q` still waits: in the turns after it (does it reply, its blocks) nobody replied, and it
+/// wasn't asked again.
+pub fn still_open<'a>(q: &Value, mut later: impl Iterator<Item = (bool, &'a [Value])>) -> bool {
+    !later.any(|(replied, blocks)| {
+        replied || blocks.iter().any(|b| s(b, "type") == "question" && s(b, "question").trim() == s(q, "question").trim())
+    })
+}
+
+/// A turn's blocks, as its agent gave them.
+#[must_use]
+pub fn blocks_of(turn: &Value) -> &[Value] {
+    turn.pointer("/presentation/blocks").and_then(Value::as_array).map_or(&[], Vec::as_slice)
+}
+
+/// Whether question `q` of a turn still waits, `later` being the turns after it.
+#[must_use]
+pub fn waits(q: &Value, later: &[Value]) -> bool {
+    still_open(q, later.iter().map(|t| (replies(s(t, "by")), blocks_of(t))))
+}
+
 /// The task list: each row as the server sent it (patches apply to it) and flat, as it's drawn ([`list_row`]); and the
 /// projects (the `config` topic's `project` rows), which the sidebar files tasks under and filters by.
 #[derive(Debug, Default)]
@@ -450,13 +477,16 @@ impl Transcript {
         on.max_by_key(|v| of(v, "idx").as_i64().unwrap_or(0)).map(merged)
     }
 
-    /// The replies of the question block the last answer ends on, while nothing answered it (the last turn ended and
-    /// none came after): a number key sends one, as a click on it does (QA r3 nit 7).
+    /// The replies of the newest question block nobody answered yet, whatever woke the agent since: a number key sends one, as a click on it does (QA r3 nit 7).
     pub fn block_options(&self) -> Vec<String> {
         let turns = self.turns();
-        let Some(last) = turns.last().filter(|t| s(t, "status") == "done") else { return Vec::new() };
-        let blocks = last.pointer("/presentation/blocks").and_then(Value::as_array);
-        let Some(q) = blocks.and_then(|b| b.iter().rev().find(|b| s(b, "type") == "question")) else { return Vec::new() };
+        let open = turns
+            .iter()
+            .enumerate()
+            .rev()
+            .filter(|(_, t)| s(t, "status") == "done")
+            .find_map(|(i, t)| blocks_of(t).iter().rev().find(|b| s(b, "type") == "question" && waits(b, &turns[i + 1..])));
+        let Some(q) = open else { return Vec::new() };
         q.get("options")
             .and_then(Value::as_array)
             .map(|o| o.iter().map(|x| if s(x, "reply").is_empty() { s(x, "label").to_owned() } else { s(x, "reply").to_owned() }).collect())
@@ -604,6 +634,28 @@ mod tests {
         assert!(!ask(&[]).is_approval(), "a free-text question");
         assert_eq!(ask(&["Allow", "Always", "Deny"]).option("deny"), Some("Deny"), "its own words");
         assert_eq!(ask(&["Allow", "Deny"]).option("always"), None);
+    }
+
+    #[test]
+    fn a_question_waits_through_what_wakes_the_agent_until_someone_replies() {
+        let q = |words: &str, reply: &str| serde_json::json!([{ "type": "question", "question": words, "options": [{ "label": reply }] }]);
+        let options = |turns: &[(&str, Value)]| {
+            let mut t = Transcript::new("t1");
+            t.rows.extend(turns.iter().enumerate().map(|(i, (by, blocks))| {
+                let v = serde_json::json!({ "idx": i, "by": by, "status": "done", "presentation": { "blocks": blocks } });
+                (("turn".to_owned(), format!("u{i}")), v)
+            }));
+            t.block_options()
+        };
+        let (asked, none) = (("user", q("Next?", "The loop")), serde_json::json!([]));
+        for by in ["wisp", "later", "goal", "compact"] {
+            assert_eq!(options(&[asked.clone(), (by, none.clone())]), ["The loop"], "{by}");
+        }
+        for by in ["", "user", "lead", "task:9f", "channel:slack"] {
+            assert!(options(&[asked.clone(), ("wisp", none.clone()), (by, none.clone())]).is_empty(), "{by}");
+        }
+        assert_eq!(options(&[asked.clone(), ("wisp", q("Merge?", "Yes"))]), ["Yes"], "the newest one");
+        assert!(!waits(&asked.1[0], &[serde_json::json!({ "by": "wisp", "presentation": { "blocks": asked.1 } })]), "asked again");
     }
 
     #[test]

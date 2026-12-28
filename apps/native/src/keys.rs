@@ -295,9 +295,10 @@ impl App {
             self.answer(&id, Some(&ask), &say);
             return true;
         }
-        // a question its last answer ends with
-        let last = self.turns.last().filter(|t| t.status == "done");
-        let asks = last.and_then(|t| t.blocks.iter().rev().find(|b| wisp_view::model::s(b, "type") == "question"));
+        // the newest question an answer ends with, still open
+        let done = self.turns.iter().rev().filter(|t| t.status == "done");
+        let asks = done.flat_map(|t| t.blocks.iter().rev().map(move |b| (t, b)));
+        let asks = asks.filter(|(_, b)| wisp_view::model::s(b, "type") == "question").find(|(t, b)| t.waits(b, &self.turns)).map(|x| x.1);
         let Some(o) = asks.and_then(|b| b.get("options")?.get(n - 1).cloned()) else { return false };
         self.answer(&id, None, crate::ui::blocks::reply_of(&o));
         true

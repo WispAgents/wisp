@@ -172,6 +172,8 @@ pub struct Turn {
     pub idx: i64,
     pub prompt: String,
     pub who: crate::sender::Who,
+    /// someone's words, which answer what was asked before them
+    pub replies: bool,
     pub by: By,
     pub status: String,
     /// its steps as rows, worked out when it first comes on screen: opening a long task reads only what you see
@@ -2262,6 +2264,7 @@ pub fn read_turn(session: &Value, t: &Value) -> Turn {
         id: s(t, "id").to_owned(),
         idx: t.get("idx").and_then(Value::as_i64).unwrap_or(0),
         prompt,
+        replies: who != crate::sender::Who::Wisp && wisp_view::model::replies(s(t, "by")),
         who,
         by: By { agent: pick("agent"), model: pick("model"), at: started },
         status: s(t, "status").to_owned(),
@@ -2283,6 +2286,12 @@ pub fn read_turn(session: &Value, t: &Value) -> Turn {
 }
 
 impl Turn {
+    /// Whether its question `q` still waits, `all` being its task's turns.
+    pub fn waits(&self, q: &Value, all: &[Self]) -> bool {
+        let later = all.iter().filter(|t| t.idx > self.idx);
+        wisp_view::model::still_open(q, later.map(|t| (t.replies, t.blocks.as_slice())))
+    }
+
     pub fn feed(&self, o: &Transcript, prefs: &Prefs) -> &(Reducer, Vec<Row>) {
         self.feed.get_or_init(|| o.turn(&self.id).map_or_else(|| (Reducer::default(), Vec::new()), |t| o.feed(&t, prefs)))
     }

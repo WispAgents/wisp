@@ -622,7 +622,7 @@ pub(super) fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) 
                 super::rich::refused(id, turn, if own.is_empty() { &turn.ends.blocked } else { &own }, last, l)
             }
             _ if b.get("masked").and_then(Value::as_bool) == Some(true) => secret(app, id, turn, (i, b), last, l),
-            _ => blocks::view(app, id, b, i, last, l),
+            kind => blocks::view(app, id, b, i, if kind == "question" { turn.waits(b, app.turns_of(id)) } else { last }, l),
         };
         c = c.child(match app.part_of(id, &turn.id, b, [0.0, 0.0]) {
             Some(part) => super::pics::held(app, id, &turn.id, drawn, part, l),
