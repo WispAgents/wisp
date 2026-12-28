@@ -69,6 +69,9 @@ impl Runtime {
     pub async fn set_mode(self: &Arc<Self>, id: &str, mode: wisp_runtime_api::model::Mode) -> Result<()> {
         self.edit(id, |s| {
             s.mode = mode;
+            if let Some(of) = s.ext.get_mut("wisp.runtime").and_then(|o| o.get_mut("sideOf")).and_then(serde_json::Value::as_object_mut) {
+                of.insert(crate::side_task::OWN_MODE.into(), true.into());
+            }
             Ok(())
         })
         .await

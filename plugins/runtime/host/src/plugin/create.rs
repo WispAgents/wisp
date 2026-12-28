@@ -150,7 +150,10 @@ async fn create(ctx: &Ctx, call: &Call, slot: &Slot, kinds: &Kinds, mut a: Start
         None => None,
     };
     let main_title = side_of.as_ref().map(|_| main.as_ref().map(|m| m.title.clone()).unwrap_or_default());
-    mark_side(&mut a, side_of.as_ref().zip(main_title.as_deref()));
+    // the main task isn't here: the app says which computer it's on, and what it's called there
+    let away = if main.is_none() { away_side(&a) } else { None };
+    let title = away.as_ref().map(|x| x.0.clone()).or(main_title);
+    mark_side(&mut a, side_of.as_ref().zip(title.as_deref()), away.map(|x| x.1));
     if let Some(m) = &main {
         side_of_main(&mut a, m);
     }
@@ -235,17 +238,33 @@ async fn own_tree(rt: &crate::runtime::Runtime, a: &StartArgs, asked: Option<boo
 
 /// v1 `sideOf: { id, title }` in runtime's slot: only the user's create makes a side discussion, so one a caller wrote
 /// itself is dropped (a forged one would run its action buttons in another task's folder).
-pub(crate) fn mark_side(a: &mut StartArgs, main: Option<(&wisp_runtime_api::SessionId, &str)>) {
+/// `on`: the computer the main task is on, when it isn't this one.
+pub(crate) fn mark_side(a: &mut StartArgs, main: Option<(&wisp_runtime_api::SessionId, &str)>, on: Option<String>) {
+    let picked = a.mode.is_some();
     let own = a.ext.entry("wisp.runtime".to_owned()).or_insert_with(|| serde_json::json!({}));
     if let Some(o) = own.as_object_mut() {
         o.remove("sideOf");
         if let Some((id, title)) = main {
-            o.insert("sideOf".into(), serde_json::json!({ "id": id.as_str(), "title": title }));
+            let mut of = serde_json::json!({ "id": id.as_str(), "title": title });
+            if let Some(on) = on {
+                of["on"] = on.into();
+            }
+            if picked {
+                of[crate::side_task::OWN_MODE] = true.into();
+            }
+            o.insert("sideOf".into(), of);
         }
     }
     if a.ext.get("wisp.runtime").is_some_and(|o| o.as_object().is_some_and(serde_json::Map::is_empty)) {
         a.ext.remove("wisp.runtime");
     }
+}
+
+/// The title and the computer of a main task that runs elsewhere, as the user's app named them.
+fn away_side(a: &StartArgs) -> Option<(String, String)> {
+    let of = a.ext.get("wisp.runtime")?.get("sideOf")?;
+    let at = |k: &str| of.get(k).and_then(serde_json::Value::as_str).unwrap_or_default().to_owned();
+    Some((at("title"), at("on"))).filter(|x| !x.1.is_empty())
 }
 
 /// A side discussion starts with its main task's setup (v1 `side_task`, audit user-side-full-access): its folder, never a
@@ -266,6 +285,8 @@ pub(crate) fn side_of_main(a: &mut StartArgs, m: &wisp_runtime_api::model::Sessi
         }
     }
     a.worktree = None;
+    // it's said to run in the mode it does run in, until you pick another
+    a.mode.get_or_insert(crate::side_task::side_mode(m.mode));
     let main = m.ext.get("wisp.runtime");
     if a.connectors.is_empty() {
         a.connectors = main
@@ -352,14 +373,32 @@ mod tests {
             a
         };
         let mut a = forged();
-        mark_side(&mut a, None);
+        mark_side(&mut a, None, None);
         assert_eq!(a.ext["wisp.runtime"], serde_json::json!({ "team": [] }));
         let mut a = forged();
-        mark_side(&mut a, Some((&"main".into(), "Fix login")));
+        mark_side(&mut a, Some((&"main".into(), "Fix login")), None);
         assert_eq!(a.ext["wisp.runtime"]["sideOf"], serde_json::json!({ "id": "main", "title": "Fix login" }));
         let mut a = StartArgs::default();
-        mark_side(&mut a, None);
+        mark_side(&mut a, None, None);
         assert!(!a.ext.contains_key("wisp.runtime"), "nothing added to a plain create");
+    }
+
+    fn o_of(a: &StartArgs) -> &serde_json::Value {
+        &a.ext["wisp.runtime"]["sideOf"]
+    }
+
+    #[test]
+    fn a_picked_mode_is_its_own_and_a_main_task_elsewhere_is_named() {
+        let mut a = StartArgs { mode: Some(wisp_runtime_api::model::Mode::Plan), ..StartArgs::default() };
+        a.ext.insert(
+            "wisp.runtime".into(),
+            serde_json::json!({ "sideOf": { "id": "x", "title": "Fix login", "on": "studio" }, "sideStands": "Done." }),
+        );
+        let (title, on) = away_side(&a).unwrap();
+        mark_side(&mut a, Some((&"main".into(), &title)), Some(on));
+        assert_eq!(*o_of(&a), serde_json::json!({ "id": "main", "title": "Fix login", "on": "studio", "ownMode": true }));
+        assert_eq!(a.ext["wisp.runtime"]["sideStands"], "Done.");
+        assert!(away_side(&StartArgs::default()).is_none());
     }
 
     /// Audit user-side-full-access: a side discussion gets its main task's account, thinking, connectors (named and its
@@ -379,10 +418,11 @@ mod tests {
             serde_json::json!({ "spec": { "connectors": ["linear"] }, "connectors": { "docs": { "command": "d" } }, "subagents": [{ "name": "rev" }], "capped": { "mode": "edits" }, "btw": [1] }),
         );
         let mut a = StartArgs { prompt: "why?".into(), parent_id: Some("main".into()), ..StartArgs::default() };
-        mark_side(&mut a, Some((&"main".into(), "Fix login")));
+        mark_side(&mut a, Some((&"main".into(), "Fix login")), None);
         side_of_main(&mut a, &m);
         assert_eq!((a.agent.as_deref(), a.model.as_deref(), a.effort.as_deref()), (Some("claude"), Some("opus"), Some("high")));
         assert_eq!((a.account.as_deref(), a.cwd.as_deref(), a.worktree), (Some("work"), Some("/w/app"), None));
+        assert_eq!((a.mode, o_of(&a).get("ownMode")), (Some(wisp_runtime_api::model::Mode::Auto), None));
         assert_eq!(a.connectors, ["linear"]);
         let o = &a.ext["wisp.runtime"];
         assert_eq!(o["connectors"], serde_json::json!({ "docs": { "command": "d" } }));

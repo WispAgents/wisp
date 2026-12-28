@@ -18,7 +18,7 @@ const WEEK: i64 = 7 * 24 * 60 * 60 * 1000;
 /// extras, a /btw, Allow-always grants, a held queue's marks, side proposals and the applied ones its agent has yet to hear of), or the task's place among others (a side discussion's
 /// main task, a compare's group, a crew job, a pin). Everything else is the task's setup and carries over: its spec and
 /// the connectors it names, a formula's connector overlay, its subagents, variant, brief, `heldTo`, `startedBy`, cap.
-const NOT_FORKED: [&str; 34] = [
+const NOT_FORKED: [&str; 35] = [
     "rewinding",
     "rewound",
     "resumeFrom",
@@ -34,6 +34,7 @@ const NOT_FORKED: [&str; 34] = [
     "rerun",
     "readOnly",
     "sideOf",
+    "sideStands",
     "forkOf",
     "proposals",
     "sideApplied",

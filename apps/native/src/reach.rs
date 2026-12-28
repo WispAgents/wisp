@@ -23,6 +23,8 @@ pub(crate) struct Going {
     pub extra: crate::compose::Extra,
     pub anyway: bool,
     pub n: u64,
+    /// it starts a side discussion of the task, which goes on
+    pub side: bool,
 }
 
 /// A project's remote is good for this long once fetched.
@@ -132,6 +134,7 @@ impl App {
             extra: self.extra.clone(),
             anyway: self.past.anyway,
             n: self.past.n,
+            side: false,
         };
         let (here, n) = (path.to_owned(), self.past.n);
         let came = Then::new(move |me: &mut Self, r: Result<Value, String>| {

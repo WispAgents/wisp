@@ -477,25 +477,21 @@ fn inside(app: &App, field: Option<El>, bar: El, has: f32, l: &Look) -> El {
         .children(app.pieces.iter().filter(|p| p.silent()).map(super::piece::hidden))
 }
 
-/// A box with nothing to pick: what's sent from it runs as the task beside it does.
-pub fn plain(app: &App, words: El, empty: bool, l: &Look) -> El {
-    let send = send_button(app, false, empty, l).key("side-ask").on_press(|s: &mut App| s.send_side());
-    let bar = row().key("side-ask-bar").w_full().h(32.0).center_y().child(el().grow(1.0)).child(send);
-    shell(app, "side-ask-box", l).child(row().w_full().px(8.0).child(super::tall("side-ask-in", 160.0, words).w_full())).child(bar)
-}
-
-/// The box of a task beside another: the same one, narrower. What's picked in it is for that task.
+/// The box of the Side tab: a task beside another, or one not started yet (`id` is where its words are kept). What's
+/// picked in it is for that task.
 pub fn small(app: &App, id: &str, l: &Look) -> El {
     let Some(d) = app.drafts.get(id) else { return el() };
-    let (of, me) = (id.to_owned(), id.to_owned());
-    let (t, empty) = (&l.t, d.text.trim().is_empty());
+    let new = crate::beside::about(id).is_some();
+    let (of, me, into) = (id.to_owned(), id.to_owned(), id.to_owned());
+    let t = &l.t;
+    let empty = d.text.trim().is_empty() && app.files.get(id).is_none_or(Vec::is_empty);
     let o = app.open_of(id);
     let (working, asked) = (o.is_some_and(|o| o.running().is_some()), o.is_some_and(|o| o.ask().is_some()));
     // the panel is as wide as you pull it: with less room each is said by its mark
     let has = l.width - l.side - 48.0 - app.shape.prompt.more();
-    let hint = follow_hint(app, asked, working, app.queues(id), has);
-    let words = text_input(d, app.shape.prompt.typed())
-        .key("side-prompt")
+    let hint = if new { "Ask on the side".to_owned() } else { follow_hint(app, asked, working, app.queues(id), has) };
+    let words = dictate::heard(text_input(d, app.shape.prompt.typed()), app, id, l)
+        .key(app.field_of(id))
         .spellcheck(app.spells)
         .label(hint.clone())
         .placeholder(hint, t.mut_)
@@ -505,39 +501,80 @@ pub fn small(app: &App, id: &str, l: &Look) -> El {
         .wrap()
         .min_h(app.shape.prompt.least().min(160.0))
         .on_edit_opt(move |s: &mut App| s.drafts.get_mut(&of))
-        .on_submit(|s: &mut App, _: &mut rune::Tx| s.send_beside());
+        .on_input_paste(move |s: &mut App, c: &rune::ClipboardContent, _: &mut rune::Tx| {
+            (!c.files().is_empty() || c.image().is_some()) && s.pasted_in(&into, c)
+        })
+        .on_submit(move |s: &mut App, _: &mut rune::Tx| if new { s.send_side() } else { s.send_beside() });
     let run = app.run_of(id);
     let (agent, model) = app.named(&run.agent, &run.model);
-    let mode = mode_name(app.task(id).map_or("", |t| s(t, "mode")));
+    let mode_now = app.mode_of(id);
+    let mode = mode_name(&mode_now);
     let named = if model.is_empty() { agent } else { model };
     let (model_named, mode_named) = (bar_needs(&named, &[]) + MARK <= has, bar_needs(&named, &[mode]) <= has);
     let taken = [if model_named { bar_needs(&named, &[]) } else { 120.0 + MARK }, if mode_named { letters_of(mode) } else { MARK }];
-    // no + and no microphone in this one
-    let theirs = super::in_box::buttons(app, has + 72.0 - taken.iter().sum::<f32>(), true, l);
+    let theirs = super::in_box::buttons(app, has - taken.iter().sum::<f32>(), true, l);
     let logo = crate::logos::of(&run.agent, t).unwrap_or((&icons::CREW, t.mut_));
     let open = |pop: Pop| move |s: &mut App, tx: &mut rune::Tx| s.open_for(crate::goes::Goes::Side, pop, tx);
+    let talk = id.to_owned();
+    let mic = app
+        .mic
+        .then(|| icon_button("side-mic", &icons::MIC, "Dictate", l).shrink_by(0.0).on_press(move |s: &mut App| s.dictate_for(&talk)));
     let bar = row()
         .key("side-bar")
         .w_full()
         .h(32.0)
         .gap(4.0)
         .center_y()
+        .child(icon_button("side-plus", &icons::PLUS, "Add files and more", l).on_press(open(Pop::Plus)))
         .child(picker("side-agent", logo, named, model_named, Pop::Agent, l).on_press(open(Pop::Agent)))
         .child(picker("side-mode", (&icons::SHIELD, t.mut_), mode.to_owned(), mode_named, Pop::Mode, l).on_press(open(Pop::Mode)))
         .children(theirs)
-        .children(
-            super::in_box::more(app, true)
-                .then(|| icon_button("side-plus", &icons::PLUS, "More for this box", l).on_press(open(Pop::Plus))),
-        )
         .child(el().grow(1.0))
-        .child(
-            send_button(app, working && empty, empty, l)
-                .key("side-send")
-                .on_press(move |s: &mut App| if working && empty { s.ask_stop(&me) } else { s.send_beside() }),
-        );
+        .children(mic)
+        .child(send_button(app, working && empty, empty, l).key("side-send").on_press(move |s: &mut App| match (new, working && empty) {
+            (true, _) => s.send_side(),
+            (_, true) => s.ask_stop(&me),
+            _ => s.send_beside(),
+        }));
+    let bar = dictate::bar(app, id, has, false, l).unwrap_or(bar);
     let field = super::tall("side-in", 160.0, words).w_full();
     let how = (working && !asked).then(|| row().w_full().justify_end().pb(4.0).child(steers(app, id, l)));
-    col().w_full().children(how).child(shell(app, "side-box", l).child(row().w_full().px(8.0).child(field)).child(bar))
+    let place = side_place(app, id, new, l);
+    let files = files(app, id, l).map(|f| row().w_full().px(8.0).child(f));
+    let b = shell(app, "side-box", l).child(row().w_full().px(8.0).child(field)).children(files).child(bar);
+    col().w_full().children(place).children(how).children(dictate::took(app, id, l)).child(side_drops(b))
+}
+
+/// Over the box: the computer a new one runs on, to pick; for one that's there, only when it isn't its task's.
+fn side_place(app: &App, id: &str, new: bool, l: &Look) -> Option<El> {
+    let to = app.goes_on(id);
+    let lead = app.task(id).map(|t| s(t, "parentId"));
+    if !new && lead.is_none_or(|p| app.place_of(p) == to) {
+        return None;
+    }
+    let name = if to == Place::Here { app.home_name() } else { app.name_of(&to) };
+    let i = (if to == Place::Here { &icons::PC } else { &icons::CLOUD }, l.t.mut_);
+    let line = row().key("side-where").w_full().px(8.0).pb(4.0).center_y();
+    if new {
+        let open = |s: &mut App, tx: &mut rune::Tx| s.open_for(crate::goes::Goes::Side, Pop::Place, tx);
+        return Some(line.child(low(picker("side-place", i, name, true, Pop::Place, l), l).on_press(open)));
+    }
+    let said = text(format!("On {}", said_inside(&name))).font(theme::small()).color(l.t.mut_).truncate();
+    Some(line.px(16.0).gap(8.0).child(ic(i.0, 14.0, i.1)).child(said))
+}
+
+/// What's let go over the Side tab's box goes with it, not with the page's.
+fn side_drops(b: El) -> El {
+    #[cfg(any(target_arch = "wasm32", target_os = "ios"))]
+    return b.on_drop_file_handles(|s: &mut App, l: &[rune::FileHandle], _: &mut rune::Tx| {
+        s.dropping = 0;
+        s.attach_beside(l.to_vec());
+    });
+    #[cfg(not(any(target_arch = "wasm32", target_os = "ios")))]
+    b.on_drop_files(|s: &mut App, paths: &[std::path::PathBuf], _: &mut rune::Tx| {
+        s.dropping = 0;
+        s.attach_beside(paths.iter().map(|p| rune::FileHandle::from_path(p.clone())).collect());
+    })
 }
 
 /// What a box says before you write in it, on a task that's there already. An agent that asks something is answered: no
@@ -623,12 +660,12 @@ fn part(key: &str, i: &'static Icon, name: &str, what: El, off: impl Fn(&mut App
 }
 
 /// The files that go with it, each with its way out.
-fn files(app: &App, l: &Look) -> Option<El> {
+fn files(app: &App, key: &str, l: &Look) -> Option<El> {
     let t = &l.t;
-    let files = app.files.get(app.draft_key()).filter(|f| !f.is_empty())?;
+    let files = app.files.get(key).filter(|f| !f.is_empty())?;
     let mut r = row().key("files").w_full().gap(6.0).flex_wrap();
     for f in files {
-        let n = f.n;
+        let (n, of) = (f.n, key.to_owned());
         let mark = if f.sent.is_some() { ic(&icons::CLIP, 14.0, t.mut_) } else { super::at_work(12.0, l) };
         r = r.child(
             row()
@@ -650,7 +687,7 @@ fn files(app: &App, l: &Look) -> Option<El> {
                         .size(24.0, 24.0)
                         .center()
                         .child(ic(&icons::X, 12.0, t.mut_))
-                        .on_press(move |s: &mut App| s.detach(n)),
+                        .on_press(move |s: &mut App| s.detach_in(&of, n)),
                 ),
         );
     }
@@ -660,7 +697,7 @@ fn files(app: &App, l: &Look) -> Option<El> {
 pub fn with_it(app: &App, l: &Look) -> Vec<El> {
     let t = &l.t;
     let mut v = Vec::new();
-    v.extend(files(app, l));
+    v.extend(files(app, app.draft_key(), l));
     if app.commented() {
         for (i, c) in app.comments.get(app.draft_key()).into_iter().flatten().enumerate() {
             let c2 = c.clone();
@@ -742,8 +779,8 @@ pub fn pick_files(tx: &mut rune::Tx) {
         .item(rune::PopupItem::new("camera", "Take a picture"))
         .item(rune::PopupItem::new("files", "Files"));
     tx.popup_menu(menu, "attach", move |a: &mut App, picked, tx| match picked {
-        Some("photos") => crate::pick::photos(tx),
-        Some("camera") => a.take_picture(),
+        Some("photos") => crate::pick::photos(tx, App::attach_picked),
+        Some("camera") => a.take_picture(App::attach_picked),
         Some("files") => files(tx),
         _ => {}
     });

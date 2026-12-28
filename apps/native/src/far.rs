@@ -21,6 +21,7 @@ pub struct Far {
 impl App {
     /// The computer this task lives on, None for this one.
     pub fn machine_of(&self, task: &str) -> Option<&str> {
+        let task = crate::beside::about(task).unwrap_or(task);
         self.task(task).map(|t| s(t, FROM)).filter(|m| !m.is_empty())
     }
 
