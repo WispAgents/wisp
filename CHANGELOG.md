@@ -17,6 +17,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   computer it starts from what's pushed and is told how the task stands, the task itself goes on, and the discussion stays in the
   task's Side tab. A mode you pick for a side discussion is now the one it runs in: it always ran in its task's. The box of one
   that's already there takes files and dictation too. In the app on computers and phones, and in the browser.
+- **Full auto shows you what Claude Code still asks about.** Claude Code has safety checks of its own that ask for your yes even in
+  Full auto. wisp refused those without a word; now they're the same card as in Edits: *Allow*, *Always allow in this task* or
+  *Deny*. Unanswered for 30 minutes, the call is denied and the task carries on. Agents no longer send you to an Allow & retry button
+  that isn't there. The card, in Edits too, shows the agent's own command and not the script wisp puts around it.
 - **A file in an answer looks like something to press, and opens beside the conversation.** The files an answer names, the ones
   it changed and its diffs are rows with an icon, the file's name and an arrow. Pressing one opens it in a tab of the side panel;
   it used to go to Review. When the task changed the file, *File* and *Diff* at the top of the tab switch between the two. A diff
@@ -35,6 +39,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **What you press answers at once.** A suggested follow-up, an option or a next step is your message in the conversation the moment
+  you press it; it used to wait a second or two for the wisp, with nothing on screen. So is what you send from the box to a task at
+  rest. If it's refused, the suggestion is back and the reason is said.
+- **No press is silent, or runs twice.** Stop says *Stopping*, a goal's buttons and the ones on a proposed change dim, the queue is
+  as you left it before the wisp says so, an answer given on Home is marked as sent, switches move as you press them, and anything
+  else that takes longer than a blink says *One moment*. In the app on computers and phones, and in the browser. The terminal app
+  says it when you answer a question, send a queued message now, fork, or run a `/` command.
+- A refused *Import as a task* or reply to a crew member keeps what you had, and a refused *Don't* on a secret says so.
+- **Attach files opens the file window again** in the app on Mac, Windows and Linux. The + menu said *Files couldn't be opened*, and
+  choosing a project's folder or saving a file didn't work either. Dropping files on the window always did.
 - **Flowcharts and Mermaid diagrams are drawn again.** A `mermaid` block in an answer or a document showed its code, and an
   agent's flow was a list of lines. Both are diagrams now, in your theme's colours, and pressing one opens it over the window, where
   you can zoom. In the app on computers and phones, and in the browser.

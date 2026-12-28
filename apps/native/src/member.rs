@@ -498,7 +498,7 @@ impl App {
     fn kit_here(&mut self, id: &str) {
         let Some(m) = self.member(id) else { return };
         let of = id.to_owned();
-        let done = Then::new(move |a: &mut Self, r: Result<Value, String>| {
+        let done = move |a: &mut Self, r: Result<Value, String>| {
             let list = match r {
                 Ok(v) => v.as_array().cloned().unwrap_or_default(),
                 Err(e) => return a.say(e),
@@ -533,8 +533,9 @@ impl App {
                 sheet = sheet.with(field(&format!("k{i}"), s(x, "name"), Kind::Switch).hint(says));
             }
             a.sheet = Some(sheet);
-        });
-        self.link.cmd("crew.kit", json!({ "cwd": s(m, "cwd") }), For::Then(done));
+        };
+        let args = json!({ "cwd": s(m, "cwd") });
+        self.then_told_for(id, "", "crew.kit", args, done);
     }
 
     /// The files a job proposed: kept, or let go.
@@ -568,6 +569,11 @@ impl App {
         }
         b["id"] = json!(id);
         self.link.cmd("crew.update", b, For::CrewMoved);
+        // off the page as it's pressed: a refusal reads the crew again
+        let offers = self.crew.iter_mut().find(|m| s(m, "id") == id).and_then(|m| m["offers"].as_array_mut());
+        if let Some(o) = offers.and_then(|l| l.iter_mut().find(|o| s(o, "id") == offer)) {
+            o["state"] = json!(if take { "taken" } else { "dismissed" });
+        }
     }
 
     /// What one proposed file says, before it's kept.
@@ -680,12 +686,12 @@ impl App {
     /// They look around now, without waiting for their time.
     pub fn check_in(&mut self, id: &str) {
         let name = self.member(id).map_or("They", |m| s(m, "name")).to_owned();
-        let done = Then::new(move |a: &mut Self, r: Result<Value, String>| match r {
+        let done = move |a: &mut Self, r: Result<Value, String>| match r {
             Ok(v) if v.get("queued") == Some(&json!(true)) => a.say(format!("{name} is busy. It's next")),
             Ok(_) => a.say(format!("{name} is on it")),
             Err(e) => a.say(e),
-        });
-        self.link.cmd("crew.checkin", json!({ "id": id }), For::Then(done));
+        };
+        self.then_told("", "crew.checkin", json!({ "id": id }), done);
     }
 
     /// One member, or the whole crew, for someone else's wisp: a link, a file or its words.

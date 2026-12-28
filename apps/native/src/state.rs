@@ -422,6 +422,11 @@ pub struct App {
     pub taking: Option<String>,
     /// tasks set going again a moment ago: their card has nothing left to press
     pub trying: BTreeMap<String, (String, Instant)>,
+    /// what was pressed and isn't answered yet, and how many were
+    pub going: Vec<crate::going::Going>,
+    /// the tasks told to stop
+    pub stopping: BTreeMap<String, Instant>,
+    pub pressed: u64,
     /// the held run you skipped, and when that can't be undone any more
     pub skipping: Option<(String, Instant)>,
     /// a letter pressed outside any field, waiting to be a key or the start of a message
@@ -937,6 +942,9 @@ impl App {
             taking: None,
             held: None,
             trying: BTreeMap::new(),
+            going: Vec::new(),
+            stopping: BTreeMap::new(),
+            pressed: 0,
             skipping: None,
             focus: None,
             glide: None,
@@ -1359,7 +1367,7 @@ impl App {
         // in a browser a diagram is laid out aside, and is here once this has gone up
         let laid = rune_kit::mermaid::web_ready_generation();
         let drew = std::mem::replace(&mut self.laid, laid) != laid;
-        let late = self.past.gone_late(now_ms());
+        let late = self.past.gone_late(now_ms()) | self.one_moment();
         self.hear(news) || far || web || old || flip || late || carded || uses || pasted || drew
     }
 
@@ -1646,6 +1654,7 @@ impl App {
         if let For::Created(n, _) | For::Sent(n, ..) = &why {
             let task = if let For::Sent(_, id, _) = &why { id.as_str() } else { "" };
             self.past.answered(*n, task);
+            self.soon_answered(*n, task, &r);
         }
         match (why, r) {
             (For::Agents, Ok(v)) => {
@@ -1755,6 +1764,20 @@ impl App {
         }
     }
 
+    /// What was asked on the side is answered: it takes the place of the question.
+    fn aside_came(&mut self, id: &str, q: &str, r: Result<Value, String>) {
+        let left = self.kept.iter_mut().map(|(t, _)| t);
+        for o in self.open.as_mut().into_iter().chain(left).filter(|o| o.task == id) {
+            if let Some(i) = o.asked.iter().position(|x| s(x, "id").is_empty() && s(x, "question") == q) {
+                o.asked.remove(i);
+            }
+            o.asked.extend(r.as_ref().ok().cloned());
+        }
+        if let Err(e) = r {
+            self.say(e);
+        }
+    }
+
     /// What the crew, the plans, the settings and the prompt's lists asked for.
     fn page_came(&mut self, why: For, r: Result<Value, String>) {
         match (why, r) {
@@ -1795,13 +1818,9 @@ impl App {
                 }
             }
             (For::Names(k), Err(_)) => drop(self.names.remove(&k)),
-            (For::Aside(id), Ok(v)) => {
-                if let Some(o) = self.open.as_mut().filter(|o| o.task == id) {
-                    o.asked.push(v);
-                }
-            }
+            (For::Aside(id, q), r) => self.aside_came(&id, &q, r),
             (For::TakeOver(id), Ok(v)) if self.page == Page::Task(id.clone()) => self.run_here(s(&v, "command")),
-            (For::Aside(_) | For::Restored | For::TakeOver(_), Err(e)) => self.say(e),
+            (For::Restored | For::TakeOver(_), Err(e)) => self.say(e),
             (For::Restored, Ok(v)) => {
                 self.panel.seen = Value::Null;
                 self.read_panel();
@@ -2037,6 +2056,9 @@ impl App {
         for b in self.talks.values_mut().chain(self.tiles.seats.values_mut()) {
             reread(&b.t, &mut b.turns, &mut b.dirty);
         }
+        if !self.past.soon.is_empty() {
+            self.soon_came();
+        }
     }
 
     /// A task leaves Home and the sidebar at once; the wisp hears about it after, and Undo puts it back.
@@ -2213,14 +2235,6 @@ impl App {
         self.say(format!("Settled {} tasks. They're in Settled if you want one back", ids.len()));
     }
 
-    pub fn answer(&self, id: &str, ask: Option<&str>, text: &str) {
-        let why = For::Sent(0, id.to_owned(), String::new());
-        match ask {
-            Some(ask) => self.on(id).cmd("runtime.answer", json!({ "id": id, "text": text, "askId": ask }), why),
-            None => self.on(id).cmd("runtime.followUp", json!({ "id": id, "text": text }), why),
-        }
-    }
-
     /// Stops it, once you know what else that stops.
     pub fn ask_stop(&mut self, id: &str) {
         let live = self.kids.get(id).into_iter().flatten().filter(|k| self.task(k).is_some_and(|t| s(t, "state") == "running")).count();
@@ -2233,8 +2247,19 @@ impl App {
         self.sure(title, &note, "Stop", move |s| s.stop(&id));
     }
 
-    pub fn stop(&self, id: &str) {
-        self.on(id).cmd("runtime.stop", json!({ "id": id }), For::Other);
+    pub fn stop(&mut self, id: &str) {
+        if self.is_stopping(id) {
+            return;
+        }
+        self.stopping.insert(id.to_owned(), Instant::now());
+        self.link.wake_in(crate::ends::TRIES.as_secs() + 1);
+        let me = id.to_owned();
+        self.then(id, "runtime.stop", json!({ "id": id }), move |a, r| {
+            if let Err(e) = r {
+                a.stopping.remove(&me);
+                a.say(e);
+            }
+        });
     }
 
     /// The names of an agent and its model as people write them.

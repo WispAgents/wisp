@@ -137,3 +137,28 @@ async fn a_newer_question_replaces_the_waiting_one_and_says_so_but_never_an_appr
     assert_eq!(open_ask(&r, id.as_str()).await.as_deref(), Some(second.as_str()), "the question comes onto the card next");
     open("approvals-questions");
 }
+
+/// wisp's Bash hook puts a command in a script of its own, and Claude Code asks about the script: the card shows the
+/// command the agent called, and what runs is the script. One the call's step doesn't hold is shown as it was sent.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_approval_shows_the_agents_command_not_wisps_script_around_it() {
+    let r = rig_with(Recorder::default()).await;
+    let id = r.rt.create(StartArgs { prompt: "stream approvals-own x".into(), cwd: Some(tmp()), ..StartArgs::default() }).await.unwrap().id;
+    open("approvals-own");
+    open("approvals-own.tool");
+    until("the call's step", || async { rows(&r, id.as_str()).await.iter().any(|x| x.contains("npm test")) }).await;
+    let script = |c: &str| format!("# wisp: long output goes to a file\n{{\n{c}\n}} > \"$f\"");
+    for (command, whole) in [("npm test", false), ("npm publish", true)] {
+        let input = json!({ "command": script(command) });
+        let a = ApprovalArgs { id: id.clone(), tool: "Bash".into(), input: input.clone(), tool_use_id: Some("c1".into()) };
+        let rt = r.rt.clone();
+        let asked = tokio::spawn(async move { rt.approval(a).await.unwrap() });
+        until("its card", || async { open_ask(&r, id.as_str()).await.is_some() }).await;
+        let ask = r.rt.get(id.as_str()).await.unwrap().ext["wisp.runtime"]["ask"].clone();
+        let detail = ask["permission"]["detail"].as_str().unwrap();
+        assert!(detail.contains(command) && detail.contains("# wisp: ") == whole, "{command}: {ask}");
+        r.rt.answer(&id, "Allow", None).await.unwrap();
+        assert_eq!(asked.await.unwrap(), json!({ "behavior": "allow", "updatedInput": input }));
+    }
+    open("approvals-own.end");
+}

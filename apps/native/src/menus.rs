@@ -310,7 +310,8 @@ impl App {
             "lean-follow" | "lean-on" | "lean-off" => {
                 let to = what.trim_start_matches("lean-");
                 let a = if to == "follow" { json!({ "id": id }) } else { json!({ "id": id, "lean": to }) };
-                self.on(id).cmd("runtime.setLean", a, For::Said("From its next run on".to_owned()));
+                self.say("From its next run on".to_owned());
+                self.on(id).cmd("runtime.setLean", a, For::Other);
             }
             "report" => {
                 let Some(t) = self.task(id) else { return };
@@ -324,7 +325,10 @@ impl App {
             "pin" => self.mark(id, "pinned", "runtime.pin"),
             "unread" => self.mark(id, "unread", "runtime.markRead"),
             "recipe" => self.keep_prompt(id),
-            "again" => self.on(id).cmd("runtime.spec", json!({ "id": id }), For::Again(id.to_owned())),
+            "again" => {
+                self.say("Reading what it was asked".to_owned());
+                self.on(id).cmd("runtime.spec", json!({ "id": id }), For::Again(id.to_owned()));
+            }
             "fork" => self.fork(id, None),
             "activity" => {
                 self.go(Page::Task(id.to_owned()));
@@ -353,20 +357,27 @@ impl App {
             "copy-branch" => self.copied(copy("branch"), "the branch", tx),
             "copy-folder" => self.copied(copy("cwd"), "the folder", tx),
             "copy-id" => self.copied(id.to_owned(), "the task's ID", tx),
-            "copy-resume" => self.on(id).cmd("runtime.resumeCommand", json!({ "id": id }), For::Resume),
+            "copy-resume" => {
+                self.say("Getting the command".to_owned());
+                self.on(id).cmd("runtime.resumeCommand", json!({ "id": id }), For::Resume);
+            }
             "share" => self.share(id, false),
             "adopt" => self.adopt(id, tx),
             "terminal" => {
                 // the terminal app Settings names, on this computer; the shell beside the task otherwise
                 if self.is_here(id) && !matches!(self.conf("terminal.terminal").as_str(), None | Some("" | "wisp")) {
+                    self.say("Opening its terminal".to_owned());
                     return self.on(id).cmd("runtime.terminal", json!({ "id": id, "app": true }), For::Said(String::new()));
                 }
                 self.go(Page::Task(id.to_owned()));
+                self.say("Opening its terminal".to_owned());
                 self.on(id).cmd("runtime.resumeCommand", json!({ "id": id }), For::TakeOver(id.to_owned()));
             }
             "folder" => self.reveal(&copy("cwd"), tx),
             "prompt-there" => {
-                self.on(id).cmd("terminal.app.open", json!({ "cwd": copy("cwd"), "argv": [] }), For::Said(String::new()));
+                let a = json!({ "cwd": copy("cwd"), "argv": [] });
+                self.say("Opening a terminal".to_owned());
+                self.on(id).cmd("terminal.app.open", a, For::Said(String::new()));
             }
             "editor" => self.edit_at(&copy("cwd"), 0, tx),
             "browser" => {
@@ -426,7 +437,7 @@ impl App {
         self.on(id).cmd(cmd, json!({ "id": id, name: now }), For::Moved(id.to_owned(), Box::new(was)));
     }
 
-    fn set_row(&mut self, id: &str, name: &str, v: Value) {
+    pub(crate) fn set_row(&mut self, id: &str, name: &str, v: Value) {
         if let Some(o) = self.tasks.rows.get_mut(id).and_then(Value::as_object_mut) {
             o.insert(name.to_owned(), v);
         }
@@ -512,6 +523,7 @@ impl App {
                 self.say("Deleted".to_owned());
             }
             Some(Ask::Restore(id, turn)) => {
+                self.say("Putting the files back".to_owned());
                 self.on(&id).cmd("git.restoreTurn", json!({ "id": id, "turn": turn }), For::Restored);
             }
             Some(Ask::Remove(id)) => {

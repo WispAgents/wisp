@@ -83,7 +83,7 @@ impl App {
             side: false,
         };
         self.off(id, text);
-        self.set_out(id, name, path, going);
+        self.fetch_from(id, name, path, going);
         true
     }
 
@@ -116,7 +116,7 @@ impl App {
             };
             return self.files_along(from, to, lead.to_owned(), String::new(), 0, going);
         }
-        self.set_out(lead, name, path, going);
+        self.fetch_from(lead, name, path, going);
     }
 
     /// It begins there, beside the task it's about.
@@ -142,7 +142,7 @@ impl App {
     }
 
     /// Asks where the project comes from, then gets it there.
-    fn set_out(&mut self, id: &str, name: String, path: String, going: Going) {
+    fn fetch_from(&mut self, id: &str, name: String, path: String, going: Going) {
         let (to, place) = (going.place.clone(), self.name_of(&going.place));
         self.say(format!("Getting {name} ready on {place}"));
         let (me, n, cwd) = (id.to_owned(), going.n, path.clone());

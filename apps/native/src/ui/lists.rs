@@ -209,7 +209,7 @@ pub fn soon(app: &App) -> Vec<Soon> {
 
 impl App {
     /// Changes one thing that's coming up. The list is read again: a refusal leaves it as it was.
-    fn soon_edit(&self, key: &str, task: &str, change: &Value) {
+    fn soon_edit(&mut self, key: &str, task: &str, change: &Value) {
         let (mut args, cmd) = if task.is_empty() {
             (json!({ "id": key }), "later.editPlan")
         } else {
@@ -219,6 +219,7 @@ impl App {
             // a plan of its own holds a prompt, a task's holds the words it's sent
             args[if k == "text" && task.is_empty() { "prompt" } else { k.as_str() }] = v.clone();
         }
+        self.say("Changing it".to_owned());
         self.on(task).cmd(
             cmd,
             args,
@@ -260,7 +261,8 @@ impl App {
                     } else {
                         ("later.cancel", json!({ "sessionId": t, "item": k }))
                     };
-                    a.on(&t).cmd(cmd, args, For::Said("Cancelled".to_owned()));
+                    a.say("Cancelled".to_owned());
+                    a.on(&t).cmd(cmd, args, For::Other);
                     a.plans.retain(|p| s(p, "id") != k);
                 }
                 _ => {}

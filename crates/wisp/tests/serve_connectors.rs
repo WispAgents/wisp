@@ -502,9 +502,9 @@ async fn the_approve_tool_claude_is_told_to_use_is_listed_to_its_task() {
 }
 
 /// ADR-0243: Claude Code's `AskUserQuestion` in Full auto comes to `approve` and is shown as wisp's question card; the
-/// answers go back in the tool's own input. What else it asks about there is refused, with no card.
+/// answers go back in the tool's own input. ADR-0301: what else it asks about there is the live approval card, and Allow lets it run.
 #[tokio::test(flavor = "multi_thread")]
-async fn claudes_own_question_in_full_auto_is_wisps_card_and_anything_else_is_refused() {
+async fn in_full_auto_claudes_own_question_is_wisps_card_and_what_it_still_asks_about_is_an_approval() {
     let dir = temp("serve-connectors-question");
     let rec = dir.join("rec");
     std::fs::create_dir_all(&rec).unwrap();
@@ -533,20 +533,31 @@ async fn claudes_own_question_in_full_auto_is_wisps_card_and_anything_else_is_re
             serde_json::from_str::<Value>(v["result"]["content"][0]["text"].as_str().unwrap_or_else(|| panic!("{v}"))).unwrap()
         }
     };
-    let no = call(json!({ "tool_name": "Write", "input": { "file_path": ".git/config" } })).await;
-    assert_eq!(no["behavior"], "deny", "{no}");
+    let card = async || {
+        let at = std::time::Instant::now();
+        loop {
+            let t = api.cmd("runtime.get", json!({ "id": id })).await;
+            if t["ext"]["wisp.runtime"]["ask"].is_object() {
+                break t["ext"]["wisp.runtime"]["ask"].clone();
+            }
+            assert!(at.elapsed() < std::time::Duration::from_secs(20), "its card: {t}");
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+    };
+    let write = json!({ "file_path": ".git/config", "content": "x" });
+    for (answer, behavior) in [("Deny", "deny"), ("Allow", "allow")] {
+        let asked = tokio::spawn(call(json!({ "tool_name": "Write", "input": write })));
+        let ask = card().await;
+        assert_eq!(ask["options"], json!(["Allow", "Always allow in this task", "Deny"]), "{ask}");
+        assert!(ask["permission"].is_object(), "an approval: {ask}");
+        api.cmd("runtime.answer", json!({ "id": id, "text": answer, "askId": ask["id"] })).await;
+        let got = asked.await.unwrap();
+        assert_eq!(got["behavior"], behavior, "{got}");
+    }
 
     let input = json!({ "questions": [{ "question": "Which tone?", "header": "Tone", "options": [{ "label": "Formal", "description": "polite" }, { "label": "Casual" }] }] });
     let asked = tokio::spawn(call(json!({ "tool_name": "AskUserQuestion", "input": input })));
-    let at = std::time::Instant::now();
-    let ask = loop {
-        let t = api.cmd("runtime.get", json!({ "id": id })).await;
-        if t["ext"]["wisp.runtime"]["ask"].is_object() {
-            break t["ext"]["wisp.runtime"]["ask"].clone();
-        }
-        assert!(at.elapsed() < std::time::Duration::from_secs(20), "its card: {t}");
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-    };
+    let ask = card().await;
     assert_eq!(ask["options"], json!(["Formal", "Casual"]));
     assert!(
         ask["question"].as_str().unwrap().contains("- Formal: polite") && ask["permission"].is_null(),

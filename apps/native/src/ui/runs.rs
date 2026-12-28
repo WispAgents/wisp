@@ -167,9 +167,13 @@ impl App {
         m = m.item(PopupItem::new("keep", "Save it as a workflow").enabled(!known)).item(PopupItem::new("copy", "Copy everything it did"));
         let (on, run) = (on.to_owned(), run.clone());
         tx.popup_menu(m, format!("run-m-{id}").as_str(), move |a: &mut Self, picked, tx| match picked {
-            Some("stop") => a.on(&on).cmd("workflows.stop", json!({ "id": id }), For::Said("Stopping".to_owned())),
+            Some("stop") => {
+                a.say("Stopping".to_owned());
+                a.press(&on, "workflows.stop", json!({ "id": id }), "");
+            }
             Some("again") => {
                 let args = json!({ "name": s(&run, "workflow"), "spec": run["spec"], "inputs": run["inputs"], "project": run["project"] });
+                a.say("Starting it again".to_owned());
                 a.then(&on, "workflows.run", args, |a, r| match r {
                     Ok(v) => a.go(Page::Task(s(&v, "id").to_owned())),
                     Err(e) => a.say(e),
@@ -177,13 +181,16 @@ impl App {
             }
             Some("why") => a.go(Page::Trace(on.clone(), id.clone())),
             Some("keep") => a.keep_flow(&run, tx),
-            Some("copy") => a.then(&on, "workflows.export", json!({ "id": id }), |a, r| match r {
-                Ok(v) => {
-                    a.clip = serde_json::to_string_pretty(&v).ok();
-                    a.say("Copied".to_owned());
-                }
-                Err(e) => a.say(e),
-            }),
+            Some("copy") => {
+                a.say("Copying".to_owned());
+                a.then(&on, "workflows.export", json!({ "id": id }), |a, r| match r {
+                    Ok(v) => {
+                        a.clip = serde_json::to_string_pretty(&v).ok();
+                        a.say("Copied".to_owned());
+                    }
+                    Err(e) => a.say(e),
+                });
+            }
             _ => {}
         });
     }
@@ -418,8 +425,7 @@ fn factory(app: &App, on: &str, f: &Value, l: &Look) -> El {
         if l.phone { bits = vec![format!("R{round}")] } else { bits.push(format!("r{round}")) }
     }
     let name = if s(f, "name") == "default" { "Factory" } else { s(f, "name") };
-    let id = on.to_owned();
-    let why = id.clone();
+    let why = on.to_owned();
     let mut end = vec![act("factory-why", "What it did", l).on_press(move |s: &mut App| {
         s.reads.insert(super::rounds::READ.to_owned(), crate::desk::Read::default());
         s.then(&why, "factory.why", json!({ "id": why }), |s, r| s.read_came(super::rounds::READ, r));
@@ -428,10 +434,7 @@ fn factory(app: &App, on: &str, f: &Value, l: &Look) -> El {
     // what it asks can be answered with it
     let asked = app.open_of(on).and_then(wisp_view::model::Transcript::ask).is_some_and(|a| a.options.iter().any(|x| x == "Stop"));
     if live && !(asked && s(f, "state") == "waiting") {
-        end.push(
-            act("factory-stop", "Stop", l)
-                .on_press(move |s: &mut App| s.on(&id).cmd("factory.stop", json!({ "id": id }), For::Said("Stopping".to_owned()))),
-        );
+        end.push(super::parts::runs(app, act("factory-stop", "Stop", l), on, "factory.stop", json!({ "id": on }), "Stopping"));
     }
     let mut c = col().key("factory").mx(-12.0).mt(12.0).child(head("factory-top", name, &bits.join(", "), end, l));
     for x in list(f, "stations") {

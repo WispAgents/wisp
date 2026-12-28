@@ -7,7 +7,6 @@ use wisp_view::model::s;
 
 use super::{Look, ago, button, dot, ic, key_hint};
 use crate::icons;
-use crate::link::For;
 use crate::panel::{Item, Keep, Stand, Tab, ship_items};
 use crate::state::{App, Page, Pop};
 use crate::theme;
@@ -257,8 +256,7 @@ fn goal_open(app: &App, id: &str, g: &Value, l: &Look) -> El {
         });
     }
     let act = |k: &'static str, name: &str, cmd: &'static str| {
-        let id = id.to_owned();
-        button(k, name, false, l).on_press(move |s: &mut App| s.on(&id).cmd(cmd, json!({ "id": id }), For::Other))
+        super::parts::runs(app, button(k, name, false, l), id, cmd, json!({ "id": id }), "")
     };
     let mut r = row().w_full().flex_wrap().mt(8.0).gap(8.0);
     match s(g, "status") {
@@ -451,18 +449,20 @@ pub fn now(t: &Value, doing: Option<(String, String)>, l: &Look) -> Option<El> {
     }
     let (words, steps) = doing.unwrap_or_else(|| (super::home::first_line(s(t, "live")), String::new()));
     let words = if words.is_empty() { "Thinking".to_owned() } else { words };
-    Some(
-        row()
-            .key("now")
-            .w_full()
-            .min_h(24.0)
-            .mt(16.0)
-            .gap(8.0)
-            .center_y()
-            // the agent's own words are in ink: what it does while you wait is quieter, with a light passing over it
-            .child(super::shine(&words, theme::row(), l))
-            .child(text(steps).font(theme::small()).color(l.t.mut_).shrink_by(0.0).nowrap()),
-    )
+    Some(doing_line(&words, steps, l))
+}
+
+/// What it does while you wait. The agent's own words are in ink: this is quieter, with a light passing over it.
+pub fn doing_line(words: &str, steps: String, l: &Look) -> El {
+    row()
+        .key("now")
+        .w_full()
+        .min_h(24.0)
+        .mt(16.0)
+        .gap(8.0)
+        .center_y()
+        .child(super::shine(words, theme::row(), l))
+        .child(text(steps).font(theme::small()).color(l.t.mut_).shrink_by(0.0).nowrap())
 }
 
 /// What the line over the box needs for each thing on it, with its name. 0: it isn't there.

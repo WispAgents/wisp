@@ -362,6 +362,9 @@ fn send_or_stop(app: &App, id: Option<&str>, empty: bool, working: bool, l: &Loo
     let go = send_button(app, stop, empty, l);
     match (stop, id) {
         (true, Some(id)) => {
+            if app.is_stopping(id) {
+                return go.opacity(0.5);
+            }
             let id = id.to_owned();
             go.on_press(move |s: &mut App| s.ask_stop(&id))
         }

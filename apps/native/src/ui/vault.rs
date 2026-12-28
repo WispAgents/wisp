@@ -40,7 +40,7 @@ pub fn asks(app: &App, id: &str, l: &Look) -> Vec<El> {
         };
         c.key(format!("secret-{me}")).w_full().pl(16.0).pr(8.0).mb(6.0).gap(8.0).radius(theme::round(12.0)).fill(l.t.up)
     };
-    app.asked_secrets(id).into_iter().filter(|r| s(r, "state") == "waiting").map(one).collect()
+    app.asked_secrets(id).into_iter().filter(|r| s(r, "state") == "waiting" && !app.answered.contains(s(r, "id"))).map(one).collect()
 }
 
 /// What became of one, in words.

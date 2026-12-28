@@ -147,6 +147,7 @@ impl App {
             }
             Err(e) => me.say(e),
         });
+        self.say("Writing down your setup".to_owned());
         self.link.cmd("resources.write", json!({ "kinds": kinds }), crate::link::For::Then(done));
     }
 
@@ -173,6 +174,8 @@ impl App {
         });
         if let Some(x) = &mut self.sheet {
             x.busy = true;
+        } else {
+            self.say("Reading it".to_owned());
         }
         let a = json!({ "format": format_of(text), "text": text });
         self.link.cmd("resources.read", a, crate::link::For::Then(done));

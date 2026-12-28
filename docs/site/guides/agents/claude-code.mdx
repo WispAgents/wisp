@@ -91,7 +91,8 @@ wisp reply <id> "now add a test" --agent claude --model sonnet
 - **Plan:** reads and plans, changes nothing.
 - **Edits:** asks you before it runs a command. You allow, always allow or deny from the task (in the TUI: **y**,
   **a**, **n**).
-- **Full auto:** no permission prompts at all. Use it on repos you trust.
+- **Full auto:** works without asking. Claude Code has a few safety checks of its own that ask even here: those come to
+  you as the same card. Unanswered for 30 minutes, the call is denied and the task carries on. Use it on repos you trust.
 
 Pick the mode beside the agent's name, **Tab** in the TUI, or `--mode plan|edits|auto`.
 

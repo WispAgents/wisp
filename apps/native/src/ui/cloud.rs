@@ -6,7 +6,6 @@ use wisp_view::model::s;
 
 use super::desk::{act, first_act, line, part};
 use super::parts::note;
-use super::settings::switch;
 use super::trees::many;
 use super::{Look, button, ic, icon_button, words, wrong};
 use crate::desk::{Kind, Sheet, field};
@@ -193,7 +192,7 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
     let accounts: Vec<&Value> = v.get("accounts").and_then(Value::as_array).into_iter().flatten().collect();
     let add = button("grid-add", "Add an account", false, l).on_press(|s: &mut App, tx: &mut rune::Tx| s.grid_in(tx));
     let mut rows: Vec<El> = accounts.iter().map(|a| account(a, l)).collect();
-    rows.push(here(v, l));
+    rows.push(here(app, v, l));
     let mut out = vec![part("Signed in", vec![add], rows, l).mt(12.0)];
     let teams: Vec<El> = list(app.got("teams"), "teams")
         .into_iter()
@@ -244,7 +243,7 @@ fn account(a: &Value, l: &Look) -> El {
     line(s(a, "key"), Some(ic(&icons::CLOUD, 20.0, l.t.mut_)), &who, &at, right, l)
 }
 
-fn here(v: &Value, l: &Look) -> El {
+fn here(app: &App, v: &Value, l: &Look) -> El {
     let c = &v["computer"];
     let on = c.get("on") == Some(&Value::Bool(true));
     let url = s(c, "url").to_owned();
@@ -263,9 +262,7 @@ fn here(v: &Value, l: &Look) -> El {
                 .on_press(move |s: &mut App, tx: &mut rune::Tx| s.copied(url.clone(), "its address", tx)),
         );
     }
-    right.push(switch("grid-here", "This computer on the grid", on, l).on_press(move |s: &mut App| {
-        s.act("grid-client.computer", json!({ "on": !on }), if on { "Off the grid" } else { "On its way" }, &AGAIN);
-    }));
+    right.push(super::parts::flips(app, "grid-here", "This computer on the grid", on, "grid-client.computer", &AGAIN, l));
     line("here", Some(ic(&icons::PC, 20.0, l.t.mut_)), "This computer", &says, right, l)
 }
 

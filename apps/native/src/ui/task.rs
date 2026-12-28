@@ -14,7 +14,6 @@ use wisp_view::sections::Section;
 
 use super::{COLUMN, Look, blocks, button, ends, header, ic, icon_button, prompt, work};
 use crate::icons;
-use crate::link::For;
 use crate::panel::can_ship;
 use crate::state::{App, Page, Turn};
 use crate::theme;
@@ -241,7 +240,7 @@ pub fn feed(app: &App, id: &str, l: &Look) -> El {
         move |s: &App, i| {
             let turns = s.turns_of(&of);
             match turns.get(i) {
-                Some(turn) => place(turn_view(s, &of, turn, i + 1 == turns.len(), &look)),
+                Some(turn) => place(turn_view(s, &of, turn, i + 1 == turns.len() && s.just_said(&of).is_none(), &look)),
                 None => place(tail(s, &of, &look)).pb(24.0),
             }
         },
@@ -298,7 +297,7 @@ pub fn tight(app: &App, l: &Look) -> bool {
 /// What you can do with the task, at the end of its header.
 fn acts(app: &App, id: &str, t: &Value, gone: bool, l: &Look) -> Vec<El> {
     // one that waits for a secret runs all the same. Its Stop is the prompt box's button
-    let working = s(t, "state") == "running" || app.wants.contains_key(id);
+    let working = s(t, "state") == "running" || app.wants.contains_key(id) || app.just_said(id).is_some();
     let idv = id.to_owned();
     let mut acts: Vec<El> = Vec::new();
     let news = app.panel.tab.is_none() && app.side_news(id);
@@ -374,15 +373,29 @@ fn tail(app: &App, id: &str, l: &Look) -> El {
         });
     }
     c = c.children(super::rewind::gone(app, id, l));
+    let soon = app.just_said(id);
+    if let Some(turn) = soon {
+        c = c.child(col().w_full().mt(12.0).child(asked(app, id, turn, l))).child(work::doing_line("Thinking", String::new(), l));
+    }
     // a task beside this one has its own last turn, and says so over its own box
-    if matches!(&app.page, Page::Task(p) if p == id) && !steps_say(app) {
+    if matches!(&app.page, Page::Task(p) if p == id) && soon.is_none() && (!steps_say(app) || app.is_stopping(id)) {
         c = c.children(app.task(id).and_then(|t| {
             let ready = first.is_some().then(|| ("Preparing".to_owned(), String::new()));
+            let ready = if app.is_stopping(id) { Some(("Stopping".to_owned(), String::new())) } else { ready };
             work::now(t, ready.or_else(|| doing(app)), l)
         }));
     }
     c = c.children(super::saved::offer(app, id, l)).children(runs).children(proposals(app, id, l));
-    c = c.children(app.open_of(id).into_iter().flat_map(wisp_view::model::Transcript::btw).map(|x| aside(id, &x, l)));
+    c = c.children(
+        app.open_of(id)
+            .into_iter()
+            .flat_map(wisp_view::model::Transcript::btw)
+            .filter(|x| !app.is_going("runtime.btw.drop", &json!({ "id": id, "btwId": s(x, "id") })))
+            .map(|x| aside(id, &x, l)),
+    );
+    if soon.is_some() {
+        return c;
+    }
     // an answered question can outlive its answer until the next one
     let working = app.task(id).is_some_and(|t| s(t, "state") == "running");
     // nor is a task you settled waiting for you
@@ -430,10 +443,7 @@ fn proposals(app: &App, id: &str, l: &Look) -> Vec<El> {
         .map(|(n, p)| {
             let b = json!({ "type": "diff", "file": s(p, "path"), "before": s(p, "before"), "after": s(p, "after") });
             let (side, me) = (s(p, "side").to_owned(), s(p, "id").to_owned());
-            let rule = |cmd: &'static str| {
-                let (id, me) = (id.to_owned(), me.clone());
-                move |s: &mut App| s.on(&id).cmd(cmd, json!({ "id": id, "proposal": me }), For::Said(String::new()))
-            };
+            let rule = |b: El, cmd: &'static str| super::parts::runs(app, b, id, cmd, json!({ "id": id, "proposal": me }), "");
             col()
                 .key(format!("wants-{me}"))
                 .w_full()
@@ -451,8 +461,8 @@ fn proposals(app: &App, id: &str, l: &Look) -> Vec<El> {
                     row()
                         .gap(8.0)
                         .mt(8.0)
-                        .child(button("take", "Change it", true, l).on_press(rule("runtime.proposal.apply")))
-                        .child(button("leave", "Don't", false, l).on_press(rule("runtime.proposal.discard"))),
+                        .child(rule(button("take", "Change it", true, l), "runtime.proposal.apply"))
+                        .child(rule(button("leave", "Don't", false, l), "runtime.proposal.discard")),
                 )
         })
         .collect()
@@ -514,7 +524,7 @@ fn aside(id: &str, x: &Value, l: &Look) -> El {
                 .gap(8.0)
                 .child(text(s(x, "question").to_owned()).font(theme::strong()).color(l.t.ink).grow(1.0).min_w(0.0).wrap())
                 .child(icon_button("aside-drop", &icons::X, "Take it away", l).on_press(move |s: &mut App| {
-                    s.on(&task).cmd("runtime.btw.drop", json!({ "id": task, "btwId": me }), For::Other);
+                    s.press(&task, "runtime.btw.drop", json!({ "id": task, "btwId": me }), "");
                     if let Some(o) = &mut s.open {
                         o.asked.retain(|x| wisp_view::model::s(x, "id") != me);
                     }
@@ -622,7 +632,7 @@ pub(super) fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) 
                 super::rich::refused(id, turn, if own.is_empty() { &turn.ends.blocked } else { &own }, last, l)
             }
             _ if b.get("masked").and_then(Value::as_bool) == Some(true) => secret(app, id, turn, (i, b), last, l),
-            kind => blocks::view(app, id, b, i, if kind == "question" { turn.waits(b, app.turns_of(id)) } else { last }, l),
+            kind => blocks::view(app, id, b, i, if kind == "question" { app.still_asks(id, turn, b) } else { last }, l),
         };
         c = c.child(match app.part_of(id, &turn.id, b, [0.0, 0.0]) {
             Some(part) => super::pics::held(app, id, &turn.id, drawn, part, l),
@@ -949,7 +959,7 @@ pub fn answers(_app: &App, id: &str, ask: Option<&str>, options: &[String], l: &
         let b = super::choice(&format!("answer-{i}"), o, i == 0, l);
         // on a card the quiet one needs a shade of its own
         let b = if i == 0 { b } else { b.fill(l.t.line) };
-        r = r.child(b.on_press(move |s: &mut App| s.answer(&id, ask.as_deref(), &say)));
+        r = r.child(b.on_press(move |s: &mut App, tx: &mut rune::Tx| s.answer(&id, ask.as_deref(), &say, tx)));
     }
     r
 }

@@ -40,8 +40,7 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
             "watch-ask",
             "Ask before running a changed agent",
             "When its program changed without an update, its next task waits until you trust it",
-            super::settings::switch("watch-ask", "Ask before running a changed agent", ask, l)
-                .on_press(move |s: &mut App| s.act("accounts.watch.ask", serde_json::json!({ "on": !ask }), "", &["accounts"])),
+            super::parts::flips(app, "watch-ask", "Ask before running a changed agent", ask, "accounts.watch.ask", &["accounts"], l),
             l,
         ));
     }

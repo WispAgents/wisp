@@ -256,7 +256,9 @@ impl App {
             let run = self.run_of(id);
             self.runs.insert(id.to_owned(), crate::state::Pick { mode: mode.to_owned(), ..run });
         } else if let Some(id) = id {
-            self.on(id).cmd("runtime.setMode", json!({ "id": id, "mode": mode }), For::Other);
+            let Some(was) = self.task(id).cloned() else { return };
+            self.set_row(id, "mode", json!(mode));
+            self.on(id).cmd("runtime.setMode", json!({ "id": id, "mode": mode }), For::Moved(id.to_owned(), Box::new(was)));
         } else {
             mode.clone_into(&mut self.pick.mode);
             self.keep_pick();

@@ -1006,6 +1006,7 @@ impl App {
     /// An agent reads it again: it couldn't, or not well.
     pub fn note_reread(&mut self, id: &str) {
         let args = json!({ "id": id, "pick": self.pad_pick() });
+        self.say("Reading it again".to_owned());
         self.pad_cmd(
             "pad.heard",
             args,
@@ -1053,6 +1054,7 @@ impl App {
     fn note_send(&mut self, id: &str, task: &str) {
         let name = self.task(task).map_or_else(String::new, |t| s(t, "title").to_owned());
         let came = Then::new(move |a: &mut Self, r: Result<Value, String>| a.say(r.map_or_else(|e| e, |_| format!("Sent to {name}"))));
+        self.say("Sending it".to_owned());
         self.pad_cmd("pad.send", json!({ "id": id, "to": task }), For::Then(came));
     }
 

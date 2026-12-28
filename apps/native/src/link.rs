@@ -54,7 +54,7 @@ pub enum For {
     /// a task carried on in its own terminal here
     TakeOver(String),
     /// an answer on the side, and the files `@` can name
-    Aside(String),
+    Aside(String, String),
     Names(String),
     /// how a task began, to write it again
     Again(String),

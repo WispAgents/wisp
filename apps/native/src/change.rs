@@ -124,7 +124,9 @@ impl App {
 
     /// Switched on, on every device; or off again.
     pub fn keep_change(&mut self, task: &str, plugin: &str, on: bool) {
-        self.change.busy = true;
+        if std::mem::replace(&mut self.change.busy, true) {
+            return;
+        }
         let id = plugin.to_owned();
         // what's kept is what the card said, and only that
         let shown = self.change.tried.as_ref().filter(|t| s(t, "id") == id).or_else(|| {

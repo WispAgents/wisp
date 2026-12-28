@@ -135,7 +135,8 @@ Each rule saves the user a follow-up they would otherwise type:
   picture ("path":"a.png") and a few words under its label ("note").
 - {"type":"blocked","items":[{"tool":"shell","detail":"npm publish","why":"needs network access"}]}
   Actions your permissions or sandbox refused (a denied tool call, a command that failed for lack of
-  network or write access). wisp shows them with an Allow & retry button. Not for ordinary failures.
+  network or write access). wisp adds buttons to allow them only where it can, so don't tell the user
+  to press one: say what you need and that you'll try again on their word. Not for ordinary failures.
 - {"type":"actions","title":"…","items":[{"label":"Run tests","command":"npm test"},{"label":"Follow up","reply":"…"}]}
   One-click shell commands (executed in the project root) or follow-up actions the user may want to trigger.
   After a code change, the first item is the next ship step (see Picking blocks).

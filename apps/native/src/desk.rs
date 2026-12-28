@@ -437,6 +437,9 @@ impl App {
         if let Some(s) = &mut self.sheet {
             s.busy = true;
             s.bad.clear();
+        } else if !cmd.starts_with("accounts.login") {
+            let (of, said, again) = (cmd.to_owned(), said.to_owned(), again.iter().map(|x| (*x).to_owned()).collect::<Vec<_>>());
+            return self.then_told("", cmd, args, move |a, r| a.did(&of, said, &again, r));
         }
         let link = if cmd.starts_with("accounts.login") { self.login_link() } else { &self.link };
         link.cmd(
@@ -459,14 +462,17 @@ impl App {
                 }
                 self.reread(again);
             }
-            Err(e) => match self.sheet.as_mut().filter(|s| s.busy) {
-                Some(s) => {
+            Err(e) => {
+                if let Some(s) = self.sheet.as_mut().filter(|s| s.busy) {
                     s.busy = false;
                     s.tried = s.typed();
                     s.bad = e;
+                    return;
                 }
-                None => self.say(e),
-            },
+                self.say(e);
+                // a switch that moved as it was pressed
+                self.reread(again);
+            }
         }
     }
 
