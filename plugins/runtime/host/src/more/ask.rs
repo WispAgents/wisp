@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use wisp_runtime_api::SessionId;
 use wisp_runtime_api::commands::{AskArgs, PollAnswer};
 use wisp_runtime_api::harness::PermissionAsk;
-use wisp_runtime_api::model::{Session, SessionState, ToolKind};
+use wisp_runtime_api::model::{Activity, Session, SessionState, ToolKind, Turn};
 
 use super::{POLL_MS, push, slot, str_at, tool_row, with_slot};
 use crate::error::{Result, RuntimeError};
@@ -18,8 +18,11 @@ pub(crate) const ASK_TIMEOUT_MS: i64 = 30 * 60_000;
 pub(crate) const APPROVAL_ALLOW: &str = "Allow";
 pub(crate) const APPROVAL_ALWAYS: &str = "Always allow in this task";
 pub(crate) const APPROVAL_DENY: &str = "Deny";
-/// A call Claude Code asks about even in Full auto, where wisp asks nothing.
-pub(crate) const AUTO_REFUSED: &str = "Claude Code doesn't run this without the user's yes, and Full auto shows no permission cards. Carry on without it and say what was skipped.";
+/// How the script wisp's Bash hook puts a command in starts (`wisp_threads_core::offload::MARK`).
+const OWN_SCRIPT: &str = "# wisp: ";
+/// How often, and how far apart, an approval looks for its call's step.
+const STEP_TRIES: usize = 20;
+const STEP_WAIT_MS: u64 = 100;
 /// A question asked while a setup card is open (ADR-0113).
 pub(crate) const SETUP_OPEN: &str = "A change to the user's setup is waiting on their answer: ask again once they've answered it.";
 /// What a setup card's agent reads when the card goes without the user's answer (its turn ended, the task stopped).
@@ -551,21 +554,52 @@ impl Runtime {
         Ok(Late::TimedOut)
     }
 
+    /// The call's input as the agent made it. wisp's Bash hook puts a command inside a script that keeps its long output,
+    /// and Claude Code asks about that script; the card shows the command from the turn's own step (never read out of
+    /// the script, which an agent could write to show something else than what runs).
+    async fn as_called(&self, a: &wisp_runtime_api::commands::ApprovalArgs, turn: Option<&Turn>) -> Result<Value> {
+        let (Some(sent), Some(call), Some(turn)) = (a.input.get("command").and_then(Value::as_str), a.tool_use_id.as_deref(), turn) else {
+            return Ok(a.input.clone());
+        };
+        if !sent.starts_with(OWN_SCRIPT) {
+            return Ok(a.input.clone());
+        }
+        // the prompt can come just before the call's step is stored
+        for _ in 0..STEP_TRIES {
+            let steps = self.repo.steps(turn.id.as_str(), None).await?;
+            let made = steps.into_iter().rev().find_map(|s| match s.activity {
+                Activity::Tool { call_id: Some(id), detail: Some(d), .. } if id == call => Some(d),
+                _ => None,
+            });
+            if let Some(command) = made {
+                let mut input = a.input.clone();
+                if sent.contains(&command) {
+                    input["command"] = Value::String(command);
+                }
+                return Ok(input);
+            }
+            self.clock.sleep(STEP_WAIT_MS).await;
+        }
+        Ok(a.input.clone())
+    }
+
     /// `runtime.approval` (v1 `requestApproval`): a live permission prompt. What the user allowed
     /// always in this task goes through at once; else Allow / Always allow in this task / Deny.
+    /// Full auto too: what Claude Code still asks about there is the user's to answer (ADR-0301).
     /// Answers Claude Code's permission-prompt-tool shape.
     #[allow(clippy::many_single_char_names)] // s, h, p, a, d: v1 requestApproval's own names
     pub async fn approval(self: &Arc<Self>, a: wisp_runtime_api::commands::ApprovalArgs) -> Result<Value> {
         let s = self.repo.session(a.id.as_str()).await?;
         let h = self.harness(&s.agent)?;
         // a harness that can't say what the call does: the grant covers only this exact input
-        let p = h.permission(&a.tool, &a.input, &s.cwd).unwrap_or_else(|| PermissionAsk {
+        let last = self.last_turn(a.id.as_str()).await?;
+        let shown = self.as_called(&a, last.as_ref()).await?;
+        let p = h.permission(&a.tool, &shown, &s.cwd).unwrap_or_else(|| PermissionAsk {
             tool: a.tool.clone(),
             action: format!("use {}", a.tool),
             detail: a.input.to_string(),
             why: None,
         });
-        let last = self.last_turn(a.id.as_str()).await?;
         // a side discussion does what it wants: no card for its commands or its writes (ADR-0239). A call about a
         // task is one too, but what it heard may not be what you said: its short jobs ask as the task would (ADR-0277)
         if crate::run::is_side(&s) && !s.talks() {
@@ -585,10 +619,6 @@ impl Runtime {
                 .await?;
             }
             return Ok(json!({ "behavior": "allow", "updatedInput": a.input }));
-        }
-        // Full auto shows no permission cards: what Claude Code still refuses there stays refused (ADR-0243)
-        if self.live.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(a.id.as_str()).is_some_and(|l| l.questions_only) {
-            return Ok(json!({ "behavior": "deny", "message": AUTO_REFUSED }));
         }
         let options = [APPROVAL_ALLOW, APPROVAL_ALWAYS, APPROVAL_DENY].map(str::to_owned);
         let question = format!("Allow {} to {}?", h.info().name, p.action);
