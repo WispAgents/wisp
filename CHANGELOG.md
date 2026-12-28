@@ -37,6 +37,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Claude Code checks the command the agent wrote.** wisp put each Bash command in a script of its own to keep long output in a file,
   and Claude Code judged the script: an `rm -rf ./*` it asks about ran without a question, and your own allow and deny rules didn't
   see the command. wisp now steps in only after Claude Code lets the command run. On Windows, Claude Code cuts long output itself.
+- **What you press answers at once.** A suggested follow-up, an option or a next step is your message in the conversation the moment
+  you press it; it used to wait a second or two for the wisp, with nothing on screen. So is what you send from the box to a task at
+  rest. If it's refused, the suggestion is back and the reason is said.
+- **No press is silent, or runs twice.** Stop says *Stopping*, a goal's buttons and the ones on a proposed change dim, the queue is
+  as you left it before the wisp says so, an answer given on Home is marked as sent, switches move as you press them, and anything
+  else that takes longer than a blink says *One moment*. In the app on computers and phones, and in the browser. The terminal app
+  says it when you answer a question, send a queued message now, fork, or run a `/` command.
+- A refused *Import as a task* or reply to a crew member keeps what you had, and a refused *Don't* on a secret says so.
 - **Attach files opens the file window again** in the app on Mac, Windows and Linux. The + menu said *Files couldn't be opened*, and
   choosing a project's folder or saving a file didn't work either. Dropping files on the window always did.
 - **Flowcharts and Mermaid diagrams are drawn again.** A `mermaid` block in an answer or a document showed its code, and an

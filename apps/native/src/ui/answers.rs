@@ -8,7 +8,6 @@ use super::desk::act;
 use super::task::prose;
 use super::{Look, words, wrong};
 use crate::desk::{Kind, Sheet, field};
-use crate::link::For;
 use crate::state::{App, Page};
 use crate::theme;
 
@@ -64,8 +63,7 @@ fn one(app: &App, task: &str, x: &Value, last: bool, l: &Look) -> El {
             let (task, me) = (task.clone(), me.clone());
             let sheet = Sheet::new(&title, "Send", move |s, v| {
                 let a = json!({ "sessionId": task, "entry": me, "text": wisp_view::model::s(&v, "text") });
-                s.link.cmd("crew.reply", a, For::Said(String::new()));
-                s.sheet = None;
+                s.act("crew.reply", a, "", &[]);
             });
             s.open_sheet(sheet.with(field("text", "Your reply", Kind::Area).must()), tx);
         });

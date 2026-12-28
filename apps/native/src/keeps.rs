@@ -100,6 +100,12 @@ impl App {
         }
     }
 
+    /// It's being kept, or taken out.
+    #[must_use]
+    pub fn is_keeping(&self, k: &Keep) -> bool {
+        self.kept_as(k).map_or_else(|| self.is_going("stuff.save", &k.args), |id| self.is_going("stuff.remove", &json!({ "id": id })))
+    }
+
     #[must_use]
     pub fn part_of(&self, task: &str, turn: &str, b: &Value, at: [f32; 2]) -> Option<Part> {
         let name = crate::remarks::block_name(b)?;
@@ -181,12 +187,12 @@ impl App {
     }
 
     /// Picks the choice whose picture is open, and puts the picture away.
-    pub fn pick_open(&mut self) {
+    pub fn pick_open(&mut self, tx: &mut rune::Tx) {
         let Some((name, pick)) = self.open_choice() else { return };
         self.zoom = None;
         match pick {
             Pick::OnCall => self.pick_on_call(&name),
-            Pick::Reply(id, say) => self.answer(&id, None, &say),
+            Pick::Reply(id, say) => self.answer(&id, None, &say, tx),
         }
     }
 

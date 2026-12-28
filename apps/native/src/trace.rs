@@ -132,6 +132,7 @@ impl App {
     /// The same run again from this step on: what came before it is kept.
     pub fn run_from(&mut self, step: &str) {
         let Page::Trace(task, run) = self.page.clone() else { return };
+        self.say("Starting it again".to_owned());
         self.then(&task, "workflows.rerun", json!({ "id": run, "from": step }), |me, r| match r {
             Ok(v) => me.go(Page::Task(s(&v, "id").to_owned())),
             Err(e) => me.say(e),
@@ -164,6 +165,7 @@ impl App {
                 a[k] = json!(x);
             }
         }
+        self.say("Asking an agent to read it".to_owned());
         self.then(&task, "runtime.create", a, |me, r| match r {
             Ok(v) => me.go(Page::Task(s(&v, "id").to_owned())),
             Err(e) => me.say(e),

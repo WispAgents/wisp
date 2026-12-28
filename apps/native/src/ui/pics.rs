@@ -135,7 +135,10 @@ pub fn held(app: &App, id: &str, turn: &str, drawn: El, part: Part, l: &Look) ->
         any = true;
         let (kept, tip) = if app.kept_as(&k).is_some() { (true, "In My Stuff. Press to take it out") } else { (false, "Keep in My Stuff") };
         let i = if kept { &icons::CHECK } else { &icons::STUFF };
-        on = on.child(icon_button("keep", i, tip, l).size(l.tall(28.0), l.tall(28.0)).on_press(move |s: &mut App| s.keep_or_not(&k)));
+        let dim = if app.is_keeping(&k) { 0.5 } else { 1.0 };
+        on = on.child(
+            icon_button("keep", i, tip, l).opacity(dim).size(l.tall(28.0), l.tall(28.0)).on_press(move |s: &mut App| s.keep_or_not(&k)),
+        );
     }
     if let Some(p) = part.pic.clone().filter(|p| matches!(app.pics.get(p), Some(Pic::Here(_)))) {
         let b = icon_button("pic-copy", &icons::COPY, "Copy the picture", l).size(l.tall(28.0), l.tall(28.0));
@@ -386,7 +389,7 @@ fn pick(name: &str, under: f32, l: &Look) -> El {
         .hover_fill(rune::Color::srgb(0xdd_dddd))
         .press_scale(0.985)
         .child(text("Pick this one").font(theme::row_b()).color(black).nowrap())
-        .on_press(|s: &mut App| s.pick_open());
+        .on_press(|s: &mut App, tx: &mut rune::Tx| s.pick_open(tx));
     let tall = pick_tall(l);
     let c = if l.phone { col().gap(8.0) } else { row().gap(16.0) };
     c.key("pic-choice").center().px(16.0).child(called).child(button).absolute(0.0, l.height - under - tall).size(l.width, tall)

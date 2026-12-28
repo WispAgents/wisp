@@ -641,7 +641,9 @@ pub fn card(app: &App, id: &str, t: &Value, l: &Look) -> El {
         );
     } else if let Some(a) = ask {
         let options: Vec<String> = super::task::options_of(a);
-        if !options.is_empty() {
+        if app.is_trying(id) {
+            card = card.child(row().key("said").child(super::shine("Telling it", theme::row(), l)));
+        } else if !options.is_empty() {
             card = card.child(super::task::answers(app, id, Some(s(a, "id")), &options, l));
         }
     } else if ready.is_some() {

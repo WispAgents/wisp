@@ -80,9 +80,9 @@ pub fn view(app: &App, id: &str, b: &Value, i: usize, last: bool, l: &Look) -> E
         }))),
         "question" if super::shown::rich(b) => {
             let (of, says) = (id.to_owned(), b.clone());
-            let pick = move |s: &mut App, i: usize| {
+            let pick = move |s: &mut App, i: usize, tx: &mut rune::Tx| {
                 if let Some(o) = says["options"].get(i) {
-                    s.answer(&of, None, reply_of(o));
+                    s.answer(&of, None, reply_of(o), tx);
                 }
             };
             let ways = super::shown::ways(app, id, b, if last { None } else { Some("") }, l, pick);
@@ -93,8 +93,10 @@ pub fn view(app: &App, id: &str, b: &Value, i: usize, last: bool, l: &Look) -> E
             for (n, o) in b.get("options").and_then(Value::as_array).into_iter().flatten().enumerate().filter(|_| last) {
                 let say = reply_of(o).to_owned();
                 let id = id.to_owned();
-                r = r
-                    .child(super::choice(&format!("o{n}"), s(o, "label"), false, l).on_press(move |s: &mut App| s.answer(&id, None, &say)));
+                r = r.child(
+                    super::choice(&format!("o{n}"), s(o, "label"), false, l)
+                        .on_press(move |s: &mut App, tx: &mut rune::Tx| s.answer(&id, None, &say, tx)),
+                );
             }
             c.gap(12.0).child(words("q", s(b, "question"), theme::strong(), l.t.ink)).child(r)
         }
@@ -131,7 +133,7 @@ fn next_step(id: &str, n: usize, x: &Value, l: &Look) -> Option<El> {
     let b = if run.is_empty() {
         let (label, say) = said(x)?;
         let (id, say) = (id.to_owned(), say.to_owned());
-        super::choice(&key, label, main, l).on_press(move |s: &mut App| s.answer(&id, None, &say))
+        super::choice(&key, label, main, l).on_press(move |s: &mut App, tx: &mut rune::Tx| s.answer(&id, None, &say, tx))
     } else {
         let label = s(x, "label");
         let (ink, soft) = if main { (l.t.on_main, l.t.on_main.alpha(0.7)) } else { (l.t.ink, l.t.mut_) };
@@ -166,7 +168,7 @@ fn idea(id: &str, n: usize, x: &Value, l: &Look) -> Option<El> {
             .hover_group()
             .child(text(label.to_owned()).font(theme::row()).color(l.t.mut_).wrap().max_lines(3).grow(1.0).min_w(0.0))
             .children((!l.finger).then(|| el().group_opacity(0.0, 1.0).child(ic(&icons::UP, 14.0, l.t.ink))))
-            .on_press(move |s: &mut App| s.answer(&id, None, &say)),
+            .on_press(move |s: &mut App, tx: &mut rune::Tx| s.answer(&id, None, &say, tx)),
     )
 }
 

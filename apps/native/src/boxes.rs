@@ -132,8 +132,15 @@ impl App {
     }
 
     pub fn drop_launch(&mut self, id: &str) {
-        self.rows.remove(&(TOPIC.to_owned(), "sandbox.launch".to_owned(), id.to_owned()));
-        self.act("sandbox.dismiss", json!({ "id": id }), "", &AGAIN);
+        let key = (TOPIC.to_owned(), "sandbox.launch".to_owned(), id.to_owned());
+        let was = self.rows.remove(&key);
+        self.then("", "sandbox.dismiss", json!({ "id": id }), move |a, r| {
+            if let Err(e) = r {
+                a.rows.extend(was.map(|v| (key, v)));
+                a.say(e);
+            }
+            a.reread(&AGAIN.map(str::to_owned));
+        });
         if self.page == Page::Launch(id.to_owned()) {
             self.go(Page::New);
         }
