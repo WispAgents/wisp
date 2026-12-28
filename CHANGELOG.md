@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.0.0-alpha.53] - 2026-12-28
+
 ### Added
 
 - **After wisp restarts, a card names the tasks it cut off.** *Carry on with all* sets every one going again; *Not now* puts the card
@@ -28,6 +30,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Pick the speech model that hears you.** Settings → Calls → *What hears you*: Accurate (Parakeet v3) makes half the mistakes of
   Fast on English spoken with an accent, when you dictate and on calls. It's slower and downloads 490 MB the first time you talk.
   Fast stays the default (ADR-0292).
+- **The Pad listens: voice notes, and notes of a call.** Press **Listen** and speak, or have it hear a call in Google Meet, Zoom,
+  Teams, Slack or any other app, with no guest joining. An agent reads what was said, and it becomes a line with what it was
+  about and what there is to do. Open it to read who said what; right-click it to run what's to do, make a plan, ask about it,
+  write the message to send afterwards, or copy it. wisp offers to listen when you're on a call, and never starts by itself. The
+  sound isn't kept. Calls are heard on macOS, Windows and Linux; phones and browsers take voice notes. Off by default: Settings →
+  Tasks → *Listen on the Pad* (ADR-0299).
+- **Put the call you're on on hold.** Hold is beside Mute: the microphone is free, its helpers go on, and Resume takes it up again. All
+  your calls can be on hold at once, with none hung up (ADR-0294).
+- **Calls is in the sidebar.** It goes to the call you're on. With none it says whom you can call: anyone in your crew, or an agent in one
+  of your projects. **+** after the call tabs opens the same, while your call goes on. Search is now the icon beside the one that hides
+  the sidebar, and stays there once it's hidden; on a phone it's beside New task. ⌘K is the same (ADR-0295).
+- **⇧⌘P opens the Pad**, while you type too.
 
 ### Fixed
 
@@ -66,6 +80,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Backspace deletes an empty first line of the Pad.** It did nothing there, so the only line couldn't be deleted with it.
 - **The home page of trywisp.dev shows a call.** Talk to an agent about a bug, look at a page before and after, choose between three
   designs, or switch to another call: four real pictures of the app, on a computer and on a phone.
+- **A phone keeps up with the computers on your account.** Its list was made as you signed in and never again: a computer you added
+  later wasn't there, and one that signed in to the grid again had a new address the phone never learned, so it couldn't be reached.
+  Now the list follows your account each time you open the app, come back to it, open *Computers* or press *Retry*: new computers
+  come, moved ones are found, removed ones leave. On Android and iPhone.
+- In a browser, code is coloured and words are spell-checked on a task's own page too: their files were looked for beside the page.
 
 ## [1.0.0-alpha.52] - 2026-12-27
 
@@ -119,13 +138,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   Needs you and Done: drag a card to Working to start it. Select words to ask an agent about them, run them, break them into
   tasks or have them said clearer. Paste a list and it shows where each line would go (a new task, a follow-up to one you have, already
   merged) before anything starts. Agents can suggest lines, for you to keep or drop. ⌥W's box has *Keep on Pad* (⌥↵), and
-  `wisp pad` works in a terminal. ⇧⌘P opens it, while you type too. Off by default: Settings → Tasks → *Pad* (ADR-0278).
-- **The Pad listens: voice notes, and notes of a call.** Press **Listen** and speak, or have it hear a call in Google Meet, Zoom,
-  Teams, Slack or any other app, with no guest joining. An agent reads what was said, and it becomes a line with what it was
-  about and what there is to do. Open it to read who said what; right-click it to run what's to do, make a plan, ask about it,
-  write the message to send afterwards, or copy it. wisp offers to listen when you're on a call, and never starts by itself. The
-  sound isn't kept. Calls are heard on macOS, Windows and Linux; phones and browsers take voice notes. Off by default: Settings →
-  Tasks → *Listen on the Pad* (ADR-0299).
+  `wisp pad` works in a terminal. Off by default: Settings → Tasks → *Pad* (ADR-0278).
 - **Pick who does quick jobs on a call.** Settings, Calls, *Quick jobs on a call*: a subagent, as until now, so the agent you talk with
   stays free, or the same agent, which does it and then answers. It works in the task's folder and mode, asks you on the call's screen
   where the task would ask, and still gives long jobs to a subagent. The model you talk with is now a list to pick from, under *Model
@@ -138,11 +151,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   hold, and its helpers go on. Your calls are tabs at the top of the call's page, with *Needs you* on one that waits for your
   answer; press one to go back to it, and its agent goes on from where it was and tells you what came meanwhile. The small window
   and the phone's bar say how many are on hold, and a press switches. Hang up ends only the call you're on (ADR-0276).
-- **Put the call you're on on hold.** Hold is beside Mute: the microphone is free, its helpers go on, and Resume takes it up again. All
-  your calls can be on hold at once, with none hung up (ADR-0294).
-- **Calls is in the sidebar.** It goes to the call you're on. With none it says whom you can call: anyone in your crew, or an agent in one
-  of your projects. **+** after the call tabs opens the same, while your call goes on. Search is now the icon beside the one that hides
-  the sidebar, and stays there once it's hidden; on a phone it's beside New task. ⌘K is the same (ADR-0295).
 - **Pick the voice you talk with on a call.** Settings has a page for Calls, and *Voice on a call* there has the twelve voices: you hear
   each as you pick it. On a call it's in the top bar, and the agent speaks with the new one from its next sentence. A crew member with no
   voice of their own has this one; their *Edit* plays them too. Until now only a crew member's voice could be changed (ADR-0271).
@@ -233,11 +241,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
-- **A phone keeps up with the computers on your account.** Its list was made as you signed in and never again: a computer you added
-  later wasn't there, and one that signed in to the grid again had a new address the phone never learned, so it couldn't be reached.
-  Now the list follows your account each time you open the app, come back to it, open *Computers* or press *Retry*: new computers
-  come, moved ones are found, removed ones leave. On Android and iPhone.
-- In a browser, code is coloured and words are spell-checked on a task's own page too: their files were looked for beside the page.
 - **A new task no longer says it's finished before it began.** When its worktree took more than two seconds to make, the
   notification "It's finished" could come while the task was still being set up.
 - **opencode 2 can search the web in a task.** The first time, opencode asks who may search, a question a task had no way to show:
