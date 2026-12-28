@@ -17,7 +17,8 @@ crate-type = ["staticlib", "cdylib"]
 wisp-native = { path = ".." }
 
 [target.'cfg(any(target_os = "ios", target_os = "android"))'.dependencies]
-rune = { git = "https://github.com/anomalyco/rune", rev = "6572075011096c3cb4b4ab8d0674c5dcbf933767" }
+# its features are the ones ../Cargo.toml gives a phone
+rune = { git = "https://github.com/anomalyco/rune", rev = "6572075011096c3cb4b4ab8d0674c5dcbf933767", default-features = false }
 
 [target.'cfg(target_os = "android")'.dependencies]
 # Java's side of the line (Rune's own Android host is on it)
