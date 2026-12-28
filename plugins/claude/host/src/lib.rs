@@ -12,7 +12,7 @@ mod driver;
 mod find;
 mod launch;
 
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use wisp_claude_core::{ClaudeOptions, ClaudeParser};
 use wisp_harness_kit::Re;
@@ -146,11 +146,20 @@ pub struct ClaudeHarness {
     accounts: HarnessAccounts,
     /// what Default runs on this computer's plan, when no config names it (QA r6 desktop #4)
     plan: default_model::Plan,
+    /// the program its commands run through (ADR-0302), once wisp starts; none on Windows
+    shell: Arc<OnceLock<String>>,
 }
 
 impl Default for ClaudeHarness {
     fn default() -> Self {
-        Self { info: info(), bin: Mutex::new(None), login: login(), accounts: accounts(), plan: default_model::Plan::default() }
+        Self {
+            info: info(),
+            bin: Mutex::new(None),
+            login: login(),
+            accounts: accounts(),
+            plan: default_model::Plan::default(),
+            shell: Arc::default(),
+        }
     }
 }
 
@@ -323,7 +332,7 @@ impl Harness for ClaudeHarness {
         if run.browser == Browser::Default && chrome_default(&|k| run.account_env.get(k).cloned().or_else(|| std::env::var(k).ok())) {
             run.browser = Browser::Chrome;
         }
-        Ok(launch(&run, &bin))
+        Ok(launch::with_shell(launch(&run, &bin), &run, self.shell.get().map(String::as_str)))
     }
 
     /// ADR-0208: `claude -p /context` with the run's own flags (its MCP config, settings, mode, model, folders), so it
@@ -434,12 +443,40 @@ impl Plugin for ClaudePlugin {
     }
 
     fn setup(&self, s: &mut Setup) -> Result<()> {
-        let h: Arc<dyn Harness> = Arc::new(ClaudeHarness::default());
-        s.contribute(&HARNESS, h);
+        let h = ClaudeHarness::default();
+        #[cfg(unix)]
+        {
+            let shell = h.shell.clone();
+            s.on_start(move |ctx| async move {
+                let Ok(paths) = ctx.service::<wisp_kernel::services::Paths>() else { return Ok(()) };
+                match keep_shell(&paths.home().join("claude")).await {
+                    Ok(Some(path)) => drop(shell.set(path)),
+                    Ok(None) => {}
+                    // its long output stays Claude Code's own to cut
+                    Err(e) => tracing::warn!("claude: the shell its commands run through wasn't written: {e}"),
+                }
+                Ok(())
+            });
+        }
+        s.contribute(&HARNESS, Arc::new(h) as Arc<dyn Harness>);
         let sessions: Arc<dyn wisp_runtime_api::harness::sessions::HarnessSessions> = Arc::new(crate::sessions::ClaudeSessions);
         s.contribute(&wisp_runtime_api::harness::sessions::SESSIONS, sessions);
         Ok(())
     }
+}
+
+/// Writes `<dir>/shell` for this wisp and returns its path. Renamed into place: a Claude Code still running may be
+/// starting it.
+#[cfg(unix)]
+async fn keep_shell(dir: &std::path::Path) -> std::io::Result<Option<String>> {
+    use std::os::unix::fs::PermissionsExt as _;
+    let Some(script) = launch::shell_script() else { return Ok(None) };
+    let (path, new) = (dir.join("shell"), dir.join(format!("shell.{}", std::process::id())));
+    tokio::fs::create_dir_all(dir).await?;
+    tokio::fs::write(&new, script).await?;
+    tokio::fs::set_permissions(&new, std::fs::Permissions::from_mode(0o700)).await?;
+    tokio::fs::rename(&new, &path).await?;
+    Ok(Some(path.display().to_string()))
 }
 
 #[cfg(test)]

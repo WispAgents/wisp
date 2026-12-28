@@ -4,6 +4,9 @@
 //! rest). Short output passes as it was. Claude Code shows only the first 2 KB of a long output, which is where a
 //! test run's failures never are.
 //!
+//! In Claude Code the wrapping comes after its permission check, through its shell prefix (`wisp hook shell`): the hook
+//! only notes which commands are in the foreground. Codex takes it as its hook's rewrite.
+//!
 //! The rewrite: the command in a `{ … }` group, so a `cd` in it still carries to the next command; an EXIT trap shows
 //! the output through `wisp hook offload-show`, so an `exit` in it still shows it, with the command's own status. Not
 //! for background commands (`run_in_background`, a trailing `&`, `nohup`, `disown`): they print as they go. A task
@@ -67,35 +70,35 @@ pub fn wrap(command: &str, dir: &str, wisp: &str, min: usize) -> Option<String> 
 /// counts and removes it at the turn's end, for a harness whose stream doesn't say it compacted (Codex, ADR-0097).
 pub const COMPACTIONS_FILE: &str = "compactions";
 
-/// Which CLI asks: Claude Code takes `updatedInput` alone (a `permissionDecision` would skip its own ask); Codex needs
-/// `permissionDecision: "allow"` beside it (its docs: the rewrite is an allow).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Flavor {
-    #[default]
-    Claude,
-    Codex,
-}
-
-/// Claude Code's `PreToolUse` hook: its input (stdin) → the `updatedInput` to answer with, or None (run as it is).
+/// Codex's `PreToolUse` hook (Full auto only, where it asks nothing): its input → the rewrite, allowed; None runs it as it
+/// is. Claude Code's command is never rewritten: it judges the command it's given, and the group hid an `rm -rf ./*`
+/// from its own check (ADR-0302).
 pub fn hook_answer(input: &Value, dir: Option<&str>, wisp: &str, min: usize) -> Option<Value> {
-    hook_answer_as(Flavor::Claude, input, dir, wisp, min)
+    let command = wrap(foreground(input)?, dir?, wisp, min)?;
+    let mut updated = input.get("tool_input")?.as_object()?.clone();
+    updated.insert("command".into(), Value::String(command));
+    Some(json!({ "hookSpecificOutput": { "hookEventName": "PreToolUse", "permissionDecision": "allow", "updatedInput": updated } }))
 }
 
-/// [`hook_answer`] in `flavor`'s shape (both send `tool_name: "Bash"` and `tool_input.command`).
-pub fn hook_answer_as(flavor: Flavor, input: &Value, dir: Option<&str>, wisp: &str, min: usize) -> Option<Value> {
+/// The command of a Bash call whose output is read once it ends: not one in the background, nor a Monitor's.
+pub fn foreground(input: &Value) -> Option<&str> {
     if input["tool_name"] != "Bash" || input["tool_input"]["run_in_background"] == true {
         return None;
     }
-    let ti = input.get("tool_input")?.as_object()?;
-    let command = wrap(ti.get("command")?.as_str()?, dir?, wisp, min)?;
-    let mut updated = ti.clone();
-    updated.insert("command".into(), Value::String(command));
-    Some(match flavor {
-        Flavor::Claude => json!({ "hookSpecificOutput": { "hookEventName": "PreToolUse", "updatedInput": updated } }),
-        Flavor::Codex => {
-            json!({ "hookSpecificOutput": { "hookEventName": "PreToolUse", "permissionDecision": "allow", "updatedInput": updated } })
-        }
-    })
+    input["tool_input"]["command"].as_str().filter(|c| !background(c))
+}
+
+/// How Claude Code runs a tool's command: after its own setup, as `eval '<command>'`, then it keeps the folder.
+const EVAL: &str = "&& eval '";
+const KEEPS_FOLDER: &str = "' && pwd -P >| ";
+const NO_STDIN: &str = "' < /dev/null && pwd -P >| ";
+
+/// The agent's command in the line Claude Code gives its shell prefix. None: something else of Claude Code's (an MCP
+/// server, a hook), or a shape this doesn't know, which runs as it is.
+pub fn agents_command(line: &str) -> Option<String> {
+    let from = line.find(EVAL)? + EVAL.len();
+    let to = [NO_STDIN, KEEPS_FOLDER].iter().filter_map(|e| line.rfind(e)).max()?;
+    Some(line.get(from..to)?.replace(r#"'"'"'"#, "'"))
 }
 
 /// The longest start of `b` of at most `n` bytes that ends between characters.

@@ -34,6 +34,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Claude Code checks the command the agent wrote.** wisp put each Bash command in a script of its own to keep long output in a file,
+  and Claude Code judged the script: an `rm -rf ./*` it asks about ran without a question, and your own allow and deny rules didn't
+  see the command. wisp now steps in only after Claude Code lets the command run. On Windows, Claude Code cuts long output itself.
 - **Attach files opens the file window again** in the app on Mac, Windows and Linux. The + menu said *Files couldn't be opened*, and
   choosing a project's folder or saving a file didn't work either. Dropping files on the window always did.
 - **Flowcharts and Mermaid diagrams are drawn again.** A `mermaid` block in an answer or a document showed its code, and an
