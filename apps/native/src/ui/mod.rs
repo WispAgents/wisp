@@ -25,6 +25,7 @@ pub mod crew;
 mod cutoff;
 pub mod desk;
 mod device;
+mod diagram;
 mod dictate;
 pub(crate) mod doc;
 pub mod ends;

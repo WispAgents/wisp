@@ -40,7 +40,10 @@ pub fn card(id: &str, b: &Value, c: El, l: &Look) -> El {
         .child(text(s(b, "path").to_owned()).font(theme::small()).color(l.t.mut_).truncate_head().grow(1.0).shrink_by(4.0).min_w(0.0))
         .child(ic(&icons::CHEV, 14.0, l.t.mut_));
     let look = (!words.trim().is_empty()).then(|| {
-        let said = Markdown::new(opening(words).to_owned()).key("doc-md").wrap_anywhere(true).style(crate::reading(&l.t));
+        let said = Markdown::new(opening(words).to_owned())
+            .key("doc-md")
+            .wrap_anywhere(true)
+            .style(crate::reading(&l.t).diagram_max_width(blocks::wide(l) - 32.0));
         // it's only looked at: a press anywhere on it opens the whole
         col()
             .key("doc-look")

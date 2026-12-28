@@ -812,13 +812,12 @@ fn markdown(key: &str, words: &str, streaming: bool, l: &Look) -> El {
 }
 
 fn marked(key: &str, words: &str, streaming: bool, l: &Look) -> Markdown {
-    Markdown::new(words.to_owned())
+    super::diagram::among(Markdown::new(words.to_owned()), l)
         .key(format!("md-{key}"))
         .streaming(streaming)
         .selectable(true)
         .scroll_wide(true)
         .wrap_anywhere(true)
-        .style(crate::reading(&l.t))
         .highlights(crate::seek::marks(words))
         .on_link_tx(|s: &mut App, url, tx| s.follow_url(url, tx))
 }

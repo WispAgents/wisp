@@ -30,6 +30,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Flowcharts and Mermaid diagrams are drawn again.** A `mermaid` block in an answer or a document showed its code, and an
+  agent's flow was a list of lines. Both are diagrams now, in your theme's colours, and pressing one opens it over the window, where
+  you can zoom. In the app on computers and phones, and in the browser.
 - **A task sent back by its goal is told the goal.** A goal set on its own between turns was checked, and the agent only heard
   that it wasn't met. A judge's reason is no longer cut at its first quote or backtick.
 - A goal set on its own on a task you stopped sets it going again; the app said it worked and nothing ran.

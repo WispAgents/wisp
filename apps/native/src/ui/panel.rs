@@ -424,6 +424,8 @@ fn half(app: &App, id: &str, h: Half, room: f32, l: &Look) -> El {
     if h.top {
         bar = bar.window_drag();
     }
+    // what's read in here is as wide as the panel, not as the conversation
+    let l = &Look { col: l.col.min(w - 40.0), ..*l };
     let body = match tab {
         _ if app.out(tab, on.nth).is_some() => out(&on, l),
         Tab::Preview if !app.page_free(id, on.nth) => waits(move |s: &mut App| s.show_nth(Tab::Preview, on.nth), l),

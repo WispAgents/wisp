@@ -305,6 +305,8 @@ pub struct App {
     /// under each of those, how many tasks there are and whether one needs you
     pub under: BTreeMap<String, (usize, bool)>,
     pub zoom: Option<String>,
+    /// the diagram that's open, as Mermaid writes it
+    pub drawn: Option<String>,
     pub near: crate::near::Near,
     /// how it's laid out, for the keys and the buttons
     pub framed: std::cell::Cell<crate::near::Frame>,
@@ -867,6 +869,7 @@ impl App {
             folded: BTreeSet::new(),
             under: BTreeMap::new(),
             zoom: None,
+            drawn: None,
             near: crate::near::Near::default(),
             framed: std::cell::Cell::default(),
             watching: None,
