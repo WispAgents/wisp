@@ -228,8 +228,8 @@ fn options(b: &Value) -> impl Iterator<Item = &Value> {
     b.get("options").and_then(Value::as_array).into_iter().flatten()
 }
 
-/// Ways to go, numbered so they can be said: beside each other where there's room, else one under the other. `picked`: the
-/// one that was pressed.
+/// Ways to go, numbered so they can be said: beside each other where there's room, else one under the other. Pressing the
+/// words picks one, pressing its picture shows it whole. `picked`: the one that was pressed.
 pub fn ways(app: &App, id: &str, b: &Value, picked: Option<&str>, l: &Look, pick: impl Fn(&mut App, usize) + Clone + 'static) -> El {
     let all: Vec<&Value> = options(b).collect();
     let wide = blocks::wide(l);
@@ -246,45 +246,212 @@ pub fn ways(app: &App, id: &str, b: &Value, picked: Option<&str>, l: &Look, pick
     let one = |(i, o): (usize, &&Value)| {
         let label = s(o, "label");
         let on = picked == Some(label);
-        let mut name =
-            row().gap(8.0).center_y().child(text(format!("{}. {label}", i + 1)).font(theme::row_b()).color(l.t.ink).wrap().min_w(0.0));
+        let called = text(format!("{}. {label}", i + 1)).font(theme::row_b()).color(l.t.ink).wrap().min_w(0.0).shrink_by(1.0);
+        let mut name = row().w_full().gap(8.0).center_y().child(called);
         if on {
             name = name.child(ic(&icons::CHECK, 16.0, l.t.fin));
         }
-        let said = col().min_w(0.0).gap(2.0).child(name).children(
-            (!s(o, "note").is_empty()).then(|| text(s(o, "note").to_owned()).font(theme::row()).color(l.t.mut_).wrap().max_lines(3)),
-        );
+        let note = (!s(o, "note").is_empty()).then(|| {
+            let note = text(s(o, "note").to_owned()).font(theme::row()).color(l.t.mut_).wrap();
+            // a call has only so much room
+            if l.most.is_some() { note.max_lines(3) } else { note }
+        });
+        let said = col()
+            .key(format!("way-{i}"))
+            .role("button")
+            .label(format!("{}. {label}. {}", i + 1, s(o, "note")).trim_end_matches([' ', '.']).to_owned())
+            .focusable(true)
+            .min_w(0.0)
+            .gap(2.0)
+            .child(name)
+            .children(note);
+        let pick = pick.clone();
+        let said = if picked.is_some() {
+            said
+        } else {
+            said.px(8.0)
+                .mx(-8.0)
+                .py(4.0)
+                .radius(theme::round(8.0))
+                .hover_fill(l.t.hov)
+                .press_scale(0.985)
+                .on_press(move |s: &mut App| pick(s, i))
+        };
         let room = if across { each } else { (wide * 0.38).min(220.0) };
         // all in one shape, so their names stand in a line
         let tall = if across { (room * shape).min(super::pics::most(l) - 88.0).max(90.0) } else { room * shape };
         let pic = pics.then(|| {
             let of = file_of(id, s(o, "path"));
             let inner = if s(o, "path").is_empty() { el().size(room, tall) } else { super::pics::still(app, &of, [room, tall], l) };
-            el().size(room, tall)
+            let frame = el()
+                .key(format!("way-pic-{i}"))
+                .size(room, tall)
                 .shrink_by(0.0)
                 .radius(theme::round(ROUND))
                 .clip_rounded(ROUND)
                 .fill(l.t.up)
                 .child(inner)
-                .child(el().absolute(0.0, 0.0).w_full().h_full().radius(ROUND).border(1.0, l.t.line).inert())
+                .child(el().absolute(0.0, 0.0).w_full().h_full().radius(ROUND).border(1.0, l.t.line).inert());
+            if !matches!(app.pics.get(&of), Some(Pic::Here(p)) if p.error().is_none()) {
+                return frame;
+            }
+            frame
+                .role("button")
+                .label(format!("Show whole: {label}"))
+                .help("Show whole")
+                .focusable(true)
+                .on_press(move |s: &mut App| s.zoom = Some(of.clone()))
         });
-        let (pick, dim) = (pick.clone(), !on && all_has);
+        let dim = !on && all_has;
         let x = if across { col().w(each).gap(8.0) } else { row().w_full().gap(16.0).center_y().min_h(l.tall(32.0)) };
-        let x = x
-            .key(format!("way-{i}"))
-            .role("button")
-            .label(format!("{}. {label}. {}", i + 1, s(o, "note")).trim_end_matches([' ', '.']).to_owned())
-            .focusable(true)
-            .opacity(if dim { 0.45 } else { 1.0 })
-            .press_scale(0.985)
-            .children(pic)
-            .child(if across { said } else { said.grow(1.0) });
-        if picked.is_some() { x } else { x.on_press(move |s: &mut App| pick(s, i)) }
+        x.key(format!("way-box-{i}")).opacity(if dim { 0.45 } else { 1.0 }).children(pic).child(if across { said } else { said.grow(1.0) })
     };
     let all = all.iter().enumerate().map(one);
     if across {
         row().key("ways").w_full().gap(24.0).items_start().children(all)
     } else {
         col().key("ways").w_full().gap(12.0).children(all)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, reason = "a test")]
+    use rune::{Env, Runtime};
+    use serde_json::json;
+    use wisp_protocol::Row;
+
+    use crate::link::{Link, News};
+    use crate::pics::file_of;
+    use crate::state::{App, Page};
+    use crate::ui;
+
+    /// Whether the second way was picked.
+    fn said(asked: &[(String, serde_json::Value, crate::link::For)]) -> bool {
+        asked.iter().any(|(cmd, args, _)| cmd == "runtime.followUp" && args["text"] == "B. The message")
+    }
+
+    fn at(rt: &Runtime<App>, key: &str) -> Option<[f32; 4]> {
+        rt.elements().iter().find(|e| !e.exiting && e.key.as_deref() == Some(key)).map(|e| e.rect)
+    }
+
+    /// A task that asks which of three pictures to build, all of them here.
+    fn pictured(size: (f32, f32), link: Link) -> Runtime<App> {
+        let mut rt = Runtime::new(App::with(link), ui::view, size, Env::new(true, 2.0));
+        let row = |e: &str, id: &str, v| Row { e: e.to_owned(), id: id.to_owned(), v };
+        let task = json!({ "id": "t", "agent": "claude", "state": "idle", "title": "Goals", "created_at": 1, "updated_at": 2,
+        "body": { "cwd": "/code/web" }, "summary": { "project": "web", "status": "done" } });
+        let way = |label: &str, path: &str| {
+            json!({ "label": label, "reply": label, "path": path,
+            "note": "Goal is a switch: what you type is what has to hold. Least to fill in, but the job and the finish line are one, so a long one is harder to read." })
+        };
+        let blocks = json!([{ "type": "question", "question": "Which design?", "options": [
+        way("A. A line in the box, under your words (recommended)", "/tmp/a.svg"), way("B. The message", "/tmp/b.svg"), way("C. Pick", "/tmp/c.svg")] }]);
+        let turn = json!({ "id": "u0", "idx": 0, "session_id": "t", "status": "done", "by": "user", "prompt": "Mock it",
+        "started_at": 1, "answer": "Done.", "presentation": { "blocks": blocks } });
+        rt.update(move |s, _| {
+        s.waker = Some(std::sync::Arc::new(|| {}));
+        s.hear(vec![News::Snapshot("list".to_owned(), vec![row("session", "t", task.clone())])]);
+        s.go(Page::Task("t".to_owned()));
+        s.hear(vec![News::Snapshot("session:t".to_owned(), vec![row("session", "t", task), row("turn", "u0", turn)])]);
+        for p in ["a", "b", "c"] {
+            let key = file_of("t", &format!("/tmp/{p}.svg"));
+            let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="1000"><rect width="1400" height="1000" fill="#888"/></svg>"##;
+            s.want_pic(&key);
+            s.pic_came(&key, Ok(svg.as_bytes().to_vec()));
+        }
+    });
+        for _ in 0..60 {
+            std::thread::sleep(std::time::Duration::from_millis(2));
+            if rt.state.pics.read() {
+                rt.update(|_, _| {});
+            }
+            rt.frame(0.02);
+        }
+        rt
+    }
+
+    fn press(rt: &mut Runtime<App>, key: &str) {
+        let r = at(rt, key).unwrap_or_else(|| panic!("no {key}"));
+        let (x, y) = (r[0] + r[2] / 2.0, r[1] + r[3] / 2.0);
+        rt.pointer_move(x, y);
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+        rt.frame(0.02);
+    }
+
+    #[test]
+    fn a_choices_picture_opens_whole_and_its_words_pick_it() {
+        for size in [(1280.0, 1000.0), (390.0, 1100.0)] {
+            let (link, mut asked) = Link::caught();
+            let mut rt = pictured(size, link);
+            press(&mut rt, "way-pic-0");
+            assert!(rt.state.zoom.as_deref().is_some_and(|z| z.contains("a.svg")), "{size:?}: {:?}", rt.state.zoom);
+            assert!(!said(&asked()), "{size:?}: looking isn't answering");
+            assert_eq!(rt.state.zoomed(), Some((0, 3)), "{size:?}");
+            rt.update(|s, _| s.next_pic(1));
+            assert!(rt.state.zoom.as_deref().is_some_and(|z| z.contains("b.svg")), "{size:?}");
+            rt.update(|s, _| s.zoom = None);
+            for _ in 0..30 {
+                rt.frame(0.02);
+            }
+            press(&mut rt, "way-1");
+            assert!(rt.state.zoom.is_none(), "{size:?}");
+            assert!(said(&asked()), "{size:?}: the words answer");
+        }
+    }
+
+    #[test]
+    fn an_open_choice_is_picked_from_its_picture() {
+        for size in [(1280.0, 1000.0), (390.0, 844.0), (320.0, 640.0)] {
+            let (link, mut asked) = Link::caught();
+            let mut rt = pictured(size, link);
+            rt.update(|s, _| {
+                s.zoom = Some(file_of("t", "/tmp/a.svg"));
+                s.next_pic(1);
+            });
+            for _ in 0..30 {
+                rt.frame(0.02);
+            }
+            let (pic, button) = (at(&rt, "whole-pic").unwrap(), at(&rt, "pic-pick").unwrap());
+            assert!(pic[1] + pic[3] <= button[1], "{size:?}: under the picture");
+            assert!(button[0] >= 0.0 && button[0] + button[2] <= size.0 && button[1] + button[3] <= size.1, "{size:?}: {button:?}");
+            press(&mut rt, "pic-pick");
+            assert!(rt.state.zoom.is_none(), "{size:?}");
+            assert!(said(&asked()), "{size:?}: the one that was open");
+        }
+    }
+
+    #[test]
+    fn a_picture_that_is_no_open_choice_has_nothing_to_pick() {
+        let mut rt = pictured((1280.0, 1000.0), Link::offline());
+        rt.update(|s, _| s.zoom = Some("/api/uploads/up".to_owned()));
+        assert!(rt.state.open_choice().is_none());
+        rt.update(|s, _| s.zoom = Some(file_of("t", "/tmp/a.svg")));
+        assert!(rt.state.open_choice().is_some());
+        let turn = |i: usize, blocks| {
+            let v = json!({ "id": format!("u{i}"), "idx": i, "session_id": "t", "status": "done", "by": "user", "prompt": "A",
+                "started_at": i + 1, "answer": "Done.", "presentation": { "blocks": blocks } });
+            Row { e: "turn".to_owned(), id: format!("u{i}"), v }
+        };
+        let ask = json!([{ "type": "question", "question": "Which?", "options": [{ "label": "A", "path": "/tmp/a.svg" }] }]);
+        let rows = vec![turn(0, ask), turn(1, json!([]))];
+        rt.update(move |s, _| {
+            s.hear(vec![News::Snapshot("session:t".to_owned(), rows)]);
+        });
+        assert_eq!(rt.state.turns.len(), 2);
+        assert!(rt.state.open_choice().is_none(), "it was answered");
+    }
+
+    #[test]
+    fn a_long_choice_stays_in_its_own_column() {
+        let rt = pictured((1280.0, 1000.0), Link::offline());
+        let (pic, next) = (at(&rt, "way-pic-0").unwrap(), at(&rt, "way-pic-1").unwrap());
+        let below = pic[1] + pic[3];
+        let words: Vec<_> = rt.elements().iter().map(|e| e.rect).collect();
+        let words: Vec<_> = words.into_iter().filter(|r| r[0] >= pic[0] - 9.0 && r[0] < next[0] - 9.0 && r[2] < 600.0).collect();
+        let words: Vec<_> = words.into_iter().filter(|r| r[1] >= below && r[1] < below + 60.0).collect();
+        assert_ne!(words.len(), 0);
+        assert!(words.iter().all(|r| r[0] + r[2] <= next[0]), "{words:?} {next:?}");
     }
 }
