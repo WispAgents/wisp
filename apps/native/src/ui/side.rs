@@ -49,7 +49,11 @@ fn pad(app: &App, l: &Look) -> El {
 fn calls(app: &App, l: &Look) -> El {
     let need = app.calls_on().filter(|c| c.needs().is_some()).count();
     let says = if need == 1 { "1 needs you".to_owned() } else { format!("{need} need you") };
-    let tail = (need > 0).then(|| text(says.clone()).font(theme::small()).color(l.t.ask).nowrap().shrink_by(0.0));
+    let tail = if need > 0 {
+        Some(text(says.clone()).font(theme::small()).color(l.t.ask).nowrap().shrink_by(0.0))
+    } else {
+        (!l.finger).then(|| key_hint(crate::keys::CALLS, l))
+    };
     place("go-calls", &icons::CALL, "Calls", app.in_calls(), tail, l)
         .label(if need > 0 { format!("Calls, {says}") } else { "Calls".to_owned() })
         .on_press(App::open_calls)
