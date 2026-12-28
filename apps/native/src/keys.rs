@@ -78,6 +78,7 @@ pub enum Do {
     First,
     Unmoved,
     Pad,
+    Calls,
 }
 
 pub struct Known {
@@ -93,7 +94,7 @@ const fn k(what: Do, id: &'static str, name: &'static str, key: &'static str, ta
     Known { what, id, name, key, task }
 }
 
-pub const KNOWN: [Known; 24] = [
+pub const KNOWN: [Known; 25] = [
     k(Do::New, "new", "New task", "n", false),
     k(Do::Down, "down", "Next task", "j", false),
     k(Do::Up, "up", "Previous task", "k", false),
@@ -101,6 +102,7 @@ pub const KNOWN: [Known; 24] = [
     k(Do::Write, "write", "Write", "/", false),
     k(Do::Keys, "keys", "All the keys", "?", false),
     k(Do::Pad, "pad", "Pad", "P", false),
+    k(Do::Calls, "calls", "Calls", "C", false),
     k(Do::Settle, "settle", "Settle", "e", true),
     k(Do::Later, "later", "Save for later", "l", true),
     k(Do::Rename, "rename", "Rename", "r", true),
@@ -120,14 +122,15 @@ pub const KNOWN: [Known; 24] = [
     k(Do::Fold, "fold", "Fold what's open in it", "c", true),
 ];
 
-/// The two the sidebar shows, one way: they work while you type too, and a letter of your own still does.
+/// The ones the sidebar shows, one way: they work while you type too, and a letter of your own still does.
 /// A browser keeps ⌘N to itself: there it's the letter alone.
 pub const NEW: &str = if cfg!(target_arch = "wasm32") { "N" } else { "\u{2318}N" };
 pub const SEARCH: &str = "\u{2318}K";
 pub const PAD: &str = "\u{21e7}\u{2318}P";
+pub const CALLS: &str = "\u{21e7}\u{2318}C";
 
 /// The ones that are always the same.
-pub const FIXED: [(&str, &str); 24] = [
+pub const FIXED: [(&str, &str); 25] = [
     ("Search everything", SEARCH),
     ("Find in a task", "\u{2318}F"),
     ("Find or replace in its files", "\u{21e7}\u{2318}F"),
@@ -145,6 +148,7 @@ pub const FIXED: [(&str, &str); 24] = [
     (if cfg!(target_arch = "wasm32") { "New task" } else { "New task, while you type too" }, NEW),
     ("The sidebar, while you type too", "\u{2318}B"),
     ("Pad, while you type too", PAD),
+    ("Calls, while you type too", CALLS),
     ("Larger, smaller", "\u{2318}+ \u{2318}\u{2212}"),
     ("The size it came with", "\u{2318}0"),
     ("The shell, there and back", "\u{2303}`"),
@@ -403,6 +407,10 @@ impl App {
         if does(&self.keys, key).is_some_and(|k| k.what == Do::Settle) {
             self.undo();
         }
+        // the call it opened may be on this very page
+        if does(&self.keys, key).is_some_and(|k| k.what == Do::Calls) {
+            self.fold_call();
+        }
         self.back = None;
         if self.page != from {
             self.go(from);
@@ -446,6 +454,7 @@ impl App {
                 tx.focus("prompt", false);
             }
             (Do::Pad, _) if self.pad_on() => self.go(Page::Pad),
+            (Do::Calls, _) if self.calls() => self.open_calls(),
             (Do::Down, _) => self.step(1),
             (Do::Up, _) => self.step(-1),
             (Do::Side, _) => self.toggle_side(),
@@ -545,6 +554,52 @@ mod tests {
         assert!(does(&mine, "e").is_none());
         mine.insert("side".to_owned(), String::new());
         assert!(does(&mine, "[").is_none());
+    }
+
+    #[test]
+    fn calls_open_while_you_write_when_they_are_on() {
+        for on in [true, false] {
+            let mut rt =
+                rune::Runtime::new(App::with(crate::link::Link::offline()), crate::ui::view, (1280.0, 800.0), rune::Env::new(true, 2.0));
+            rt.update(|s, tx| {
+                s.hear(vec![crate::link::News::Snapshot("list".to_owned(), Vec::new())]);
+                s.conf.insert("call.on".to_owned(), serde_json::json!(on));
+                s.go(Page::New);
+                tx.focus("prompt", false);
+            });
+            for _ in 0..10 {
+                rt.frame(0.02);
+            }
+            let mods = rune::Mods { cmd: true, shift: true, ..rune::Mods::default() };
+            rt.update(move |s, tx| {
+                assert!(tx.text_focused());
+                assert_eq!(crate::on_key(s, &rune::KeyEvent { key: rune::Key::Command('c'), mods }, tx), on);
+            });
+            assert_eq!(rt.state.page == Page::Calls, on);
+            rt.update(|s, tx| {
+                s.go(Page::New);
+                assert_eq!(s.press_key("C", tx), on);
+            });
+            assert_eq!(rt.state.page == Page::Calls, on);
+        }
+    }
+
+    #[test]
+    fn a_message_that_begins_with_a_c_leaves_the_call_it_opened() {
+        let mut rt =
+            rune::Runtime::new(App::with(crate::link::Link::offline()), crate::ui::view, (1280.0, 800.0), rune::Env::new(true, 2.0));
+        rt.update(|s, tx| {
+            s.conf.insert("call.on".to_owned(), serde_json::json!(true));
+            s.go(Page::Task("t".to_owned()));
+            s.pretend_call(1, "t");
+            s.fold_call();
+            assert!(s.loose_letter("C", tx));
+            std::thread::sleep(super::SOON);
+            assert!(s.letter_due(tx) && s.in_calls());
+            assert!(s.loose_letter("a", tx));
+        });
+        assert!(!rt.state.in_calls());
+        assert_eq!(rt.state.draft().map(|d| d.text.clone()).as_deref(), Some("Ca"));
     }
 
     #[test]
