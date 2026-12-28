@@ -168,7 +168,7 @@ pub fn checkers(app: &App, l: &Look) -> El {
                 .on_press(move |s: &mut App| s.check_with(&id)),
         );
     }
-    let votes = row().key("vote").w_full().h(44.0).px(18.0).gap(4.0).center_y();
+    let votes = row().key("vote").w_full().h(44.0).px(16.0).gap(4.0).center_y();
     let votes = if x.judges.len() > 1 {
         votes.child(text("Enough to agree").font(theme::row()).color(l.t.mut_).nowrap()).child(el().grow(1.0)).children(agree(x, l))
     } else {
