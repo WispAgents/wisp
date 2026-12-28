@@ -301,7 +301,9 @@ async fn a_follow_up_to_a_waiting_lead_takes_its_delegates_over_and_hears_who_st
 /// from what the store kept; another restart sends nothing more.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_lead_waiting_on_its_delegate_hears_once_after_a_restart() {
-    let r = rig().await;
+    let on = |scope: &wisp_proc::Scope| wisp_runtime::Recorder { scope: Some(scope.clone()), ..Default::default() };
+    let first = wisp_proc::Scope::new();
+    let r = common::rig_with(on(&first)).await;
     let id = lead(&r, "boot-l", &["kid"]).await;
     delegate(&r, &id, &[("kid", "boot-k")]).await;
     open("boot-l");
@@ -309,13 +311,10 @@ async fn a_lead_waiting_on_its_delegate_hears_once_after_a_restart() {
     // the first still ended the lead's turn on the same store (CI 2026-11-30, Windows: no report-back turn in 5 s)
     ended(&r, id.as_str()).await;
     until("it waits", || async { r.rt.get(id.as_str()).await.is_ok_and(|s| !waits_on(&s).is_null()) }).await;
-    // a second wisp on the same store (the first's runs are as good as gone: their gate never opens)
-    let again = || async {
-        let rt = Runtime::new(Repo::new(r.store.clone()), r.host.clone(), Arc::new(r.sim.clone()), Arc::new(SystemClock));
-        rt.start().await.unwrap();
-        rt
-    };
-    let rt2 = again().await;
+    // the first wisp goes, and its runs with it: still up, it saw the delegate stopped and sent the report too
+    first.cancel();
+    let second = wisp_proc::Scope::new();
+    let rt2 = common::again(&r, on(&second), r.host.harnesses.clone()).await;
     until("the report-back turn ran", || async {
         let t = rt2.turns(id.as_str(), None, None).await.unwrap();
         t.len() == 2 && t[1].status == TurnStatus::Done
@@ -325,7 +324,8 @@ async fn a_lead_waiting_on_its_delegate_hears_once_after_a_restart() {
     assert!(t[1].prompt.starts_with(REPORTS_BACK), "{}", t[1].prompt);
     assert!(t[1].prompt.contains("### kid (Fake CLI · m1) — stopped"), "{}", t[1].prompt);
     until("it lands", || async { rt2.get(id.as_str()).await.is_ok_and(|s| s.state == SessionState::Review) }).await;
-    let rt3 = again().await;
+    second.cancel();
+    let rt3 = common::again(&r, wisp_runtime::Recorder::default(), r.host.harnesses.clone()).await;
     tokio::time::sleep(std::time::Duration::from_millis(150)).await;
     assert_eq!(rt3.turns(id.as_str(), None, None).await.unwrap().len(), 2, "heard once");
 }
