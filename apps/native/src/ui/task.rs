@@ -483,7 +483,7 @@ pub(super) fn answered(key: &str, question: &str, picked: &str, l: &Look) -> El 
     let asks = super::home::unmarked(if first.is_empty() { rest } else { first });
     let words = |k: &str, words: String, font, ink| text(words).key(k.to_owned()).font(font).color(ink).wrap_anywhere().selectable(true);
     let picked = (!picked.is_empty()).then(|| {
-        let mark = el().mt(3.0).shrink_by(0.0).child(ic(&icons::CHECK, 14.0, l.t.fin));
+        let mark = el().mt(4.0).shrink_by(0.0).child(ic(&icons::CHECK, 14.0, l.t.fin));
         let picked = words("picked", picked.to_owned(), theme::row_b(), l.t.ink).grow(1.0).min_w(0.0);
         row().w_full().gap(8.0).items_start().child(mark).child(picked)
     });
