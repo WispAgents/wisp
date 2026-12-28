@@ -136,6 +136,11 @@ impl App {
             for b in &t.blocks {
                 match s(b, "type") {
                     "image" => add(Seen::Pic(file_of(id, s(b, "path")))),
+                    "question" => {
+                        for o in b["options"].as_array().into_iter().flatten().filter(|o| !s(o, "path").is_empty()) {
+                            add(Seen::Pic(file_of(id, s(o, "path"))));
+                        }
+                    }
                     "video" if !s(b, "path").is_empty() => {
                         let name = [s(b, "caption"), s(b, "source"), s(b, "path")].into_iter().find(|x| !x.is_empty()).unwrap_or_default();
                         let name = if s(b, "caption").is_empty() { name.rsplit('/').next().unwrap_or(name) } else { name };
@@ -156,6 +161,35 @@ impl App {
         Some((all.iter().position(|k| k.key() == open)?, all.len())).filter(|x| x.1 > 1)
     }
 
+    /// The choice the open picture is of, while its question waits: what it's called, and what picks it.
+    #[must_use]
+    pub fn open_choice(&self) -> Option<(String, Pick)> {
+        let open = self.zoom.as_deref()?;
+        let of = |task: &str, b: &Value| {
+            let all = b["options"].as_array().filter(|_| s(b, "type") == "question")?;
+            all.iter().find(|o| !s(o, "path").is_empty() && file_of(task, s(o, "path")) == open).cloned()
+        };
+        if let Some(c) = self.call.as_ref().filter(|c| c.picked.is_none())
+            && let Some(o) = c.screen.iter().find_map(|b| of(&c.task, b))
+        {
+            return Some((s(&o, "label").to_owned(), Pick::OnCall));
+        }
+        let id = self.draft_key();
+        let asked = self.turns.iter().rev().flat_map(|t| t.blocks.iter().rev().map(move |b| (t, b)));
+        let o = asked.filter(|(t, b)| t.waits(b, &self.turns)).find_map(|(_, b)| of(id, b))?;
+        Some((s(&o, "label").to_owned(), Pick::Reply(id.to_owned(), crate::ui::blocks::reply_of(&o).to_owned())))
+    }
+
+    /// Picks the choice whose picture is open, and puts the picture away.
+    pub fn pick_open(&mut self) {
+        let Some((name, pick)) = self.open_choice() else { return };
+        self.zoom = None;
+        match pick {
+            Pick::OnCall => self.pick_on_call(&name),
+            Pick::Reply(id, say) => self.answer(&id, None, &say),
+        }
+    }
+
     /// The one after it or before it, picture or video; from the last it goes round to the first.
     pub fn next_pic(&mut self, by: isize) {
         let Some((at, _)) = self.zoomed() else { return };
@@ -171,6 +205,12 @@ impl App {
             Seen::Film(url, name) => self.watch_film(&url, &name),
         }
     }
+}
+
+/// How a choice is picked: on the call that shows it, or as a reply to its task.
+pub enum Pick {
+    OnCall,
+    Reply(String, String),
 }
 
 /// Something that opens over the page.

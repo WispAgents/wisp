@@ -250,6 +250,8 @@ pub fn whole(app: &App, key: &str, l: &Look) -> El {
             // all of it in sight, whatever its shape: a phone's screen is as tall as the window lets it be
             // with a pointer, its sizes stand under it
             let under = if l.finger { edge.max(l.bottom) } else { 56.0 };
+            let choice = app.open_choice().map(|(name, _)| pick(&name, under, l));
+            let under = if choice.is_some() { under + pick_tall(l) } else { under };
             let room = [(l.width - edge * 2.0).max(1.0), (l.height - top - under).max(1.0)];
             // its real size: what's here may be a smaller copy of it
             let [w, h] = app.pics.shape(key).map(sides).or_else(|| i.intrinsic_size()).unwrap_or(room);
@@ -304,6 +306,7 @@ pub fn whole(app: &App, key: &str, l: &Look) -> El {
             .children(steps(app, top, l))
             // fingers do it themselves
             .children((!l.finger).then(|| sizes(k * near.k(), l)))
+            .children(choice)
             .child(shut(top, l))
         }
         None => c.center().on_press(|s: &mut App| s.zoom = None).child(text("It isn't here").font(theme::row()).color(rune::Color::WHITE)),
@@ -346,6 +349,36 @@ fn behind() -> rune::Color {
 
 fn side_of(l: &Look) -> f32 {
     l.tall(32.0)
+}
+
+/// How much of the window the open choice's name and button take.
+fn pick_tall(l: &Look) -> f32 {
+    if l.phone { l.tall(32.0) + 48.0 } else { l.tall(32.0) + 16.0 }
+}
+
+/// The choice this picture is of, and the button that picks it. `under`: what's below them.
+fn pick(name: &str, under: f32, l: &Look) -> El {
+    let (white, black) = (rune::Color::WHITE, rune::Color::BLACK);
+    let called = text(name.to_owned()).font(theme::row_b()).color(white).truncate().min_w(0.0);
+    let called = row().px(8.0).py(4.0).min_w(0.0).max_w_full().shrink_by(1.0).radius(theme::round(8.0)).fill(behind()).child(called);
+    let button = el()
+        .key("pic-pick")
+        .role("button")
+        .label(format!("Pick this one: {name}"))
+        .focusable(true)
+        .h(l.tall(32.0))
+        .px(12.0)
+        .center()
+        .shrink_by(0.0)
+        .radius(theme::round(8.0))
+        .fill(white)
+        .hover_fill(rune::Color::srgb(0xdd_dddd))
+        .press_scale(0.985)
+        .child(text("Pick this one").font(theme::row_b()).color(black).nowrap())
+        .on_press(|s: &mut App| s.pick_open());
+    let tall = pick_tall(l);
+    let c = if l.phone { col().gap(8.0) } else { row().gap(16.0) };
+    c.key("pic-choice").center().px(16.0).child(called).child(button).absolute(0.0, l.height - under - tall).size(l.width, tall)
 }
 
 /// Closer, further, and how much of its real size it's drawn at: pressed, all of it is seen again.

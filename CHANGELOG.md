@@ -25,6 +25,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - A goal set on its own on a task you stopped sets it going again; the app said it worked and nothing ran.
 - A goal goes along with `/wisp …`, `/draft …` and a follow-up moved to another computer, where it was dropped.
 - A judge on a model with a `/` in its name (`opencode/zai/glm`) runs on that model.
+- **The picture on a choice opens whole.** When an agent asks you to pick between pictures, pressing one shows it over the window,
+  where you can zoom, go on to the next and press *Pick this one*; it used to send that choice as your answer. Pressing a choice's
+  words picks it. A long name stays in its own column, and what's said under it is no longer cut off in the conversation. In the app
+  on computers and phones, and in the browser.
 
 ## [1.0.0-alpha.53] - 2026-12-28
 
