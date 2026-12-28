@@ -208,8 +208,9 @@ fn the_panel_stays_as_you_go_from_one_to_another() {
     let _one = alone();
     let mut rt = open(true, (1700.0, 800.0));
     rt.update(|s, _| {
-        s.open_tile("b");
+        // each keeps its own (#1771): here both have it open
         s.show(Some(Tab::Notes));
+        s.open_tile("b");
     });
     rest(&mut rt);
     let was = (at(&rt, "panel"), at(&rt, "tile-a"), at(&rt, "tile-b"));
@@ -425,8 +426,8 @@ fn the_panel_is_on_what_it_was_for_the_one_you_go_to() {
     let _one = alone();
     let mut rt = open(true, (1600.0, 800.0));
     rt.update(|s, _| {
-        s.open_tile("b");
         s.show(Some(Tab::Shell));
+        s.open_tile("b");
     });
     rest(&mut rt);
     let was = at(&rt, "panel");
@@ -437,8 +438,10 @@ fn the_panel_is_on_what_it_was_for_the_one_you_go_to() {
         assert!(same(at(&rt, "panel"), was));
     }
     rt.update(|s, _| s.show(None));
-    rt.update(|s, _| s.go(Page::Task("a".to_owned())));
-    assert!(rt.state.panel.tab.is_none(), "going to one never opens it");
+    for (id, tab) in [("a", Some(Tab::Shell)), ("b", None)] {
+        rt.update(move |s, _| s.go(Page::Task(id.to_owned())));
+        assert_eq!((on(&rt).as_str(), rt.state.panel.tab), (id, tab), "closed for the one you closed it for");
+    }
 }
 
 #[test]
@@ -558,8 +561,10 @@ fn it_stays_with_its_task_and_a_press_there_takes_you_to_it() {
     press(&mut rt, (head[0] + 40.0, head[1] + 10.0));
     assert_eq!((on(&rt).as_str(), shown(&rt)), ("a", was));
     assert_ne!(open(&rt), before);
-    // the panel stayed open on what it was on, and says where this one's is
-    assert_eq!(rt.state.panel.tab, Some(Tab::Review));
+    // its panel is as you left it, closed; opened there, it says where this one's is
+    assert_eq!(rt.state.panel.tab, None);
+    rt.update(|s, _| s.panel.tab = Some(Tab::Review));
+    rest(&mut rt);
     let back = mid(&rt, "back-here");
     press(&mut rt, back);
     assert_eq!((shown(&rt).as_str(), rt.state.panel.tab, files(&rt, "a")), ("a b", Some(Tab::Review), 3));
