@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **⇧⌘C opens Calls**, while you type too, and **⇧C** while you don't. The sidebar shows it beside Calls, and ⇧C is yours to change in
+  Settings.
+
 ### Changed
 
 - **A goal is a line in the box, not a form.** Press *Goal*, in a new task or a follow-up, and write what has to hold after

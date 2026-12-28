@@ -320,3 +320,11 @@ fn search_is_beside_the_sidebars_button() {
         assert!(search[0] + search[2] <= other[0] + 0.5 || other[0] + other[2] <= search[0] + 0.5, "{search:?} {other:?}");
     }
 }
+
+#[test]
+fn the_sidebar_says_the_key_of_calls() {
+    for on in [true, false] {
+        let rt = open((1280.0, 800.0), Page::New, on);
+        assert_eq!(rt.elements().iter().any(|e| e.text.as_deref() == Some(wisp_native::keys::CALLS)), on);
+    }
+}
