@@ -92,14 +92,41 @@ fn wisp_exe() -> Option<String> {
     std::env::current_exe().ok().map(|p| p.display().to_string())
 }
 
-/// Claude Code's `PreToolUse` hook on Bash that sends long output to a file (ADR-0079, `wisp hook offload`): only when
-/// the run names a folder for it (`WISP_OFFLOAD_DIR`, set by wisp.threads), never for a lean side run (it only
+/// Claude Code's `PreToolUse` hook that notes which Bash commands run in the foreground (`wisp hook offload`), for
+/// [`with_shell`] to send their long output to a file (ADR-0079, ADR-0302): only when the run names a folder for it (`WISP_OFFLOAD_DIR`, set by wisp.threads), never for a lean side run (it only
 /// answers).
 fn offload_hook(run: &HarnessRun) -> Option<serde_json::Value> {
     run.env.get(wisp_runtime_api::points::OFFLOAD_DIR_ENV).filter(|d| !d.is_empty() && !run.lean)?;
     let exe = wisp_exe()?;
     let command = format!("\"{}\" hook offload", exe.replace('"', "\\\""));
-    Some(serde_json::json!({ "PreToolUse": [{ "matcher": "Bash", "hooks": [{ "type": "command", "command": command, "timeout": 10 }] }] }))
+    Some(
+        serde_json::json!({ "PreToolUse": [{ "matcher": "Bash|Monitor", "hooks": [{ "type": "command", "command": command, "timeout": 10 }] }] }),
+    )
+}
+
+/// The program Claude Code runs each command through once it may run (`CLAUDE_CODE_SHELL_PREFIX`).
+pub const SHELL_PREFIX_ENV: &str = "CLAUDE_CODE_SHELL_PREFIX";
+
+/// The script `shell` is: wisp's step, or the line as it is when this wisp is gone (an update moved it).
+#[cfg(unix)]
+pub(crate) fn shell_script() -> Option<String> {
+    let exe = wisp_exe()?.replace('\'', r"'\''");
+    Some(format!(
+        "#!/bin/sh\nw='{exe}'\n[ -x \"$w\" ] && exec \"$w\" hook shell \"$1\"\ncase \"$SHELL\" in */bash|*/zsh) exec \"$SHELL\" -c \"$1\" ;; esac\nexec bash -c \"$1\"\n"
+    ))
+}
+
+/// `launch` with its commands run through `shell`, so Claude Code judges each as the agent wrote it (ADR-0302). Not for
+/// a run without the offload, nor over a prefix of the user's own. Claude Code reads what follows ` -` in a prefix as its
+/// arguments: a path with that in it can't be one.
+pub fn with_shell(mut launch: Launch, run: &HarnessRun, shell: Option<&str>) -> Launch {
+    let theirs = std::env::var_os(SHELL_PREFIX_ENV).is_some() || run.account_env.contains_key(SHELL_PREFIX_ENV);
+    if let Some(shell) = shell.filter(|s| !theirs && !s.contains(" -"))
+        && offload_hook(run).is_some()
+    {
+        launch.env.insert(SHELL_PREFIX_ENV.to_owned(), shell.to_owned());
+    }
+    launch
 }
 
 /// Plan that runs commands holds its shell read-only in the OS (ADR-0135): the prompt alone was all that kept a
@@ -435,6 +462,20 @@ mod tests {
         assert!(!plain.iter().any(|x| x == "--resume-session-at"), "only a fork ends its copy early");
     }
 
+    /// ADR-0302: the prefix comes with the offload, and only where Claude Code takes the path as one program.
+    #[test]
+    fn a_run_with_an_offload_folder_runs_its_commands_through_wisps_shell() {
+        let prefix = |r: &HarnessRun, shell| super::with_shell(launch(r, "claude"), r, shell).env.get(super::SHELL_PREFIX_ENV).cloned();
+        let mut r = run();
+        assert_eq!(prefix(&r, Some("/h/shell")), None, "no folder");
+        r.env.insert(wisp_runtime_api::points::OFFLOAD_DIR_ENV.into(), "/h/out/t1".into());
+        assert_eq!(prefix(&r, Some("/h o/shell")).as_deref(), Some("/h o/shell"));
+        assert_eq!(prefix(&r, Some("/h -o/shell")), None);
+        assert_eq!(prefix(&r, None), None);
+        r.account_env.insert(super::SHELL_PREFIX_ENV.into(), "/mine".into());
+        assert_eq!(prefix(&r, Some("/h/shell")), None, "the user's own stays");
+    }
+
     /// ADR-0079: a run that names an offload folder gets the `PreToolUse` hook on Bash, beside the gate's rules in the
     /// one --settings; a lean run and a run without the folder get none.
     #[test]
@@ -452,7 +493,7 @@ mod tests {
         r.gate = true;
         let s = settings(&r).unwrap();
         let hook = &s["hooks"]["PreToolUse"][0];
-        assert_eq!(hook["matcher"], "Bash");
+        assert_eq!(hook["matcher"], "Bash|Monitor", "a Monitor's command looks like Bash to a hook on Bash alone");
         assert!(hook["hooks"][0]["command"].as_str().unwrap().ends_with("\" hook offload"));
         assert!(s["permissions"]["ask"].is_array(), "the gate's rules stay in the same --settings");
         assert_eq!(launch(&r, "claude").args.iter().filter(|a| *a == "--settings").count(), 1);

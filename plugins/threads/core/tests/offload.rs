@@ -3,7 +3,7 @@
 use std::fmt::Write as _;
 
 use serde_json::json;
-use wisp_threads_core::offload::{MARK, background, hook_answer, min_of, show, wrap};
+use wisp_threads_core::offload::{MARK, agents_command, background, hook_answer, min_of, show, wrap};
 
 #[test]
 fn background_commands_empty_ones_and_wrapped_ones_run_as_they_are() {
@@ -26,11 +26,26 @@ fn the_hook_answers_only_for_bash_in_the_foreground() {
     let out = hook_answer(&input, Some("/t"), "/bin/wisp", 8000).unwrap();
     let u = &out["hookSpecificOutput"]["updatedInput"];
     assert_eq!((out["hookSpecificOutput"]["hookEventName"].as_str(), u["description"].as_str()), (Some("PreToolUse"), Some("tests")));
+    assert_eq!(out["hookSpecificOutput"]["permissionDecision"], "allow");
     assert!(u["command"].as_str().unwrap().starts_with(MARK));
     let bg = json!({ "tool_name": "Bash", "tool_input": { "command": "npm run dev", "run_in_background": true } });
     assert_eq!(hook_answer(&bg, Some("/t"), "/bin/wisp", 8000), None);
     assert_eq!(hook_answer(&json!({ "tool_name": "Read", "tool_input": {} }), Some("/t"), "/bin/wisp", 8000), None);
     assert_eq!(hook_answer(&input, None, "/bin/wisp", 8000), None, "no folder for this run: off");
+}
+
+/// The lines Claude Code 2.1.358 gives its shell prefix (ADR-0302).
+#[test]
+fn the_agents_command_is_read_from_claude_codes_line() {
+    let setup = "source /h/.claude/shell-snapshots/snapshot-zsh-a.sh 2>/dev/null || true && ";
+    let of = |rest: &str| agents_command(&format!("{setup}{rest}"));
+    assert_eq!(of("eval 'cd sub && rm -rf ./*' < /dev/null && pwd -P >| /tmp/claude-1-cwd").as_deref(), Some("cd sub && rm -rf ./*"));
+    let heredoc = r#"eval 'cat <<'"'"'EOF'"'"' | sort
+it'"'"'s "b"
+EOF' && pwd -P >| /tmp/claude-1-cwd"#;
+    assert_eq!(of(heredoc).as_deref(), Some("cat <<'EOF' | sort\nit's \"b\"\nEOF"));
+    assert_eq!(agents_command("python3 -I /srv.py"), None, "an MCP server");
+    assert_eq!(of("eval 'ls' ; something new"), None, "a shape it doesn't know runs as it is");
 }
 
 #[test]
