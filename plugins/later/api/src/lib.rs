@@ -33,8 +33,6 @@ pub const MAX_MS: i64 = 30 * 24 * 3_600_000;
 pub const AGENT_MAX_MS: i64 = 7 * 24 * 3_600_000;
 /// Pending entries on one task (v1 later.js:22).
 pub const PER_TASK: usize = 5;
-/// An agent's wake-ups in a row with no word from the user (v1 later.js:23).
-pub const CHAIN_MAX: u32 = 10;
 /// Later than this, the agent is told it is late (v1 later.js:24).
 pub const LATE_MS: i64 = 2 * 60_000;
 /// Later than this, nothing just runs: the user decides (v1 later.js:25).

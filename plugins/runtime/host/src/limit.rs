@@ -136,7 +136,7 @@ impl Runtime {
         true
     }
 
-    /// `later.waitAtLimit`: the carry-on at the reset. Refused (a subagent, five already waiting, ten in a row): the
+    /// `later.waitAtLimit`: the carry-on at the reset. Refused (a subagent, five already waiting): the
     /// task lands in Needs you with the card, as it would without the setting.
     pub(crate) async fn schedule_reset(self: &Arc<Self>, sid: &str, agent: &str, until: i64) {
         let a = later::WaitAtLimitArgs { session_id: sid.to_owned(), at: until, agent: Some(agent.to_owned()) };

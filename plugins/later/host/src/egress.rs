@@ -156,7 +156,8 @@ mod tests {
         own["body"].as_object_mut().unwrap().remove("from");
         assert!(!mask_row(Some(&Fake), PLAN.kind, &mut own));
 
-        let mut meta = json!({ "id": "s1", "body": { "chain": 0, "reminder": { "text": "the key sk-live-one expires", "at": 9, "setAt": 1, "by": "agent" } } });
+        let mut meta =
+            json!({ "id": "s1", "body": { "reminder": { "text": "the key sk-live-one expires", "at": 9, "setAt": 1, "by": "agent" } } });
         assert!(mask_row(Some(&Fake), META.kind, &mut meta));
         assert_eq!(meta["body"]["reminder"]["text"], "the key •••• expires");
     }

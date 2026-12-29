@@ -37,7 +37,7 @@ and show nothing.
   schedules a Later follow-up by `wisp` at the reset (`LIMIT_CARRY_ON`, the same words the card's
   *Wait until* sends). The task goes to `done` + unread false, so it sits under *Scheduled*, and the
   hero says it carries on by itself. Later's limits still apply: an agent-side follow-up is a week at
-  most and 10 in a row (`laterChain`), so a weekly reset fits and a loop of limits stops and asks.
+  most, so a weekly reset fits.
   Subagents never wait (their lead does).
 
 ## Page

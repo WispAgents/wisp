@@ -169,7 +169,7 @@ impl State {
 
     /// A follow-up goes into its task now. Sends before deleting the entry so a transient error never drops it.
     /// `sent` is recorded first: the turn the send starts (`turn.started`) can land before `follow_up` returns, and
-    /// it must find the send to count as later's (audit doc23a: it found none, reset the chain, and the next turn,
+    /// it must find the send to count as later's (audit doc23a: it found none, and the next turn,
     /// the user's, was counted as later's instead). A refused send takes it back.
     async fn fire(&self, ctx: &Ctx, call: &Call, l: &LaterEntry, late: bool) -> Result<wisp_runtime_api::commands::FollowedUp> {
         let sent = SentMeta { by: l.by.clone(), set_at: l.set_at, at: l.at, late, text: l.text.clone(), waiting_on: l.waiting_on.clone() };
@@ -712,7 +712,7 @@ impl Plugin for LaterPlugin {
                 }
             }
         });
-        // A new turn accounts for a fired follow-up (chain count), clears reminder & for_later (rules::on_turn).
+        // A new turn accounts for a fired follow-up, clears reminder & for_later (rules::on_turn).
         let started = slot.clone();
         s.on::<wisp_runtime_api::events::TurnStarted, _, _>(move |ctx, e| {
             let slot = started.clone();

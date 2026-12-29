@@ -256,3 +256,25 @@ async fn a_fired_check_in_marks_its_turn_with_who_set_it_when_and_its_own_words(
     assert!(c.get("late").is_none(), "on time: no late flag {ext}");
     assert_eq!(c["waitingOn"], "CI on #1502", "its first line, trimmed: {ext}");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_checks_back_as_often_as_it_needs_with_no_word_from_the_user() {
+    let (rt, clock) = (Rt::default(), FakeClock::at(1_800_000_000_000));
+    rt.set(SessionState::Review);
+    let k = kernel(&rt, &clock).await;
+    for n in 1..=12 {
+        k.call(Caller::user(), "later.agent.schedule", json!({ "session": "t1", "minutes": 1, "message": "see if CI passed" }))
+            .await
+            .unwrap();
+        advance(&clock, 90_000).await;
+        tick(&k).await;
+        assert_eq!(rt.sent.lock().unwrap().len(), n);
+        // the turn it started is accounted for before the next one is set
+        for _ in 0..400 {
+            if rt.later_ext()["sent"].is_null() {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+    }
+}
