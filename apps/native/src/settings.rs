@@ -240,7 +240,7 @@ const GROUPS: &[(&str, &[&str])] = &[
     ("How they read", &["settings.chatWidth", "settings.transcript", "runtime.blocks", "runtime.apps"]),
     ("What an agent sees", &["runtime.contextPeek"]),
     ("Your secrets", &["git.maskEnvFiles"]),
-    ("On this computer", &["settings.notify"]),
+    ("About your tasks", &["settings.notify"]),
     ("About your plans", &["budget.drainWatch", "budget.windowNotice", "budget.spareCard"]),
     ("About your agents", &["runtime.vendorDown"]),
     (
@@ -437,16 +437,25 @@ pub fn about(x: &Value) -> Option<(Part, String, String)> {
         return None;
     }
     if let Some(k) = KNOWN.iter().find(|k| k.key == key) {
-        return Some((k.part, k.name.to_owned(), k.says.to_owned()));
+        return Some((k.part, name_here(k).to_owned(), k.says.to_owned()));
     }
     let (name, says) = halves(x.pointer("/decl/title").and_then(Value::as_str).unwrap_or_default());
     Some((Part::Plugins, name, says))
 }
 
+/// Its name where you read it: a phone tells you itself, and a browser can't, only the app can.
+fn name_here(k: &Known) -> &'static str {
+    match k.key {
+        "settings.notify" if crate::pocket::is() => "Tell me on this phone",
+        "settings.notify" if !cfg!(desk) => "Tell me in the wisp app",
+        _ => k.name,
+    }
+}
+
 /// What a setting is called, by its key.
 #[must_use]
 pub fn title_of(key: &str) -> String {
-    KNOWN.iter().find(|k| k.key == key).map_or_else(|| key.to_owned(), |k| k.name.to_owned())
+    KNOWN.iter().find(|k| k.key == key).map_or_else(|| key.to_owned(), |k| name_here(k).to_owned())
 }
 
 /// Where a setting stands in its part.

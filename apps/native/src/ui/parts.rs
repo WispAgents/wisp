@@ -31,8 +31,25 @@ pub fn view(app: &App, p: Part, l: &Look) -> Vec<El> {
         Part::Privacy => vec![super::plugins::sends(app, l).mt(12.0)],
         Part::Setup => super::setup::view(app, l),
         Part::Keys => keys(app, l),
-        Part::Answers | Part::Calls | Part::Notifications | Part::Tasks | Part::Pulls => Vec::new(),
+        Part::Calls => no_calls(app, l),
+        Part::Answers | Part::Notifications | Part::Tasks | Part::Pulls => Vec::new(),
     }
+}
+
+/// Why there's nothing to set: a cloud computer has no calls (`BOX_OFF`), nor has an older wisp.
+fn no_calls(app: &App, l: &Look) -> Vec<El> {
+    if app.settings.is_empty() || app.settings.iter().any(|x| s(x, "key") == "call.on") {
+        return Vec::new();
+    }
+    if app.unread("grid").is_some() {
+        return super::desk::instead(app, "grid", "", l);
+    }
+    let say = if app.on_cloud().is_some() {
+        "Calls don\u{2019}t work on wisp Cloud. The agent\u{2019}s voice runs on a computer of yours: open that one to call an agent."
+    } else {
+        "This wisp has no calls. Update it, or turn its call plugin on in Plugins."
+    };
+    vec![super::desk::quiet(say, l).mt(12.0)]
 }
 
 /// What a part ends with.
