@@ -15,8 +15,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { system: macos-15, file: wisp-mac-arm64.zip }
-          - { system: windows-2025, file: wisp-windows-x64-setup.exe }
+          - { system: macos-15, file: wisp-mac-arm64.zip, tests: 4 }
+          - { system: windows-2025, file: wisp-windows-x64-setup.exe, tests: 2 }
     runs-on: ${{ matrix.system }}
     timeout-minutes: 40
     defaults:
@@ -63,6 +63,8 @@ jobs:
         working-directory: qa/desktop-app
         env:
           WISP_TESTS: ${{ runner.temp }}/wisps
-      - name: Each had its data in its own folder
+      - name: Each had a server of its own
         if: ${{ !cancelled() }}
-        run: ls -d "$RUNNER_TEMP"/wisps/*/home/server.json
+        run: |
+          ls "$RUNNER_TEMP"/wisps/*/home/server.json
+          test "$(ls "$RUNNER_TEMP"/wisps/*/home/server.json | wc -l)" -eq ${{ matrix.tests }}

@@ -6,7 +6,8 @@ export type Wisp = { url: string; env: Record<string, string> };
 export const test = base.extend<{ wisp: Wisp }>({
   wisp: async ({}, use, info) => {
     const root = `${process.env.WISP_TESTS}/${info.project.name}-${info.line}-${info.retry}`;
-    const port = String(5000 + info.workerIndex);
+    // The server lives on when its window closes, so the next test may not ask on the same port.
+    const port = String(5100 + 10 * info.line + 2 * info.retry + (info.project.name === 'shown' ? 1 : 0));
     await use({
       url: `http://127.0.0.1:${port}`,
       env: {
