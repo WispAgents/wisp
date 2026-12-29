@@ -61,3 +61,8 @@ jobs:
         working-directory: everytest
       - run: ../../everytest/target/release/everytest check --no-session
         working-directory: qa/desktop-app
+        env:
+          WISP_TESTS: ${{ runner.temp }}/wisps
+      - name: Each had its data in its own folder
+        if: ${{ !cancelled() }}
+        run: ls -d "$RUNNER_TEMP"/wisps/*/home/server.json
