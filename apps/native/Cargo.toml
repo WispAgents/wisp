@@ -122,3 +122,17 @@ many_single_char_names = "allow"
 [profile.release]
 lto = "thin"
 strip = true
+
+# what isn't drawing a frame is built small: a phone downloads it (budgets.json), and it reads a diagram, a file or an
+# answer once
+[profile.release.package]
+regex-automata.opt-level = "s"
+regex-syntax.opt-level = "s"
+rune-highlights.opt-level = "s"
+rune-markdown.opt-level = "s"
+rune-mermaid.opt-level = "s"
+rune-svg.opt-level = "s"
+rune-webp.opt-level = "s"
+rune-wgsl.opt-level = "s"
+rustls.opt-level = "s"
+ureq.opt-level = "s"
