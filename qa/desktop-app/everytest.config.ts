@@ -8,6 +8,6 @@ export default defineConfig({
   projects: [
     { name: 'hidden' },
     // Only macOS shows the windows of tests, and only when asked.
-    ...(isMac ? [{ name: 'shown', use: { desktopOptions: { shown: true } } }] : []),
+    ...(isMac ? [{ name: 'shown' }] : []),
   ],
 });

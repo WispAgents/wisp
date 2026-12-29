@@ -16,8 +16,8 @@ export const test = base.extend<{ wisp: Wisp }>({
       },
     });
   },
-  desktopOptions: async ({ desktopOptions, wisp }, use) => {
-    await use({ ...desktopOptions, app: process.env.WISP_APP, env: wisp.env });
+  desktopOptions: async ({ wisp }, use, info) => {
+    await use({ app: process.env.WISP_APP!, env: wisp.env, ...(info.project.name === 'shown' && { shown: true }) });
   },
 });
 export { expect };
