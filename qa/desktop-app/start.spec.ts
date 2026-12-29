@@ -1,8 +1,8 @@
 import { test, expect } from './wisp';
 
-test('starts a server of its own', async ({ desktop, wisp }) => {
+test('starts a server of its own', async ({ desktop, wisp, request }) => {
   await expect(desktop.getByRole('window')).toHaveCount(1, { timeout: 30_000 });
-  const health = async () => (await fetch(`${wisp.url}/api/health`).catch(() => null))?.status;
+  const health = async () => (await request.get(`${wisp.url}/api/health`).catch(() => null))?.status();
   await expect.poll(health, { timeout: 30_000 }).toBe(200);
 });
 
