@@ -47,6 +47,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Settings on a phone and on wisp Cloud say what's true there.** *Notifications* on a phone reads *Tell me on this phone*, no
+  longer *on this computer*, and in the browser *Tell me in the wisp app*. *Calls* was an empty page on a cloud computer; it now
+  says that calls need a computer of yours.
 - **Claude Code checks the command the agent wrote.** wisp put each Bash command in a script of its own to keep long output in a file,
   and Claude Code judged the script: an `rm -rf ./*` it asks about ran without a question, and your own allow and deny rules didn't
   see the command. wisp now steps in only after Claude Code lets the command run. On Windows, Claude Code cuts long output itself.
