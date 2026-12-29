@@ -1,0 +1,63 @@
+name: Desktop app
+# The published app, used as a person does, with https://github.com/M0xoo/everytest. By hand, or a push to its branch.
+on:
+  push:
+    branches: [desktop-app-tests]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: desktop-app-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  app:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: macos-15, file: wisp-mac-arm64.zip }
+          - { system: windows-2025, file: wisp-windows-x64-setup.exe }
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: M0xoo/everytest
+          path: everytest
+          persist-credentials: false
+      - name: The newest release, with its checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir release && cd release
+          tag=$(gh api 'repos/${{ github.repository }}/releases?per_page=1' --jq '.[0].tag_name')
+          gh release download "$tag" -R '${{ github.repository }}' -p '${{ matrix.file }}' -p SHA256SUMS.txt
+          grep '[ *]${{ matrix.file }}$' SHA256SUMS.txt > sum && test -s sum
+          if command -v sha256sum > /dev/null; then sha256sum -c sum; else shasum -a 256 -c sum; fi
+          echo "$tag"
+      - name: Unpack it
+        if: runner.os == 'macOS'
+        run: |
+          ditto -x -k 'release/${{ matrix.file }}' release/app
+          app=$(find "$PWD/release/app" -maxdepth 2 -name '*.app' | head -1)
+          test -n "$app" && echo "WISP_APP=$app" | tee -a "$GITHUB_ENV"
+      - name: Install it
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $to = "$env:RUNNER_TEMP\wisp"
+          Start-Process -Wait "release\${{ matrix.file }}" -ArgumentList '/S', "/D=$to"
+          Get-ChildItem $to -Recurse -Filter *.exe | ForEach-Object { "$($_.Length) $($_.FullName)" }
+          $app = Get-ChildItem $to -Filter *.exe | Where-Object Name -notlike 'unins*' | Sort-Object Length -Descending | Select-Object -First 1
+          if (-not $app) { throw 'no app was installed' }
+          "WISP_APP=$($app.FullName)" | Tee-Object -Append $env:GITHUB_ENV
+      - run: cargo build --release --locked -p everytest -p everytest-desktop
+        working-directory: everytest
+      - run: ../../everytest/target/release/everytest check --no-session
+        working-directory: qa/desktop-app
