@@ -177,7 +177,7 @@ async fn a_plan_that_never_starts_is_lost_to_drafts_not_silently_deleted() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_follow_ups_turn_starting_inside_the_send_counts_as_laters_and_the_users_next_turn_resets_the_chain() {
+async fn a_follow_ups_turn_starting_inside_the_send_counts_as_laters() {
     let (rt, clock) = (Rt::default(), FakeClock::at(T0));
     let (k, store) = kernel(&rt, &clock).await;
     // a reminder due first (the turn clears it), then the agent's own wake-up
@@ -189,19 +189,8 @@ async fn a_follow_ups_turn_starting_inside_the_send_counts_as_laters_and_the_use
     advance(&clock, 60_000).await;
     assert_eq!(rt.sent.lock().unwrap().len(), 1);
     let m = row(&store, "later_meta", "t1").await.unwrap();
-    assert_eq!(m["chain"], 1, "the follow-up's turn is later's: {m}");
     assert!(m["sent"].is_null(), "the turn took the send; the write after followUp put it back: {m}");
     assert!(m["reminder"].is_null(), "the turn cleared the reminder and it stays cleared: {m}");
-    // the user's own turn next: no send waits, the chain starts again
-    let ctx = k.ctx("wisp.runtime").unwrap();
-    ctx.emit(&ctx.root_call(), &TurnStarted { session_id: "t1".into(), turn_id: "u2".into() });
-    for _ in 0..400 {
-        if row(&store, "later_meta", "t1").await.unwrap()["chain"] == 0 {
-            return;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
-    }
-    panic!("the user's turn was counted as later's: {}", row(&store, "later_meta", "t1").await.unwrap());
 }
 
 #[tokio::test(flavor = "multi_thread")]

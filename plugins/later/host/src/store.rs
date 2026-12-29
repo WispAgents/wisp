@@ -1,5 +1,5 @@
 //! wisp.later's tables (ADR-0004): one row per entry (`later_entry`), per plan (`later_plan`) and per
-//! task it keeps something about (`later_meta`: its chain, reminder, For later, the follow-up sent).
+//! task it keeps something about (`later_meta`: its reminder, For later, the follow-up sent).
 
 use serde_json::{Value, json};
 use wisp_later_api::{LaterEntry, Plan};

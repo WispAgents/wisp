@@ -6,22 +6,19 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use wisp_later_api::{
-    AGENT_MAX_MS, AddArgs, BY_USER, BY_WISP, CHAIN_MAX, EditArgs, EditPlanArgs, FILES_MAX, ForLater, LaterEntry, LaterExt, LaterView, Lost,
-    MAX_MS, MIN_MS, Origin, PER_TASK, ParkArgs, Plan, PlanArgs, PlanKind, Reminder, SentMeta, TEXT_MAX, TaskRef,
+    AGENT_MAX_MS, AddArgs, BY_USER, BY_WISP, EditArgs, EditPlanArgs, FILES_MAX, ForLater, LaterEntry, LaterExt, LaterView, Lost, MAX_MS,
+    MIN_MS, Origin, PER_TASK, ParkArgs, Plan, PlanArgs, PlanKind, Reminder, SentMeta, TEXT_MAX, TaskRef,
 };
 
 use crate::decide::{Task, TaskState};
 use crate::time::{clock, short, when_of};
 use crate::{LaterError, Result, bad};
 
-/// What wisp.later keeps about a task besides its entries (v1 session.laterChain, forLater, reminder,
+/// What wisp.later keeps about a task besides its entries (v1 session.forLater, reminder,
 /// kind, origin, and the follow-up being sent).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TaskMeta {
-    /// the agent's wake-ups in a row with no word from the user
-    #[serde(default)]
-    pub chain: u32,
     #[serde(default)]
     pub for_later: Option<ForLater>,
     #[serde(default)]
@@ -94,11 +91,6 @@ pub fn new_entry(id: String, task: &Task, meta: &TaskMeta, pending: usize, a: &A
     }
     let by = a.by.clone().unwrap_or_else(|| BY_USER.to_owned());
     let agent = by != BY_USER;
-    if agent && meta.chain >= CHAIN_MAX {
-        return Err(bad(format!(
-            "That's {CHAIN_MAX} scheduled follow-ups in a row with no word from the user. Don't schedule another: report where things stand, and the user can follow up."
-        )));
-    }
     let at = when_of(&a.when, now, if agent { AGENT_MAX_MS } else { MAX_MS }, tz)?;
     let text = text_of(a.text.as_deref(), if a.remind { "What to remind you about" } else { "The follow-up" })?;
     let wisp = by == BY_WISP;
@@ -160,17 +152,11 @@ pub fn park(task: &Task, current: Option<&ForLater>, a: &ParkArgs, now: i64) -> 
 }
 
 /// A turn started on the task (runner.js:1471-1475, 1484): the follow-up it carries is accounted for,
-/// an agent's wake-ups count up until the user says something, and new work (not Compact) answers a
-/// reminder and takes the task out of For later. → (new meta, the meta the turn records)
+/// and new work (not Compact) answers a reminder and takes the task out of For later.
+/// → (new meta, the meta the turn records)
 pub fn on_turn(meta: &TaskMeta, by: Option<&str>) -> (TaskMeta, Option<SentMeta>) {
     let mut next = meta.clone();
     let sent = if by == Some("later") { next.sent.take() } else { None };
-    match &sent {
-        Some(s) if s.by != BY_USER => next.chain += 1,
-        Some(_) => next.chain = 0,
-        None if by != Some(BY_WISP) => next.chain = 0,
-        None => {}
-    }
     if by != Some("compact") {
         next.reminder = None;
         next.for_later = None;
