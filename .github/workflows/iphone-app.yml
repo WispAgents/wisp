@@ -29,6 +29,12 @@ jobs:
           sudo xcode-select -s "$xcode"
           xcodebuild -version
       - run: rustup toolchain install && rustup target add aarch64-apple-ios-sim
+      # building it takes a quarter of an hour: kept until the app changes, whatever its tests said
+      - id: built
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/App.app
+          key: iphone-app-${{ hashFiles('Cargo.*', 'rust-toolchain.toml', 'crates/**', 'plugins/**', 'apps/native/**', 'mobile/ios/**') }}
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -36,12 +42,6 @@ jobs:
             ~/.cargo/git
             apps/native/target
           key: ios-${{ hashFiles('apps/native/Cargo.lock') }}
-      # building it takes a quarter of an hour: kept until the app changes, whatever its tests said
-      - id: built
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/App.app
-          key: iphone-app-${{ hashFiles('Cargo.*', 'rust-toolchain.toml', 'crates/**', 'plugins/**', 'apps/native/**', 'mobile/ios/**') }}
       - name: The app
         if: steps.built.outputs.cache-hit != 'true'
         run: |
