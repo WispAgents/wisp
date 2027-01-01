@@ -58,7 +58,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2 # a PR's merge commit and its base: the files the PR changes (cargo deny advisories)
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
@@ -75,7 +75,7 @@ jobs:
       - run: node tools/setup-monoflow.ts --build
       # the version rust-toolchain.toml pins, with its components: the file is the only place it's written
       - run: rustup toolchain install
-      - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+      - uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
         with:
           tool: cargo-deny@0.22.2
       - run: npm ci --no-audit --no-fund
@@ -156,7 +156,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2 # a PR's merge commit and its base: whether it touches the spikes
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
@@ -202,7 +202,7 @@ jobs:
           [ -f "$lib/libsherpa-onnx-c-api.a" ] || [ -f "$lib/sherpa-onnx-c-api.lib" ] || { find "$d" -maxdepth 3 | head -40; echo "::error::no sherpa-onnx runtime in $lib"; exit 1; }
           # a Windows path on Windows (Git Bash's pwd -W), for the build script that reads it
           echo "SHERPA_ONNX_LIB_DIR=$(cd "$lib" && (pwd -W 2>/dev/null || pwd))" >> "$GITHUB_ENV"
-      - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+      - uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
         with:
           tool: cargo-nextest@0.9.152
       # tools/ci-verify.ts reads TypeScript's tsc
@@ -279,7 +279,7 @@ jobs:
         node: ${{ fromJSON(inputs.node) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
           cache: npm
