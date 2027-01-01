@@ -18,7 +18,7 @@ export const test = base.extend<{ signedIn: void }>({
     fs.writeFileSync(process.env.WISP_KEYS!, `${copied().trim()}\n`);
     await ios.getByRole('button', { name: 'Try again' }).tap();
     // The first time, this downloads wisp to the Mac and starts it.
-    await expect(ios.getByRole('textbox', { name: 'What should get done?' })).toBeVisible({ timeout: 120_000 });
+    await expect(ios.getByRole('textbox', { name: 'Say it in your own words' })).toBeVisible({ timeout: 120_000 });
     await use();
   },
 });
