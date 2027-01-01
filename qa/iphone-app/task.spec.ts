@@ -8,5 +8,7 @@ test('opens on the ways in', async ({ ios }) => {
 test('starts a task and reads its answer', async ({ ios, signedIn }) => {
   await ios.getByRole('textbox', { name: 'Say it in your own words' }).fill('Mend the sum TOPIC[Mended sum]');
   await ios.getByRole('button', { name: 'Send' }).tap();
+  // iOS asks, over the app, when the first task starts.
+  await ios.getByRole('button', { name: 'Don’t Allow' }).tap();
   await expect(ios.getByText('Fake claude finished')).toBeVisible({ timeout: 60_000 });
 });
