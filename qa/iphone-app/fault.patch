@@ -1,0 +1,13 @@
+diff --git a/apps/native/src/ui/blocks.rs b/apps/native/src/ui/blocks.rs
+index 15f35236..e30b0081 100644
+--- a/apps/native/src/ui/blocks.rs
++++ b/apps/native/src/ui/blocks.rs
+@@ -46,7 +46,7 @@ pub fn view(app: &App, id: &str, b: &Value, i: usize, last: bool, l: &Look) -> E
+         })),
+         "hero" => {
+             let sum = s(b, "summary");
+-            let c = c.child(words("title", s(b, "title"), theme::head(), l.t.ink).selectable(true));
++            let c = c.child(words("title", "", theme::head(), l.t.ink).selectable(true));
+             if sum.is_empty() { c } else { c.child(words("sum", sum, theme::body(), l.t.ink).selectable(true)) }
+         }
+         "callout" => {

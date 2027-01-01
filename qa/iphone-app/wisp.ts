@@ -5,6 +5,8 @@ import { test as base, expect } from 'everytest';
 /** The app, on this Mac's wisp over SSH. */
 export const test = base.extend<{ signedIn: void }>({
   signedIn: async ({ ios }, use) => {
+    // A phone keeps its key when the app goes: each test begins as a stranger.
+    fs.rmSync(process.env.WISP_KEYS!, { force: true });
     await ios.getByRole('button', { name: 'Connect to a computer over SSH' }).tap();
     await ios.getByRole('textbox', { name: 'Its address' }).fill(process.env.WISP_SSH!);
     await ios.getByRole('textbox', { name: 'What to call it' }).fill('Studio');
