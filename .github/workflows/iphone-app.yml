@@ -36,18 +36,34 @@ jobs:
             ~/.cargo/git
             apps/native/target
           key: ios-${{ hashFiles('apps/native/Cargo.lock') }}
+      # building it takes a quarter of an hour: kept until the app changes, whatever its tests said
+      - id: built
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/App.app
+          key: iphone-app-${{ hashFiles('Cargo.*', 'rust-toolchain.toml', 'crates/**', 'plugins/**', 'apps/native/**', 'mobile/ios/**') }}
       - name: The app
+        if: steps.built.outputs.cache-hit != 'true'
         run: |
           mobile/ios/rune.sh sim
           xcodebuild -project mobile/ios/App/App.xcodeproj -scheme App -configuration Debug \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" \
             ARCHS=arm64 CODE_SIGN_IDENTITY=- build | tail -40
           test "${PIPESTATUS[0]}" -eq 0
-          echo "WISP_APP=$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app" >> "$GITHUB_ENV"
+          ditto "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app" "$RUNNER_TEMP/App.app"
+      - if: steps.built.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/App.app
+          key: ${{ steps.built.outputs.cache-primary-key }}
       - name: A pretend agent
         run: |
           cargo build --locked -p wisp-testkit --bin wisp-fake-agent
           mkdir -p ~/.local/bin && cp target/debug/wisp-fake-agent ~/.local/bin/claude
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: everytest
+          cache-on-failure: true
       - run: cargo build --release --locked -p everytest -p everytest-ios
         working-directory: everytest
       - name: A computer to reach over SSH
@@ -71,6 +87,8 @@ jobs:
           echo "WISP_KEYS=$d/keys" >> "$GITHUB_ENV"
       - run: ../../everytest/target/release/everytest check --no-session
         working-directory: qa/iphone-app
+        env:
+          WISP_APP: ${{ runner.temp }}/App.app
       - name: What the computer saw
         if: ${{ !cancelled() }}
         run: tail -60 "$RUNNER_TEMP/ssh/log"; curl -s http://127.0.0.1:4477/api/health

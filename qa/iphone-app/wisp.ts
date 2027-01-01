@@ -6,8 +6,8 @@ import { test as base, expect } from 'everytest';
 export const test = base.extend<{ signedIn: void }>({
   signedIn: async ({ ios }, use) => {
     await ios.getByRole('button', { name: 'Connect to a computer over SSH' }).tap();
-    await ios.getByLabel('Its address').fill(process.env.WISP_SSH!);
-    await ios.getByLabel('What to call it').fill('Studio');
+    await ios.getByRole('textbox', { name: 'Its address' }).fill(process.env.WISP_SSH!);
+    await ios.getByRole('textbox', { name: 'What to call it' }).fill('Studio');
     await ios.getByRole('button', { name: 'Connect', exact: true }).tap();
     await expect(ios.getByText("Studio doesn't know this phone yet")).toBeVisible();
     await ios.getByRole('button', { name: "Copy this phone's key" }).tap();
@@ -16,7 +16,7 @@ export const test = base.extend<{ signedIn: void }>({
     fs.writeFileSync(process.env.WISP_KEYS!, `${copied().trim()}\n`);
     await ios.getByRole('button', { name: 'Try again' }).tap();
     // The first time, this downloads wisp to the Mac and starts it.
-    await expect(ios.getByLabel('What should get done?')).toBeVisible({ timeout: 120_000 });
+    await expect(ios.getByRole('textbox', { name: 'What should get done?' })).toBeVisible({ timeout: 120_000 });
     await use();
   },
 });

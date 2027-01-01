@@ -6,7 +6,7 @@ test('opens on the ways in', async ({ ios }) => {
 });
 
 test('starts a task and reads its answer', async ({ ios, signedIn }) => {
-  await ios.getByLabel('What should get done?').fill('Mend the sum TOPIC[Mended sum]');
+  await ios.getByRole('textbox', { name: 'What should get done?' }).fill('Mend the sum TOPIC[Mended sum]');
   await ios.getByRole('button', { name: 'Send' }).tap();
   await expect(ios.getByText('Fake claude finished')).toBeVisible({ timeout: 60_000 });
 });
