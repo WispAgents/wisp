@@ -1,0 +1,134 @@
+name: iPhone app
+# The iPhone app in a simulator, used as a person does, with https://github.com/M0xoo/everytest. By hand, or a push to
+# its branch.
+on:
+  push:
+    branches: [iphone-app-tests]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: iphone-app-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  app:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: M0xoo/everytest
+          path: everytest
+          persist-credentials: false
+      - name: Xcode
+        run: |
+          xcode=$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | sort -V | tail -1)
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+      - run: rustup toolchain install && rustup target add aarch64-apple-ios-sim
+      # building it takes a quarter of an hour: kept until the app changes, whatever its tests said
+      - id: built
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/App.app
+          key: iphone-app-${{ hashFiles('Cargo.*', 'rust-toolchain.toml', 'crates/**', 'plugins/**', 'apps/native/**', 'mobile/ios/**') }}
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            apps/native/target
+          key: ios-${{ hashFiles('apps/native/Cargo.lock') }}
+      - name: The app
+        if: steps.built.outputs.cache-hit != 'true'
+        run: |
+          mobile/ios/rune.sh sim
+          xcodebuild -project mobile/ios/App/App.xcodeproj -scheme App -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" \
+            ARCHS=arm64 CODE_SIGN_IDENTITY=- build | tail -40
+          test "${PIPESTATUS[0]}" -eq 0
+          ditto "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app" "$RUNNER_TEMP/App.app"
+      - if: steps.built.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/App.app
+          key: ${{ steps.built.outputs.cache-primary-key }}
+      - name: A pretend agent
+        run: |
+          cargo build --locked -p wisp-testkit --bin wisp-fake-agent
+          mkdir -p ~/.local/bin && cp target/debug/wisp-fake-agent ~/.local/bin/claude
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: everytest
+          cache-on-failure: true
+      - run: cargo build --release --locked -p everytest -p everytest-ios
+        working-directory: everytest
+      - name: A computer to reach over SSH
+        run: |
+          d="$RUNNER_TEMP/ssh" && mkdir -m 700 "$d"
+          ssh-keygen -q -t ed25519 -N '' -f "$d/host"
+          cat > "$d/config" <<END
+          Port 2222
+          ListenAddress 127.0.0.1
+          HostKey $d/host
+          PidFile $d/pid
+          AuthorizedKeysFile $d/keys
+          PasswordAuthentication no
+          KbdInteractiveAuthentication no
+          UsePAM yes
+          StrictModes no
+          SetEnv DO_NOT_TRACK=1 WISP_TELEMETRY=0 WISP_UPDATE_CHECK=0
+          END
+          # as root and with PAM, as Remote Login: a login without a session of its own can't start wisp
+          sudo /usr/sbin/sshd -f "$d/config" -E "$d/log"
+          echo "WISP_SSH=$USER@127.0.0.1:2222" >> "$GITHUB_ENV"
+          echo "WISP_KEYS=$d/keys" >> "$GITHUB_ENV"
+      - run: ../../everytest/target/release/everytest check --no-session
+        working-directory: qa/iphone-app
+        env:
+          WISP_APP: ${{ runner.temp }}/App.app
+      - id: faulty
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/Faulty.app
+          key: ${{ steps.built.outputs.cache-primary-key }}-fault-${{ hashFiles('qa/iphone-app/fault.patch') }}
+      - name: The same app, which leaves out what an answer is called
+        if: steps.faulty.outputs.cache-hit != 'true'
+        run: |
+          git apply qa/iphone-app/fault.patch
+          mobile/ios/rune.sh sim
+          xcodebuild -project mobile/ios/App/App.xcodeproj -scheme App -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" \
+            ARCHS=arm64 CODE_SIGN_IDENTITY=- build | tail -40
+          test "${PIPESTATUS[0]}" -eq 0
+          ditto "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app" "$RUNNER_TEMP/Faulty.app"
+          git apply -R qa/iphone-app/fault.patch
+      - if: steps.faulty.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/Faulty.app
+          key: ${{ steps.faulty.outputs.cache-primary-key }}
+      - name: The fault is caught, by its answer
+        run: |
+          if ../../everytest/target/release/everytest check --no-session --output faulty-results 2>&1 | tee "$RUNNER_TEMP/faulty.txt"; then
+            echo '::error::The tests passed an app with a fault.'; exit 1
+          fi
+          grep -F '1 failed, 1 passed' "$RUNNER_TEMP/faulty.txt"
+          grep -F "expect(ios.getByText('Fake claude finished')).toBeVisible() failed" "$RUNNER_TEMP/faulty.txt"
+        shell: bash
+        working-directory: qa/iphone-app
+        env:
+          WISP_APP: ${{ runner.temp }}/Faulty.app
+      - name: What the computer saw
+        if: ${{ !cancelled() }}
+        run: sudo tail -60 "$RUNNER_TEMP/ssh/log"; curl -s http://127.0.0.1:4477/api/health
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: iphone-app
+          path: |
+            qa/iphone-app/test-results
+            qa/iphone-app/faulty-results
