@@ -13,8 +13,8 @@ set -eu
 IMAGE=wisp-grid-user
 DEPLOY=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 
-# What the last run couldn't prune: an image a box was still running then stays (6 GB, and its cache with it) until
-# someone prunes again, so do it before the build needs the room. The live image and the layers it shares are kept.
+# An image a box was still running when the last run ended stays (6 GB, and its cache with it) until the next prune
+# (wisp-grid-prune.timer, hourly), so do it before the build needs the room. The live image and the layers it shares are kept.
 docker image prune -f >/dev/null
 docker builder prune -f >/dev/null
 
