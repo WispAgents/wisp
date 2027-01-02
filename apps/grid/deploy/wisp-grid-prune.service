@@ -1,0 +1,14 @@
+# The image the daily refresh replaced (and its build cache): Docker keeps it while a box still runs on it, so it goes
+# here, once those boxes have stopped (wisp-grid-prune.timer). The live image and the layers it shares are kept.
+[Unit]
+Description=wisp Grid: remove the box images no box runs on any more
+# waits for a refresh that is building
+After=docker.service wisp-grid-harnesses.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/docker image prune -f
+ExecStart=/usr/bin/docker builder prune -f
+Nice=15
+IOSchedulingClass=idle
